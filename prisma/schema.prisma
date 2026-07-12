@@ -1,0 +1,298 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────── ຜູ້ໃຊ້ງານ ─────────────────────────
+
+enum Role {
+  OWNER // ເຈົ້າຂອງຮ້ານ — ເຫັນທຸກຢ່າງ ລວມທັງຕົ້ນທຶນ/ກຳໄລ
+  ADMIN // ຜູ້ຈັດການ — ຈັດການສິນຄ້າ ຮັບເຄື່ອງ ເບິ່ງລາຍງານ
+  STAFF // ພະນັກງານຂາຍ — ຂາຍ ເຊັກສະຕັອກ
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  name         String
+  role         Role     @default(STAFF)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sales          Sale[]
+  purchases      Purchase[]
+  payments       Payment[]
+  stockMovements StockMovement[]
+
+  @@map("users")
+}
+
+// ───────────────────────── ການຕັ້ງຄ່າ ─────────────────────────
+
+// key-value: shop_name, shop_address, shop_phone, rate_THB, rate_USD
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}
+
+// ───────────────────────── ສິນຄ້າ & ຫົວໜ່ວຍ ─────────────────────────
+
+model Category {
+  id       String    @id @default(cuid())
+  name     String    @unique
+  products Product[]
+
+  @@map("categories")
+}
+
+model Unit {
+  id           String        @id @default(cuid())
+  name         String        @unique // ເສັ້ນ, ມັດ, ກກ., ແຜ່ນ, ແມັດ, ໂຕ
+  productUnits ProductUnit[]
+  baseProducts Product[]     @relation("BaseUnit")
+
+  @@map("units")
+}
+
+model Product {
+  id         String  @id @default(cuid())
+  sku        String  @unique
+  barcode    String? @unique
+  name       String
+  categoryId String
+  baseUnitId String // ຫົວໜ່ວຍຖານທີ່ໃຊ້ເກັບສະຕັອກ
+
+  weightPerUnit Decimal? @db.Decimal(12, 4) // ນ້ຳໜັກ/ຫົວໜ່ວຍຖານ (ກກ.)
+  costPrice     Decimal  @default(0) @db.Decimal(16, 2) // ຕົ້ນທຶນສະເລ່ຍ/ຫົວໜ່ວຍຖານ (LAK)
+  sellPrice     Decimal  @default(0) @db.Decimal(16, 2) // ລາຄາຂາຍປັດຈຸບັນ/ຫົວໜ່ວຍຖານ (LAK)
+
+  stockQty Decimal @default(0) @db.Decimal(16, 4) // ສະຕັອກປັດຈຸບັນ (ຫົວໜ່ວຍຖານ) — cache ຈາກ ledger
+  minStock Decimal @default(0) @db.Decimal(16, 4) // ຈຸດສັ່ງຊື້
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  category       Category        @relation(fields: [categoryId], references: [id])
+  baseUnit       Unit            @relation("BaseUnit", fields: [baseUnitId], references: [id])
+  units          ProductUnit[]
+  saleItems      SaleItem[]
+  purchaseItems  PurchaseItem[]
+  stockMovements StockMovement[]
+
+  @@index([categoryId])
+  @@index([name])
+  @@map("products")
+}
+
+// ຫົວໜ່ວຍຂາຍເພີ່ມເຕີມ + ອັດຕາແປງເປັນຫົວໜ່ວຍຖານ
+model ProductUnit {
+  id        String  @id @default(cuid())
+  productId String
+  unitId    String
+  factor    Decimal @db.Decimal(12, 4) // 1 ຫົວໜ່ວຍນີ້ = factor × ຫົວໜ່ວຍຖານ
+  sellPrice Decimal @db.Decimal(16, 2) // ລາຄາຂາຍຂອງຫົວໜ່ວຍນີ້ (LAK)
+  barcode   String? @unique
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  unit    Unit    @relation(fields: [unitId], references: [id])
+
+  @@unique([productId, unitId])
+  @@map("product_units")
+}
+
+// ───────────────────────── ຄູ່ຄ້າ ─────────────────────────
+
+model Supplier {
+  id        String     @id @default(cuid())
+  name      String
+  phone     String?
+  address   String?
+  note      String?
+  isActive  Boolean    @default(true)
+  purchases Purchase[]
+
+  @@map("suppliers")
+}
+
+model Customer {
+  id          String  @id @default(cuid())
+  name        String
+  phone       String?
+  address     String?
+  taxId       String?
+  creditLimit Decimal @default(0) @db.Decimal(16, 2) // ວົງເງິນເຄຣດິດ (0 = ສົດເທົ່ານັ້ນ)
+  note        String?
+  isActive    Boolean @default(true)
+  sales       Sale[]
+
+  @@index([phone])
+  @@map("customers")
+}
+
+// ───────────────────────── ຮັບສິນຄ້າເຂົ້າ ─────────────────────────
+
+enum PurchaseStatus {
+  DRAFT
+  RECEIVED
+  CANCELLED
+}
+
+model Purchase {
+  id         String         @id @default(cuid())
+  code       String         @unique // PO-20260711-001
+  supplierId String
+  userId     String
+  status     PurchaseStatus @default(DRAFT)
+  totalCost  Decimal        @default(0) @db.Decimal(16, 2)
+  note       String?
+  receivedAt DateTime?
+  createdAt  DateTime       @default(now())
+
+  supplier Supplier       @relation(fields: [supplierId], references: [id])
+  user     User           @relation(fields: [userId], references: [id])
+  items    PurchaseItem[]
+
+  @@index([createdAt])
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id         String  @id @default(cuid())
+  purchaseId String
+  productId  String
+  unitName   String // snapshot ຊື່ຫົວໜ່ວຍ ณ ວັນຊື້
+  qty        Decimal @db.Decimal(16, 4)
+  qtyBase    Decimal @db.Decimal(16, 4)
+  unitCost   Decimal @db.Decimal(16, 2)
+  totalCost  Decimal @db.Decimal(16, 2)
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id])
+
+  @@map("purchase_items")
+}
+
+// ───────────────────────── ການຂາຍ ─────────────────────────
+
+enum SaleStatus {
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PAID
+  PARTIAL
+  UNPAID
+}
+
+model Sale {
+  id            String        @id @default(cuid())
+  code          String        @unique // INV-20260711-001
+  customerId    String? // null = ລູກຄ້າທົ່ວໄປ
+  userId        String
+  status        SaleStatus    @default(COMPLETED)
+  paymentStatus PaymentStatus @default(PAID)
+
+  subtotal   Decimal @db.Decimal(16, 2)
+  discount   Decimal @default(0) @db.Decimal(16, 2)
+  total      Decimal @db.Decimal(16, 2)
+  paidAmount Decimal @default(0) @db.Decimal(16, 2) // ຍອດຈ່າຍແລ້ວລວມ (LAK, cache ຈາກ payments)
+
+  note      String?
+  createdAt DateTime @default(now())
+
+  customer Customer?  @relation(fields: [customerId], references: [id])
+  user     User       @relation(fields: [userId], references: [id])
+  items    SaleItem[]
+  payments Payment[]
+
+  @@index([createdAt])
+  @@index([customerId, paymentStatus])
+  @@map("sales")
+}
+
+model SaleItem {
+  id        String  @id @default(cuid())
+  saleId    String
+  productId String
+  unitName  String // snapshot ຊື່ຫົວໜ່ວຍ ณ ວັນຂາຍ
+  qty       Decimal @db.Decimal(16, 4)
+  qtyBase   Decimal @db.Decimal(16, 4) // ໃຊ້ຕັດສະຕັອກ
+  unitPrice Decimal @db.Decimal(16, 2) // ລາຄາຂາຍຈິງ ณ ວັນຂາຍ
+  costBase  Decimal @db.Decimal(16, 2) // ຕົ້ນທຶນສະເລ່ຍ/ຫົວໜ່ວຍຖານ ณ ວັນຂາຍ
+  total     Decimal @db.Decimal(16, 2)
+
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("sale_items")
+}
+
+enum PaymentMethod {
+  CASH
+  TRANSFER
+  OTHER
+}
+
+enum Currency {
+  LAK
+  THB
+  USD
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  saleId        String
+  userId        String
+  method        PaymentMethod
+  currency      Currency      @default(LAK)
+  amount        Decimal       @db.Decimal(16, 2) // ຍອດແປງເປັນ LAK ແລ້ວ (ໃຊ້ຕັດໜີ້)
+  amountForeign Decimal?      @db.Decimal(16, 2) // ຍອດຕາມສະກຸນທີ່ຮັບ (ຖ້າບໍ່ແມ່ນ LAK)
+  exchangeRate  Decimal?      @db.Decimal(16, 4) // ເຣດ ณ ວັນຈ່າຍ (1 ຕ່າງປະເທດ = ? LAK)
+  paidAt        DateTime      @default(now())
+  note          String?
+
+  sale Sale @relation(fields: [saleId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([saleId])
+  @@map("payments")
+}
+
+// ───────────────────────── Stock Ledger ─────────────────────────
+
+enum MovementType {
+  PURCHASE // ຮັບເຂົ້າຈາກການຊື້ (+)
+  SALE     // ຂາຍອອກ (−)
+  RETURN   // ຮັບຄືນ/ສົ່ງຄືນ (±)
+  ADJUST   // ປັບປຸງຈາກການນັບສະຕັອກ (±)
+}
+
+model StockMovement {
+  id        String       @id @default(cuid())
+  productId String
+  userId    String
+  type      MovementType
+  qtyBase   Decimal      @db.Decimal(16, 4) // + ເຂົ້າ / − ອອກ (ຫົວໜ່ວຍຖານສະເໝີ)
+  balance   Decimal      @db.Decimal(16, 4) // ຍອດຄົງເຫຼືອຫຼັງລາຍການນີ້
+  refType   String? // "sale" | "purchase" | null
+  refId     String?
+  note      String?
+  createdAt DateTime     @default(now())
+
+  product Product @relation(fields: [productId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@index([productId, createdAt])
+  @@map("stock_movements")
+}

@@ -1,0 +1,38 @@
+import { t } from "@/lib/i18n/lo";
+
+/** ຊະນິດເອກະສານພິມຈາກການຂາຍ — ທຸກແບບໃຊ້ layout ດຽວກັນ ຕ່າງກັນຕາມ config ນີ້ */
+export type DocType = "invoice" | "delivery" | "quote";
+
+export type DocConfig = {
+  title: string;
+  showPrices: boolean; // ຄໍລຳລາຄາ + ສ່ວນຫຼຸດ + ຍອດເຫຼືອ
+  showBank: boolean; // ບັນຊີທະນາຄານ + ເງື່ອນໄຂຊຳລະ
+  showPaySignatures: boolean; // ຊ່ອງເຊັນຜູ້ຊຳລະ/ຜູ້ຮັບເງິນ
+};
+
+export const DOC_TYPES: DocType[] = ["invoice", "delivery", "quote"];
+
+export const DOC_CONFIG: Record<DocType, DocConfig> = {
+  invoice: {
+    title: t.doc.invoice,
+    showPrices: true,
+    showBank: true,
+    showPaySignatures: true,
+  },
+  delivery: {
+    title: t.doc.delivery,
+    showPrices: false,
+    showBank: false,
+    showPaySignatures: false,
+  },
+  quote: {
+    title: t.doc.quote,
+    showPrices: true,
+    showBank: true,
+    showPaySignatures: true,
+  },
+};
+
+export function isDocType(value: string | undefined): value is DocType {
+  return !!value && DOC_TYPES.includes(value as DocType);
+}

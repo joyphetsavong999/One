@@ -1,0 +1,335 @@
+# Database Schema — ระบบขาย + สต็อก ร้านขายเหล็ก
+
+> ออกแบบสำหรับ PostgreSQL + Prisma ORM
+> อัปเดตล่าสุด: 2026-07-11
+
+## หลักการออกแบบ
+
+1. **Stock Ledger (append-only)** — ไม่แก้ตัวเลขสต็อกตรงๆ ทุกการเคลื่อนไหว (รับเข้า/ขายออก/ปรับปรุง) บันทึกเป็นรายการใน `stock_movements` เสมอ ตรวจสอบย้อนหลังได้ 100% ส่วน `products.stockQty` เป็นค่า cache ไว้แสดงผลเร็ว (อัปเดตใน transaction เดียวกัน)
+2. **หน่วยนับหลายแบบ (Unit Conversion)** — เหล็กขายได้ทั้ง เส้น / มัด / กิโล / แผ่น / เมตร แต่ละสินค้ามี "หน่วยฐาน" 1 หน่วย และแปลงหน่วยอื่นผ่านตาราง `product_units` (เช่น เหล็กเส้น 12มม. หน่วยฐาน = เส้น, 1 มัด = 10 เส้น) สต็อกเก็บเป็นหน่วยฐานเสมอ
+3. **Decimal ไม่ใช่ Float** — ราคา น้ำหนัก จำนวน ใช้ `Decimal` ทั้งหมด ป้องกันค่าคลาดเคลื่อน
+4. **ลูกหนี้/เครดิต** — ร้านเหล็กขายเชื่อให้ผู้รับเหมาบ่อย จึงแยกตาราง `payments` ออกจาก `sales` รองรับจ่ายบางส่วน/หลายงวด
+5. **ราคาไม่คงที่** — ราคาเหล็กขึ้นลงตามตลาด ราคาใน `sale_items` / `purchase_items` เก็บค่า ณ วันที่ทำรายการเสมอ ไม่อ้างอิงราคาปัจจุบันของสินค้า
+
+## แผนภาพความสัมพันธ์ (ER Overview)
+
+```
+users ──┬──< sales ──< sale_items >── products >── categories
+        │      │                          │
+        │      └──< payments              ├──< product_units >── units
+        │                                 │
+        ├──< purchases ──< purchase_items ┤
+        │        │                        │
+        │     suppliers                   └──< stock_movements
+        │
+customers ──< sales
+```
+
+## Prisma Schema
+
+```prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── ผู้ใช้งาน ─────────────────────────
+
+enum Role {
+  OWNER // เจ้าของร้าน — เห็นทุกอย่าง รวมต้นทุน/กำไร
+  ADMIN // ผู้จัดการ — จัดการสินค้า รับของ ดูรายงาน
+  STAFF // พนักงานขาย — ขาย เช็กสต็อก
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  name         String
+  role         Role     @default(STAFF)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sales          Sale[]
+  purchases      Purchase[]
+  payments       Payment[]
+  stockMovements StockMovement[]
+
+  @@map("users")
+}
+
+// ───────────────────────── สินค้า & หน่วยนับ ─────────────────────────
+
+model Category {
+  id       String    @id @default(cuid())
+  name     String    @unique // เหล็กเส้น, เหล็กกล่อง, เหล็กแผ่น, ท่อ, ลวด, อุปกรณ์
+  products Product[]
+
+  @@map("categories")
+}
+
+model Unit {
+  id           String        @id @default(cuid())
+  name         String        @unique // เส้น, มัด, กก., แผ่น, เมตร, ม้วน, ตัว
+  productUnits ProductUnit[]
+  baseProducts Product[]     @relation("BaseUnit")
+
+  @@map("units")
+}
+
+model Product {
+  id         String  @id @default(cuid())
+  sku        String  @unique // รหัสสินค้า เช่น RB12-SD40
+  barcode    String? @unique
+  name       String // เหล็กเส้นข้ออ้อย 12มม. SD40 ยาว 10ม.
+  categoryId String
+  baseUnitId String // หน่วยฐานที่ใช้เก็บสต็อก
+
+  weightPerUnit Decimal? @db.Decimal(12, 4) // น้ำหนักต่อหน่วยฐาน (กก.) เช่น เส้นละ 8.88 กก.
+  costPrice     Decimal  @default(0) @db.Decimal(14, 2) // ต้นทุนเฉลี่ย/หน่วยฐาน (คำนวณจากการรับเข้า)
+  sellPrice     Decimal  @default(0) @db.Decimal(14, 2) // ราคาขายปัจจุบัน/หน่วยฐาน
+
+  stockQty Decimal @default(0) @db.Decimal(14, 4) // สต็อกปัจจุบัน (หน่วยฐาน) — cache จาก ledger
+  minStock Decimal @default(0) @db.Decimal(14, 4) // จุดสั่งซื้อ — แจ้งเตือนเมื่อต่ำกว่า
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  category       Category        @relation(fields: [categoryId], references: [id])
+  baseUnit       Unit            @relation("BaseUnit", fields: [baseUnitId], references: [id])
+  units          ProductUnit[]
+  saleItems      SaleItem[]
+  purchaseItems  PurchaseItem[]
+  stockMovements StockMovement[]
+
+  @@index([categoryId])
+  @@index([name])
+  @@map("products")
+}
+
+// หน่วยขายเพิ่มเติมของสินค้า + อัตราแปลงเป็นหน่วยฐาน
+// เช่น เหล็กเส้น 12มม. (ฐาน = เส้น): { unit: มัด, factor: 10, sellPrice: 1750 }
+model ProductUnit {
+  id        String  @id @default(cuid())
+  productId String
+  unitId    String
+  factor    Decimal @db.Decimal(12, 4) // 1 หน่วยนี้ = factor × หน่วยฐาน
+  sellPrice Decimal @db.Decimal(14, 2) // ราคาขายของหน่วยนี้
+  barcode   String? @unique
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  unit    Unit    @relation(fields: [unitId], references: [id])
+
+  @@unique([productId, unitId])
+  @@map("product_units")
+}
+
+// ───────────────────────── คู่ค้า ─────────────────────────
+
+model Supplier {
+  id        String     @id @default(cuid())
+  name      String
+  phone     String?
+  address   String?
+  note      String?
+  isActive  Boolean    @default(true)
+  purchases Purchase[]
+
+  @@map("suppliers")
+}
+
+model Customer {
+  id          String  @id @default(cuid())
+  name        String
+  phone       String?
+  address     String?
+  taxId       String? // เลขผู้เสียภาษี (ออกใบกำกับ)
+  creditLimit Decimal @default(0) @db.Decimal(14, 2) // วงเงินเครดิต (0 = สดเท่านั้น)
+  note        String?
+  isActive    Boolean @default(true)
+  sales       Sale[]
+
+  @@index([phone])
+  @@map("customers")
+}
+
+// ───────────────────────── รับสินค้าเข้า ─────────────────────────
+
+enum PurchaseStatus {
+  DRAFT     // ร่าง/สั่งแล้วยังไม่รับของ
+  RECEIVED  // รับของแล้ว (ตัดเข้าสต็อก)
+  CANCELLED
+}
+
+model Purchase {
+  id         String         @id @default(cuid())
+  code       String         @unique // PO-20260711-001
+  supplierId String
+  userId     String
+  status     PurchaseStatus @default(DRAFT)
+  totalCost  Decimal        @default(0) @db.Decimal(14, 2)
+  note       String?
+  receivedAt DateTime?
+  createdAt  DateTime       @default(now())
+
+  supplier Supplier       @relation(fields: [supplierId], references: [id])
+  user     User           @relation(fields: [userId], references: [id])
+  items    PurchaseItem[]
+
+  @@index([createdAt])
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id         String  @id @default(cuid())
+  purchaseId String
+  productId  String
+  unitName   String // ชื่อหน่วย ณ วันที่ซื้อ (snapshot)
+  qty        Decimal @db.Decimal(14, 4) // จำนวนตามหน่วยที่ซื้อ
+  qtyBase    Decimal @db.Decimal(14, 4) // แปลงเป็นหน่วยฐานแล้ว
+  unitCost   Decimal @db.Decimal(14, 2) // ต้นทุน/หน่วยที่ซื้อ
+  totalCost  Decimal @db.Decimal(14, 2)
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id])
+
+  @@map("purchase_items")
+}
+
+// ───────────────────────── การขาย ─────────────────────────
+
+enum SaleStatus {
+  COMPLETED
+  CANCELLED // ยกเลิก — สร้าง movement คืนสต็อกอัตโนมัติ
+}
+
+enum PaymentStatus {
+  PAID    // จ่ายครบ
+  PARTIAL // จ่ายบางส่วน (ลูกหนี้)
+  UNPAID  // ค้างทั้งหมด (ลูกหนี้)
+}
+
+model Sale {
+  id            String        @id @default(cuid())
+  code          String        @unique // INV-20260711-001
+  customerId    String? // null = ลูกค้าทั่วไป (ขายสดหน้าร้าน)
+  userId        String
+  status        SaleStatus    @default(COMPLETED)
+  paymentStatus PaymentStatus @default(PAID)
+
+  subtotal   Decimal @db.Decimal(14, 2)
+  discount   Decimal @default(0) @db.Decimal(14, 2)
+  total      Decimal @db.Decimal(14, 2)
+  paidAmount Decimal @default(0) @db.Decimal(14, 2) // รวมยอดที่จ่ายแล้ว (cache จาก payments)
+
+  note      String?
+  createdAt DateTime @default(now())
+
+  customer Customer?  @relation(fields: [customerId], references: [id])
+  user     User       @relation(fields: [userId], references: [id])
+  items    SaleItem[]
+  payments Payment[]
+
+  @@index([createdAt])
+  @@index([customerId, paymentStatus]) // หน้ารายงานลูกหนี้
+  @@map("sales")
+}
+
+model SaleItem {
+  id        String  @id @default(cuid())
+  saleId    String
+  productId String
+  unitName  String // ชื่อหน่วย ณ วันที่ขาย (snapshot)
+  qty       Decimal @db.Decimal(14, 4) // จำนวนตามหน่วยที่ขาย
+  qtyBase   Decimal @db.Decimal(14, 4) // แปลงเป็นหน่วยฐานแล้ว (ใช้ตัดสต็อก)
+  unitPrice Decimal @db.Decimal(14, 2) // ราคาขายจริง ณ วันขาย (แก้หน้างานได้)
+  costBase  Decimal @db.Decimal(14, 2) // ต้นทุนเฉลี่ย/หน่วยฐาน ณ วันขาย (คำนวณกำไร)
+  total     Decimal @db.Decimal(14, 2)
+
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("sale_items")
+}
+
+enum PaymentMethod {
+  CASH
+  TRANSFER
+  OTHER
+}
+
+model Payment {
+  id     String        @id @default(cuid())
+  saleId String
+  userId String
+  method PaymentMethod
+  amount Decimal       @db.Decimal(14, 2)
+  paidAt DateTime      @default(now())
+  note   String?
+
+  sale Sale @relation(fields: [saleId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([saleId])
+  @@map("payments")
+}
+
+// ───────────────────────── Stock Ledger ─────────────────────────
+
+enum MovementType {
+  PURCHASE // รับเข้าจากการซื้อ (+)
+  SALE     // ขายออก (−)
+  RETURN   // รับคืนจากลูกค้า / คืนผู้ขาย (±)
+  ADJUST   // ปรับปรุงจากการนับสต็อก (±)
+}
+
+model StockMovement {
+  id        String       @id @default(cuid())
+  productId String
+  userId    String
+  type      MovementType
+  qtyBase   Decimal      @db.Decimal(14, 4) // + เข้า / − ออก (หน่วยฐานเสมอ)
+  balance   Decimal      @db.Decimal(14, 4) // ยอดคงเหลือหลังรายการนี้
+  refType   String? // "sale" | "purchase" | null
+  refId     String? // id ของบิลที่เกี่ยวข้อง
+  note      String?
+  createdAt DateTime     @default(now())
+
+  product Product @relation(fields: [productId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@index([productId, createdAt]) // ดูประวัติสต็อกรายสินค้า
+  @@map("stock_movements")
+}
+```
+
+## Flow หลักของระบบ
+
+### ขายสินค้า (transaction เดียว)
+1. สร้าง `Sale` + `SaleItem` (แปลง qty → qtyBase, snapshot ราคา/ต้นทุน)
+2. สร้าง `StockMovement` type `SALE` (qtyBase ติดลบ) ต่อรายการสินค้า
+3. อัปเดต `Product.stockQty` ลดลง
+4. ถ้าจ่ายเงิน → สร้าง `Payment` + อัปเดต `paidAmount`/`paymentStatus`
+
+### รับสินค้าเข้า
+1. สร้าง `Purchase` + `PurchaseItem` (status `RECEIVED`)
+2. สร้าง `StockMovement` type `PURCHASE` (qtyBase บวก)
+3. อัปเดต `Product.stockQty` เพิ่ม + คำนวณ `costPrice` ใหม่แบบถัวเฉลี่ยถ่วงน้ำหนัก (moving average)
+
+### ปรับสต็อก (นับของจริง)
+1. ผู้ใช้กรอกยอดนับจริง → ระบบคำนวณส่วนต่าง
+2. สร้าง `StockMovement` type `ADJUST` + อัปเดต `stockQty`
+
+## รายงานที่ schema นี้รองรับ
+
+- ยอดขายรายวัน/เดือน + กำไรขั้นต้น (จาก `costBase` ใน sale_items)
+- สินค้าใกล้หมด (`stockQty < minStock`)
+- ลูกหนี้ค้างชำระ รายลูกค้า (`paymentStatus != PAID`)
+- ประวัติเคลื่อนไหวสต็อกรายสินค้า (stock card)
+- สินค้าขายดี / ไม่เคลื่อนไหว

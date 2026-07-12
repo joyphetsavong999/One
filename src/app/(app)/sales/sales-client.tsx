@@ -1,0 +1,366 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
+import { format } from "date-fns";
+import { Eye, Printer, Search, X } from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { cancelSale } from "@/actions/sales";
+import { formatMoney, formatQty } from "@/lib/currency";
+import { t } from "@/lib/i18n/lo";
+
+export type SaleRow = {
+  id: string;
+  code: string;
+  status: "COMPLETED" | "CANCELLED";
+  paymentStatus: "PAID" | "PARTIAL" | "UNPAID";
+  subtotal: string;
+  discount: string;
+  total: string;
+  paidAmount: string;
+  note: string | null;
+  createdAt: string;
+  customer: { name: string } | null;
+  user: { name: string };
+  items: {
+    id: string;
+    unitName: string;
+    qty: string;
+    unitPrice: string;
+    total: string;
+    product: { name: string };
+  }[];
+  payments: {
+    id: string;
+    method: "CASH" | "TRANSFER" | "OTHER";
+    currency: "LAK" | "THB" | "USD";
+    amount: string;
+    amountForeign: string | null;
+    exchangeRate: string | null;
+    paidAt: string;
+    note: string | null;
+  }[];
+};
+
+const PAY_LABEL: Record<SaleRow["paymentStatus"], string> = {
+  PAID: t.sale.paid,
+  PARTIAL: t.sale.partial,
+  UNPAID: t.sale.unpaid,
+};
+
+const METHOD_LABEL: Record<SaleRow["payments"][number]["method"], string> = {
+  CASH: t.sale.cash,
+  TRANSFER: t.sale.transfer,
+  OTHER: t.sale.credit,
+};
+
+export function PaymentBadge({ status }: { status: SaleRow["paymentStatus"] }) {
+  const variant =
+    status === "PAID" ? "default" : status === "PARTIAL" ? "secondary" : "destructive";
+  return <Badge variant={variant}>{PAY_LABEL[status]}</Badge>;
+}
+
+export function SalesClient({
+  sales,
+  canManage,
+}: {
+  sales: SaleRow[];
+  canManage: boolean;
+}) {
+  const [query, setQuery] = useState("");
+  const [payFilter, setPayFilter] = useState<string>("all");
+  const [viewing, setViewing] = useState<SaleRow | null>(null);
+  const [cancelling, setCancelling] = useState<SaleRow | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return sales.filter((s) => {
+      if (payFilter !== "all" && s.status === "CANCELLED") return false;
+      if (payFilter !== "all" && s.paymentStatus !== payFilter) return false;
+      if (!q) return true;
+      return (
+        s.code.toLowerCase().includes(q) ||
+        s.customer?.name.toLowerCase().includes(q) ||
+        s.user.name.toLowerCase().includes(q)
+      );
+    });
+  }, [sales, query, payFilter]);
+
+  function confirmCancel() {
+    if (!cancelling) return;
+    startTransition(async () => {
+      const res = await cancelSale(cancelling.id);
+      if (res.ok) toast.success(t.saveSuccess);
+      else toast.error(res.error);
+      setCancelling(null);
+    });
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative max-w-sm flex-1">
+          <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="pl-8"
+            placeholder={t.search}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+        <Select value={payFilter} onValueChange={setPayFilter}>
+          <SelectTrigger className="w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t.all}</SelectItem>
+            <SelectItem value="PAID">{t.sale.paid}</SelectItem>
+            <SelectItem value="PARTIAL">{t.sale.partial}</SelectItem>
+            <SelectItem value="UNPAID">{t.sale.unpaid}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="overflow-x-auto rounded-lg border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t.sale.code}</TableHead>
+              <TableHead>{t.date}</TableHead>
+              <TableHead>{t.sale.customer}</TableHead>
+              <TableHead className="hidden md:table-cell">{t.sale.seller}</TableHead>
+              <TableHead className="text-right">{t.sale.grandTotal}</TableHead>
+              <TableHead>{t.status}</TableHead>
+              <TableHead className="w-24 text-right">{t.actions}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filtered.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={7} className="text-center text-muted-foreground">
+                  {t.noData}
+                </TableCell>
+              </TableRow>
+            )}
+            {filtered.map((s) => (
+              <TableRow key={s.id} className={s.status === "CANCELLED" ? "opacity-50" : ""}>
+                <TableCell className="font-mono text-xs">{s.code}</TableCell>
+                <TableCell className="whitespace-nowrap">
+                  {format(new Date(s.createdAt), "dd/MM/yyyy HH:mm")}
+                </TableCell>
+                <TableCell>{s.customer?.name ?? t.customer.walkIn}</TableCell>
+                <TableCell className="hidden md:table-cell">{s.user.name}</TableCell>
+                <TableCell className="text-right">{formatMoney(s.total)}</TableCell>
+                <TableCell>
+                  {s.status === "CANCELLED" ? (
+                    <Badge variant="outline">{t.sale.cancelled}</Badge>
+                  ) : (
+                    <PaymentBadge status={s.paymentStatus} />
+                  )}
+                </TableCell>
+                <TableCell className="text-right">
+                  <Button variant="ghost" size="icon-sm" onClick={() => setViewing(s)}>
+                    <Eye className="size-4" />
+                  </Button>
+                  <Button variant="ghost" size="icon-sm" asChild title={t.print}>
+                    <Link href={`/sales/${s.id}/print`} target="_blank">
+                      <Printer className="size-4" />
+                    </Link>
+                  </Button>
+                  {canManage && s.status === "COMPLETED" && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      title={t.sale.cancelBill}
+                      onClick={() => setCancelling(s)}
+                    >
+                      <X className="size-4 text-destructive" />
+                    </Button>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      {/* ລາຍລະອຽດບິນ */}
+      <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewing(null)}>
+        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {viewing?.code}
+              {viewing &&
+                (viewing.status === "CANCELLED" ? (
+                  <Badge variant="outline">{t.sale.cancelled}</Badge>
+                ) : (
+                  <PaymentBadge status={viewing.paymentStatus} />
+                ))}
+            </DialogTitle>
+          </DialogHeader>
+          {viewing && (
+            <div className="space-y-3 text-sm">
+              <div className="grid grid-cols-2 gap-2 text-muted-foreground">
+                <div>
+                  {t.sale.customer}:{" "}
+                  <span className="text-foreground">
+                    {viewing.customer?.name ?? t.customer.walkIn}
+                  </span>
+                </div>
+                <div>
+                  {t.sale.seller}: <span className="text-foreground">{viewing.user.name}</span>
+                </div>
+                <div className="col-span-2">
+                  {t.date}:{" "}
+                  <span className="text-foreground">
+                    {format(new Date(viewing.createdAt), "dd/MM/yyyy HH:mm")}
+                  </span>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t.product.title}</TableHead>
+                      <TableHead className="text-right">{t.sale.qty}</TableHead>
+                      <TableHead className="text-right">{t.sale.unitPrice}</TableHead>
+                      <TableHead className="text-right">{t.total}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {viewing.items.map((it) => (
+                      <TableRow key={it.id}>
+                        <TableCell>{it.product.name}</TableCell>
+                        <TableCell className="text-right">
+                          {formatQty(it.qty)} {it.unitName}
+                        </TableCell>
+                        <TableCell className="text-right">{formatMoney(it.unitPrice)}</TableCell>
+                        <TableCell className="text-right">{formatMoney(it.total)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="space-y-1 text-right">
+                <div className="text-muted-foreground">
+                  {t.sale.subtotal}: {formatMoney(viewing.subtotal)} ₭
+                </div>
+                {Number(viewing.discount) > 0 && (
+                  <div className="text-muted-foreground">
+                    {t.sale.discount}: −{formatMoney(viewing.discount)} ₭
+                  </div>
+                )}
+                <div className="font-bold">
+                  {t.sale.grandTotal}: {formatMoney(viewing.total)} ₭
+                </div>
+                {viewing.paymentStatus !== "PAID" && viewing.status === "COMPLETED" && (
+                  <div className="text-destructive">
+                    {t.debtor.outstanding}:{" "}
+                    {formatMoney(Number(viewing.total) - Number(viewing.paidAmount))} ₭
+                  </div>
+                )}
+              </div>
+
+              {viewing.payments.length > 0 && (
+                <div className="space-y-1">
+                  <div className="font-medium">{t.sale.payment}</div>
+                  {viewing.payments.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex justify-between rounded-md bg-muted px-2 py-1.5"
+                    >
+                      <span className="text-muted-foreground">
+                        {format(new Date(p.paidAt), "dd/MM/yyyy HH:mm")} — {METHOD_LABEL[p.method]}
+                        {p.currency !== "LAK" && p.amountForeign
+                          ? ` (${formatMoney(p.amountForeign)} ${p.currency})`
+                          : ""}
+                      </span>
+                      <span>{formatMoney(p.amount)} ₭</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {viewing.note && (
+                <div className="text-muted-foreground">
+                  {t.note}: {viewing.note}
+                </div>
+              )}
+
+              {/* ພິມເອກະສານ 3 ແບບ */}
+              <div className="flex flex-wrap justify-end gap-2 border-t pt-3">
+                {(
+                  [
+                    ["invoice", t.doc.invoice],
+                    ["delivery", t.doc.delivery],
+                    ["quote", t.doc.quote],
+                  ] as const
+                ).map(([type, label]) => (
+                  <Button key={type} variant="outline" size="sm" asChild>
+                    <Link href={`/sales/${viewing.id}/print?type=${type}`} target="_blank">
+                      <Printer className="size-4" />
+                      {label}
+                    </Link>
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ຢືນຢັນຍົກເລີກບິນ */}
+      <AlertDialog open={!!cancelling} onOpenChange={(o) => !o && setCancelling(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t.sale.cancelBill} — {cancelling?.code}?
+            </AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
+            <AlertDialogAction disabled={pending} onClick={confirmCancel}>
+              {t.confirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

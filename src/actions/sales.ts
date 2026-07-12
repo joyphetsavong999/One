@@ -1,0 +1,274 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
+import { prisma } from "@/lib/prisma";
+import { requireRole, type ActionResult } from "@/lib/guard";
+import { nextCode } from "@/lib/codes";
+import { getExchangeRates } from "@/lib/settings";
+
+const itemSchema = z.object({
+  productId: z.string().min(1),
+  unitId: z.string().min(1),
+  qty: z.coerce.number().positive(),
+  unitPrice: z.coerce.number().min(0),
+});
+
+const saleSchema = z.object({
+  customerId: z.string().nullable().optional(),
+  discount: z.coerce.number().min(0).default(0),
+  note: z.string().trim().optional(),
+  items: z.array(itemSchema).min(1),
+  payment: z.object({
+    method: z.enum(["CASH", "TRANSFER", "CREDIT"]),
+    currency: z.enum(["LAK", "THB", "USD"]).default("LAK"),
+    amountReceived: z.coerce.number().min(0).default(0), // ຕາມສະກຸນທີ່ຮັບ
+  }),
+});
+
+export type SaleInput = {
+  customerId?: string | null;
+  discount?: number | string;
+  note?: string;
+  items: {
+    productId: string;
+    unitId: string;
+    qty: number | string;
+    unitPrice: number | string; // ລາຄາ/ຫົວໜ່ວຍທີ່ເລືອກ (LAK)
+  }[];
+  payment: {
+    method: "CASH" | "TRANSFER" | "CREDIT";
+    currency?: "LAK" | "THB" | "USD";
+    amountReceived?: number | string;
+  };
+};
+
+export type SaleResult =
+  | { ok: true; code: string; changeLak: number }
+  | { ok: false; error: string };
+
+export async function createSale(input: SaleInput): Promise<SaleResult> {
+  const session = await requireRole();
+  const parsed = saleSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
+  const { customerId, discount, note, items, payment } = parsed.data;
+
+  // ແປງລາຍການເປັນຫົວໜ່ວຍຖານ + snapshot ຊື່ຫົວໜ່ວຍ/ຕົ້ນທຶນ
+  const products = await prisma.product.findMany({
+    where: { id: { in: items.map((i) => i.productId) } },
+    include: { baseUnit: true, units: { include: { unit: true } } },
+  });
+  const rows: {
+    productId: string;
+    unitName: string;
+    qty: number;
+    qtyBase: number;
+    unitPrice: number;
+    costBase: number;
+    total: number;
+  }[] = [];
+  for (const item of items) {
+    const product = products.find((p) => p.id === item.productId);
+    if (!product) return { ok: false, error: "ບໍ່ພົບສິນຄ້າ" };
+    let factor = 1;
+    let unitName = product.baseUnit.name;
+    if (item.unitId !== product.baseUnitId) {
+      const pu = product.units.find((u) => u.unitId === item.unitId);
+      if (!pu) return { ok: false, error: "ຫົວໜ່ວຍບໍ່ຖືກຕ້ອງ" };
+      factor = Number(pu.factor);
+      unitName = pu.unit.name;
+    }
+    rows.push({
+      productId: item.productId,
+      unitName,
+      qty: item.qty,
+      qtyBase: item.qty * factor,
+      unitPrice: item.unitPrice,
+      costBase: Number(product.costPrice),
+      total: item.qty * item.unitPrice,
+    });
+  }
+
+  const subtotal = rows.reduce((sum, r) => sum + r.total, 0);
+  const total = subtotal - discount;
+  if (total < 0) return { ok: false, error: "ສ່ວນຫຼຸດເກີນຍອດບິນ" };
+
+  // ແປງເງິນທີ່ຮັບເປັນ LAK
+  const currency = payment.currency;
+  let exchangeRate: number | null = null;
+  let amountLak = payment.amountReceived;
+  if (currency !== "LAK") {
+    const rates = await getExchangeRates();
+    exchangeRate = rates[currency];
+    if (!exchangeRate) return { ok: false, error: "ຍັງບໍ່ຕັ້ງເຣດແລກປ່ຽນ" };
+    amountLak = payment.amountReceived * exchangeRate;
+  }
+
+  // ຈ່າຍເກີນຍອດ = ມີເງິນທອນ — ບັນທຶກຍອດຈ່າຍເທົ່າຍອດບິນ
+  const paidLak = Math.min(amountLak, total);
+  const changeLak = Math.max(amountLak - total, 0);
+
+  if (payment.method === "CREDIT") {
+    if (!customerId) return { ok: false, error: "ຂາຍຕິດໜີ້ຕ້ອງເລືອກລູກຄ້າ" };
+    if (paidLak < total) {
+      // ກວດວົງເງິນເຄຣດິດ: ໜີ້ຄ້າງ + ໜີ້ໃໝ່ ຕ້ອງບໍ່ເກີນ creditLimit
+      const customer = await prisma.customer.findUnique({
+        where: { id: customerId },
+        select: { creditLimit: true },
+      });
+      if (!customer) return { ok: false, error: "ບໍ່ພົບລູກຄ້າ" };
+      const agg = await prisma.sale.aggregate({
+        where: {
+          customerId,
+          status: "COMPLETED",
+          paymentStatus: { in: ["UNPAID", "PARTIAL"] },
+        },
+        _sum: { total: true, paidAmount: true },
+      });
+      const outstanding =
+        Number(agg._sum.total ?? 0) - Number(agg._sum.paidAmount ?? 0);
+      if (outstanding + (total - paidLak) > Number(customer.creditLimit)) {
+        return { ok: false, error: "ເກີນວົງເງິນເຄຣດິດຂອງລູກຄ້າ" };
+      }
+    }
+  } else if (paidLak < total) {
+    return { ok: false, error: "ເງິນທີ່ຮັບບໍ່ພຽງພໍ" };
+  }
+
+  const paymentStatus =
+    paidLak >= total ? "PAID" : paidLak > 0 ? "PARTIAL" : "UNPAID";
+
+  let code = "";
+  try {
+    await prisma.$transaction(async (tx) => {
+      code = await nextCode(tx, "INV");
+      const sale = await tx.sale.create({
+        data: {
+          code,
+          customerId: customerId || null,
+          userId: session.user.id,
+          paymentStatus,
+          subtotal: new Prisma.Decimal(subtotal.toFixed(2)),
+          discount: new Prisma.Decimal(discount.toFixed(2)),
+          total: new Prisma.Decimal(total.toFixed(2)),
+          paidAmount: new Prisma.Decimal(paidLak.toFixed(2)),
+          note: note || null,
+          items: {
+            create: rows.map((r) => ({
+              productId: r.productId,
+              unitName: r.unitName,
+              qty: r.qty,
+              qtyBase: r.qtyBase,
+              unitPrice: new Prisma.Decimal(r.unitPrice.toFixed(2)),
+              costBase: new Prisma.Decimal(r.costBase.toFixed(2)),
+              total: new Prisma.Decimal(r.total.toFixed(2)),
+            })),
+          },
+        },
+      });
+
+      // ຕັດສະຕັອກ + ledger
+      for (const r of rows) {
+        const product = await tx.product.update({
+          where: { id: r.productId },
+          data: { stockQty: { decrement: r.qtyBase } },
+          select: { stockQty: true },
+        });
+        await tx.stockMovement.create({
+          data: {
+            productId: r.productId,
+            userId: session.user.id,
+            type: "SALE",
+            qtyBase: new Prisma.Decimal((-r.qtyBase).toFixed(4)),
+            balance: product.stockQty,
+            refType: "sale",
+            refId: sale.id,
+          },
+        });
+      }
+
+      if (paidLak > 0) {
+        await tx.payment.create({
+          data: {
+            saleId: sale.id,
+            userId: session.user.id,
+            method: payment.method === "CREDIT" ? "CASH" : payment.method,
+            currency,
+            amount: new Prisma.Decimal(paidLak.toFixed(2)),
+            amountForeign:
+              currency !== "LAK"
+                ? new Prisma.Decimal(payment.amountReceived.toFixed(2))
+                : null,
+            exchangeRate:
+              exchangeRate !== null
+                ? new Prisma.Decimal(exchangeRate.toFixed(4))
+                : null,
+          },
+        });
+      }
+    });
+  } catch {
+    return { ok: false, error: "ບັນທຶກການຂາຍບໍ່ສຳເລັດ" };
+  }
+
+  revalidatePath("/pos");
+  revalidatePath("/sales");
+  revalidatePath("/products");
+  revalidatePath("/stock");
+  revalidatePath("/debtors");
+  revalidatePath("/dashboard");
+  return { ok: true, code, changeLak };
+}
+
+export async function cancelSale(id: string): Promise<ActionResult> {
+  const session = await requireRole("OWNER", "ADMIN");
+  try {
+    await prisma.$transaction(async (tx) => {
+      const sale = await tx.sale.findUniqueOrThrow({
+        where: { id },
+        include: { items: true },
+      });
+      if (sale.status !== "COMPLETED") throw new Error("ALREADY_CANCELLED");
+
+      // ຄືນສະຕັອກທຸກລາຍການ
+      for (const item of sale.items) {
+        const product = await tx.product.update({
+          where: { id: item.productId },
+          data: { stockQty: { increment: item.qtyBase } },
+          select: { stockQty: true },
+        });
+        await tx.stockMovement.create({
+          data: {
+            productId: item.productId,
+            userId: session.user.id,
+            type: "RETURN",
+            qtyBase: item.qtyBase,
+            balance: product.stockQty,
+            refType: "sale",
+            refId: sale.id,
+            note: `ຍົກເລີກບິນ ${sale.code}`,
+          },
+        });
+      }
+      await tx.sale.update({
+        where: { id },
+        data: { status: "CANCELLED" },
+      });
+    });
+  } catch (e) {
+    return {
+      ok: false,
+      error:
+        e instanceof Error && e.message === "ALREADY_CANCELLED"
+          ? "ບິນນີ້ຖືກຍົກເລີກແລ້ວ"
+          : "ຍົກເລີກບິນບໍ່ສຳເລັດ",
+    };
+  }
+  revalidatePath("/sales");
+  revalidatePath("/products");
+  revalidatePath("/stock");
+  revalidatePath("/debtors");
+  revalidatePath("/dashboard");
+  return { ok: true };
+}

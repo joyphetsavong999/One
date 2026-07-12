@@ -1,0 +1,49 @@
+import { auth } from "@/auth";
+import { prisma } from "@/lib/prisma";
+import { serialize } from "@/lib/serialize";
+import { t } from "@/lib/i18n/lo";
+import { PurchasesClient } from "./purchases-client";
+
+export const metadata = { title: `${t.menu.purchases} — ${t.appName}` };
+
+export default async function PurchasesPage() {
+  const session = await auth();
+  const canManage =
+    session?.user.role === "OWNER" || session?.user.role === "ADMIN";
+
+  const [purchases, suppliers, products] = await Promise.all([
+    prisma.purchase.findMany({
+      include: {
+        supplier: { select: { name: true } },
+        user: { select: { name: true } },
+        items: { include: { product: { select: { name: true } } } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+    }),
+    prisma.supplier.findMany({
+      where: { isActive: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.product.findMany({
+      where: { isActive: true },
+      include: {
+        baseUnit: { select: { name: true } },
+        units: { include: { unit: { select: { name: true } } } },
+      },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-xl font-bold">{t.menu.purchases}</h1>
+      <PurchasesClient
+        purchases={serialize(purchases)}
+        suppliers={suppliers.map((s) => ({ id: s.id, name: s.name }))}
+        products={serialize(products)}
+        canManage={canManage}
+      />
+    </div>
+  );
+}
