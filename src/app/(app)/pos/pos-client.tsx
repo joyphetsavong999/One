@@ -30,6 +30,7 @@ type PosProduct = {
   sku: string;
   barcode: string | null;
   name: string;
+  categoryId: string;
   baseUnitId: string;
   baseUnit: { name: string };
   sellPrice: string;
@@ -43,7 +44,26 @@ type PosProduct = {
   }[];
 };
 
-type CustomerOption = { id: string; name: string; phone: string | null };
+type CustomerOption = {
+  id: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+};
+
+type ShippingForm = {
+  shipAddress: string;
+  shipPhone: string;
+  transport: string;
+  vehicleNo: string;
+};
+
+const EMPTY_SHIPPING: ShippingForm = {
+  shipAddress: "",
+  shipPhone: "",
+  transport: "",
+  vehicleNo: "",
+};
 
 type CartLine = {
   productId: string;
@@ -61,14 +81,17 @@ const WALK_IN = "__walkin__";
 
 export function PosClient({
   products,
+  categories,
   customers,
   rates,
 }: {
   products: PosProduct[];
+  categories: { id: string; name: string }[];
   customers: CustomerOption[];
   rates: { THB: number; USD: number };
 }) {
   const [query, setQuery] = useState("");
+  const [categoryId, setCategoryId] = useState(""); // "" = ທຸກໝວດ
   const [cart, setCart] = useState<CartLine[]>([]);
   const [discount, setDiscount] = useState("");
   const [payOpen, setPayOpen] = useState(false);
@@ -76,20 +99,24 @@ export function PosClient({
   const [currency, setCurrency] = useState<CurrencyCode>("LAK");
   const [amountReceived, setAmountReceived] = useState("");
   const [customerId, setCustomerId] = useState<string>(WALK_IN);
+  const [customerName, setCustomerName] = useState("");
+  const [shipping, setShipping] = useState<ShippingForm>(EMPTY_SHIPPING);
   const [pending, startTransition] = useTransition();
   const searchRef = useRef<HTMLInputElement>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (p) =>
+    return products.filter((p) => {
+      if (categoryId && p.categoryId !== categoryId) return false;
+      if (!q) return true;
+      return (
         p.name.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         p.barcode?.toLowerCase() === q ||
         p.units.some((u) => u.barcode?.toLowerCase() === q)
-    );
-  }, [products, query]);
+      );
+    });
+  }, [products, query, categoryId]);
 
   const subtotal = cart.reduce(
     (sum, l) => sum + Number(l.qty || 0) * Number(l.unitPrice || 0),
@@ -171,9 +198,22 @@ export function PosClient({
     setPayOpen(true);
   }
 
+  /** ເລືອກລູກຄ້າ → ເຕີມທີ່ຢູ່/ເບີໂທຈາກຂໍ້ມູນລູກຄ້າ (ແກ້ທັບໄດ້) */
+  function selectCustomer(id: string) {
+    setCustomerId(id);
+    const c = customers.find((x) => x.id === id);
+    setShipping((s) => ({
+      ...s,
+      shipAddress: c?.address ?? "",
+      shipPhone: c?.phone ?? "",
+    }));
+  }
+
   function submit() {
     const payload: SaleInput = {
       customerId: customerId === WALK_IN ? null : customerId,
+      customerName: customerId === WALK_IN ? customerName : undefined,
+      ...shipping,
       discount: discount || 0,
       items: cart.map((l) => ({
         productId: l.productId,
@@ -200,6 +240,8 @@ export function PosClient({
         setCart([]);
         setDiscount("");
         setCustomerId(WALK_IN);
+        setCustomerName("");
+        setShipping(EMPTY_SHIPPING);
         setPayOpen(false);
         searchRef.current?.focus();
       } else toast.error(res.error);
@@ -227,6 +269,30 @@ export function PosClient({
             autoFocus
           />
         </div>
+
+        {/* ໝວດສິນຄ້າ — ກົດເພື່ອກັ່ນຕອງ */}
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          <Button
+            size="sm"
+            variant={categoryId === "" ? "default" : "outline"}
+            className="shrink-0"
+            onClick={() => setCategoryId("")}
+          >
+            {t.all}
+          </Button>
+          {categories.map((c) => (
+            <Button
+              key={c.id}
+              size="sm"
+              variant={categoryId === c.id ? "default" : "outline"}
+              className="shrink-0"
+              onClick={() => setCategoryId(categoryId === c.id ? "" : c.id)}
+            >
+              {c.name}
+            </Button>
+          ))}
+        </div>
+
         <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
           {filtered.map((p) => (
             <button
@@ -361,7 +427,7 @@ export function PosClient({
 
       {/* ຊຳລະເງິນ */}
       <Dialog open={payOpen} onOpenChange={setPayOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {t.sale.payment} — {formatMoney(total)} ₭
@@ -390,7 +456,7 @@ export function PosClient({
 
             <div className="space-y-1.5">
               <Label>{t.sale.customer}</Label>
-              <Select value={customerId} onValueChange={setCustomerId}>
+              <Select value={customerId} onValueChange={selectCustomer}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -409,6 +475,56 @@ export function PosClient({
                   ຂາຍຕິດໜີ້ຕ້ອງເລືອກລູກຄ້າ
                 </p>
               )}
+              {customerId === WALK_IN && (
+                <Input
+                  placeholder={`${t.customer.name} (ພິມເອງ — ພິມລົງບິນ)`}
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                />
+              )}
+            </div>
+
+            {/* ຂໍ້ມູນຈັດສົ່ງ — ບໍ່ບັງຄັບ, ພິມລົງບິນ */}
+            <div className="space-y-2 rounded-lg border p-3">
+              <Label className="text-muted-foreground">{t.sale.shippingInfo}</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-xs">{t.doc.address}</Label>
+                  <Input
+                    value={shipping.shipAddress}
+                    onChange={(e) =>
+                      setShipping({ ...shipping, shipAddress: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">{t.doc.phone}</Label>
+                  <Input
+                    value={shipping.shipPhone}
+                    onChange={(e) =>
+                      setShipping({ ...shipping, shipPhone: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">{t.doc.transport}</Label>
+                  <Input
+                    value={shipping.transport}
+                    onChange={(e) =>
+                      setShipping({ ...shipping, transport: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">{t.doc.vehicle}</Label>
+                  <Input
+                    value={shipping.vehicleNo}
+                    onChange={(e) =>
+                      setShipping({ ...shipping, vehicleNo: e.target.value })
+                    }
+                  />
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-[7rem_1fr] gap-2">

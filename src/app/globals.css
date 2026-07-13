@@ -128,3 +128,16 @@
     @apply font-sans;
   }
 }
+/* ── ການພິມເອກະສານ (ບິນຂາຍ/ໃບສົ່ງເຄື່ອງ/ໃບສະເໜີລາຄາ) — ເຈ້ຍ A4 ── */
+@page {
+  size: A4;
+  margin: 10mm 12mm;
+}
+
+@media print {
+  body {
+    background: white !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

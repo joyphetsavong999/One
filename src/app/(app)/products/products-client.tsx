@@ -115,6 +115,7 @@ export function ProductsClient({
   canManage: boolean;
 }) {
   const [query, setQuery] = useState("");
+  const [catFilter, setCatFilter] = useState("all");
   const [form, setForm] = useState<ProductForm>(EMPTY_FORM);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState<ProductRow | null>(null);
@@ -122,14 +123,16 @@ export function ProductsClient({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (p) =>
+    return products.filter((p) => {
+      if (catFilter !== "all" && p.categoryId !== catFilter) return false;
+      if (!q) return true;
+      return (
         p.name.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         p.barcode?.toLowerCase().includes(q)
-    );
-  }, [products, query]);
+      );
+    });
+  }, [products, query, catFilter]);
 
   function openNew() {
     setForm(EMPTY_FORM);
@@ -202,6 +205,19 @@ export function ProductsClient({
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
+        <Select value={catFilter} onValueChange={setCatFilter}>
+          <SelectTrigger className="w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t.all}</SelectItem>
+            {categories.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {canManage && (
           <Button size="sm" onClick={openNew} className="ml-auto">
             <Plus className="size-4" />

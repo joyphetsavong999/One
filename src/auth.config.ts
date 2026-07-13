@@ -2,6 +2,8 @@ import type { NextAuthConfig } from "next-auth";
 
 // config ส่วนที่ edge-safe (ไม่ import prisma) — ใช้ร่วมกันระหว่าง middleware และ auth.ts
 export default {
+  // self-host ในร้าน (LAN/localhost) — ไม่ตั้งค่านี้ auth() จะคืน null ตอน production
+  trustHost: true,
   pages: { signIn: "/login" },
   session: { strategy: "jwt" },
   providers: [],

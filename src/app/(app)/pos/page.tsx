@@ -7,7 +7,7 @@ import { PosClient } from "./pos-client";
 export const metadata = { title: `${t.menu.pos} — ${t.appName}` };
 
 export default async function PosPage() {
-  const [products, customers, rates] = await Promise.all([
+  const [products, categories, customers, rates] = await Promise.all([
     prisma.product.findMany({
       where: { isActive: true },
       include: {
@@ -16,9 +16,10 @@ export default async function PosPage() {
       },
       orderBy: { name: "asc" },
     }),
+    prisma.category.findMany({ orderBy: { name: "asc" } }),
     prisma.customer.findMany({
       where: { isActive: true },
-      select: { id: true, name: true, phone: true },
+      select: { id: true, name: true, phone: true, address: true },
       orderBy: { name: "asc" },
     }),
     getExchangeRates(),
@@ -27,6 +28,7 @@ export default async function PosPage() {
   return (
     <PosClient
       products={serialize(products)}
+      categories={categories}
       customers={customers}
       rates={rates}
     />

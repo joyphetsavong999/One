@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
-import { Eye, Printer, Search, X } from "lucide-react";
+import { Eye, Pencil, Printer, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,7 +38,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { cancelSale } from "@/actions/sales";
+import { Label } from "@/components/ui/label";
+import {
+  cancelSale,
+  updateSaleShipping,
+  type SaleShippingInput,
+} from "@/actions/sales";
 import { formatMoney, formatQty } from "@/lib/currency";
 import { t } from "@/lib/i18n/lo";
 
@@ -51,6 +56,11 @@ export type SaleRow = {
   discount: string;
   total: string;
   paidAmount: string;
+  customerName: string | null;
+  shipAddress: string | null;
+  shipPhone: string | null;
+  transport: string | null;
+  vehicleNo: string | null;
   note: string | null;
   createdAt: string;
   customer: { name: string } | null;
@@ -104,7 +114,38 @@ export function SalesClient({
   const [payFilter, setPayFilter] = useState<string>("all");
   const [viewing, setViewing] = useState<SaleRow | null>(null);
   const [cancelling, setCancelling] = useState<SaleRow | null>(null);
+  const [editingShip, setEditingShip] = useState<SaleRow | null>(null);
+  const [shipForm, setShipForm] = useState<Required<SaleShippingInput>>({
+    customerName: "",
+    shipAddress: "",
+    shipPhone: "",
+    transport: "",
+    vehicleNo: "",
+  });
   const [pending, startTransition] = useTransition();
+
+  function openEditShip(s: SaleRow) {
+    setShipForm({
+      customerName: s.customerName ?? "",
+      shipAddress: s.shipAddress ?? "",
+      shipPhone: s.shipPhone ?? "",
+      transport: s.transport ?? "",
+      vehicleNo: s.vehicleNo ?? "",
+    });
+    setEditingShip(s);
+  }
+
+  function submitShip() {
+    if (!editingShip) return;
+    startTransition(async () => {
+      const res = await updateSaleShipping(editingShip.id, shipForm);
+      if (res.ok) {
+        toast.success(t.saveSuccess);
+        setEditingShip(null);
+        setViewing(null);
+      } else toast.error(res.error);
+    });
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -182,7 +223,7 @@ export function SalesClient({
                 <TableCell className="whitespace-nowrap">
                   {format(new Date(s.createdAt), "dd/MM/yyyy HH:mm")}
                 </TableCell>
-                <TableCell>{s.customer?.name ?? t.customer.walkIn}</TableCell>
+                <TableCell>{s.customer?.name ?? s.customerName ?? t.customer.walkIn}</TableCell>
                 <TableCell className="hidden md:table-cell">{s.user.name}</TableCell>
                 <TableCell className="text-right">{formatMoney(s.total)}</TableCell>
                 <TableCell>
@@ -238,7 +279,7 @@ export function SalesClient({
                 <div>
                   {t.sale.customer}:{" "}
                   <span className="text-foreground">
-                    {viewing.customer?.name ?? t.customer.walkIn}
+                    {viewing.customer?.name ?? viewing.customerName ?? t.customer.walkIn}
                   </span>
                 </div>
                 <div>
@@ -249,6 +290,39 @@ export function SalesClient({
                   <span className="text-foreground">
                     {format(new Date(viewing.createdAt), "dd/MM/yyyy HH:mm")}
                   </span>
+                </div>
+              </div>
+
+              {/* ຂໍ້ມູນຈັດສົ່ງ */}
+              <div className="rounded-lg border p-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-medium">{t.sale.shippingInfo}</span>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    title={t.edit}
+                    onClick={() => openEditShip(viewing)}
+                  >
+                    <Pencil className="size-3.5" />
+                  </Button>
+                </div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-muted-foreground">
+                  <div>
+                    {t.doc.address}:{" "}
+                    <span className="text-foreground">{viewing.shipAddress ?? "—"}</span>
+                  </div>
+                  <div>
+                    {t.doc.phone}:{" "}
+                    <span className="text-foreground">{viewing.shipPhone ?? "—"}</span>
+                  </div>
+                  <div>
+                    {t.doc.transport}:{" "}
+                    <span className="text-foreground">{viewing.transport ?? "—"}</span>
+                  </div>
+                  <div>
+                    {t.doc.vehicle}:{" "}
+                    <span className="text-foreground">{viewing.vehicleNo ?? "—"}</span>
+                  </div>
                 </div>
               </div>
 
@@ -342,6 +416,87 @@ export function SalesClient({
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ແກ້ໄຂຂໍ້ມູນຈັດສົ່ງ */}
+      <Dialog open={!!editingShip} onOpenChange={(o) => !o && setEditingShip(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>
+              {t.sale.shippingInfo} — {editingShip?.code}
+            </DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitShip();
+            }}
+            className="space-y-3"
+          >
+            {!editingShip?.customer && (
+              <div className="space-y-1.5">
+                <Label>{t.customer.name}</Label>
+                <Input
+                  value={shipForm.customerName}
+                  onChange={(e) =>
+                    setShipForm({ ...shipForm, customerName: e.target.value })
+                  }
+                  autoFocus
+                />
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label>{t.doc.address}</Label>
+              <Input
+                value={shipForm.shipAddress}
+                onChange={(e) =>
+                  setShipForm({ ...shipForm, shipAddress: e.target.value })
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t.doc.phone}</Label>
+              <Input
+                value={shipForm.shipPhone}
+                onChange={(e) =>
+                  setShipForm({ ...shipForm, shipPhone: e.target.value })
+                }
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>{t.doc.transport}</Label>
+                <Input
+                  value={shipForm.transport}
+                  onChange={(e) =>
+                    setShipForm({ ...shipForm, transport: e.target.value })
+                  }
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>{t.doc.vehicle}</Label>
+                <Input
+                  value={shipForm.vehicleNo}
+                  onChange={(e) =>
+                    setShipForm({ ...shipForm, vehicleNo: e.target.value })
+                  }
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditingShip(null)}
+              >
+                {t.cancel}
+              </Button>
+              <Button type="submit" disabled={pending}>
+                {t.save}
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
 

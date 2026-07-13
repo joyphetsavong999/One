@@ -140,7 +140,9 @@ export default async function DashboardPage() {
                         {format(s.createdAt, "dd/MM HH:mm")}
                       </div>
                     </TableCell>
-                    <TableCell>{s.customer?.name ?? t.customer.walkIn}</TableCell>
+                    <TableCell>
+                      {s.customer?.name ?? s.customerName ?? t.customer.walkIn}
+                    </TableCell>
                     <TableCell className="text-right">
                       {formatMoney(Number(s.total))}
                     </TableCell>

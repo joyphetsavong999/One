@@ -11,6 +11,11 @@ export type PrintSale = {
   discount: string;
   total: string;
   paidAmount: string;
+  customerName: string | null;
+  shipAddress: string | null;
+  shipPhone: string | null;
+  transport: string | null;
+  vehicleNo: string | null;
   note: string | null;
   createdAt: string;
   customer: { name: string; phone: string | null; address: string | null } | null;
@@ -87,31 +92,34 @@ export function SaleDocument({
       {/* ຂໍ້ມູນລູກຄ້າ / ເອກະສານ */}
       <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-1">
         <div>
-          {t.doc.buyer}: <b>{sale.customer?.name ?? t.customer.walkIn}</b>
+          {t.doc.buyer}:{" "}
+          <b>{sale.customer?.name ?? sale.customerName ?? t.customer.walkIn}</b>
         </div>
         <div>
           {t.date}: {format(new Date(sale.createdAt), "dd/MM/yyyy")}
         </div>
         <div>
-          {t.doc.address}: {sale.customer?.address ?? "................................"}
+          {t.doc.address}:{" "}
+          {sale.shipAddress ?? sale.customer?.address ?? "................................"}
         </div>
         <div>
           {t.doc.docNo}: <b>{sale.code}</b>
         </div>
         <div>
-          {t.doc.phone}: {sale.customer?.phone ?? "................................"}
+          {t.doc.phone}:{" "}
+          {sale.shipPhone ?? sale.customer?.phone ?? "................................"}
         </div>
         <div>
           {t.doc.seller}: {sale.user.name}
         </div>
         <div>
-          {t.doc.transport}: ................................
+          {t.doc.transport}: {sale.transport ?? "................................"}
         </div>
         <div>
           {t.doc.time}: {format(new Date(sale.createdAt), "HH:mm")}
         </div>
         <div>
-          {t.doc.vehicle}: ................................
+          {t.doc.vehicle}: {sale.vehicleNo ?? "................................"}
         </div>
       </div>
 

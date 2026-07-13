@@ -138,6 +138,7 @@ export const t = {
     cancelBill: "ຍົກເລີກບິນ",
     empty: "ຍັງບໍ່ມີສິນຄ້າໃນກະຕ່າ",
     scanOrSearch: "ຄົ້ນຫາສິນຄ້າ / ສະແກນບາໂຄດ",
+    shippingInfo: "ຂໍ້ມູນຈັດສົ່ງ",
     paid: "ຈ່າຍແລ້ວ",
     partial: "ຈ່າຍບາງສ່ວນ",
     unpaid: "ຍັງບໍ່ຈ່າຍ",

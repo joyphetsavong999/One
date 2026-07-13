@@ -199,6 +199,7 @@ model Sale {
   id            String        @id @default(cuid())
   code          String        @unique // INV-20260711-001
   customerId    String? // null = ລູກຄ້າທົ່ວໄປ
+  customerName  String? // ຊື່ລູກຄ້າພິມເອງ (ລູກຄ້າທົ່ວໄປທີ່ບໍ່ຢູ່ໃນລະບົບ) — ພິມລົງບິນ
   userId        String
   status        SaleStatus    @default(COMPLETED)
   paymentStatus PaymentStatus @default(PAID)
@@ -207,6 +208,12 @@ model Sale {
   discount   Decimal @default(0) @db.Decimal(16, 2)
   total      Decimal @db.Decimal(16, 2)
   paidAmount Decimal @default(0) @db.Decimal(16, 2) // ຍອດຈ່າຍແລ້ວລວມ (LAK, cache ຈາກ payments)
+
+  // ຂໍ້ມູນຈັດສົ່ງ — ພິມລົງບິນຂາຍ/ໃບສົ່ງເຄື່ອງ
+  shipAddress String? // ທີ່ຢູ່ຈັດສົ່ງ
+  shipPhone   String? // ໂທລະສັບຜູ້ຮັບ
+  transport   String? // ລະບົບຂົນສົ່ງ
+  vehicleNo   String? // ທະບຽນລົດ
 
   note      String?
   createdAt DateTime @default(now())

@@ -15,6 +15,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
@@ -73,6 +80,7 @@ export function StockClient({
   canManage: boolean;
 }) {
   const [query, setQuery] = useState("");
+  const [catFilter, setCatFilter] = useState("all");
   const [lowOnly, setLowOnly] = useState(false);
   const [adjusting, setAdjusting] = useState<StockProduct | null>(null);
   const [actualQty, setActualQty] = useState("");
@@ -85,9 +93,15 @@ export function StockClient({
     [products]
   );
 
+  const categoryNames = useMemo(
+    () => [...new Set(products.map((p) => p.category.name))].sort(),
+    [products]
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return products.filter((p) => {
+      if (catFilter !== "all" && p.category.name !== catFilter) return false;
       if (lowOnly && Number(p.stockQty) >= Number(p.minStock)) return false;
       if (!q) return true;
       return (
@@ -96,7 +110,7 @@ export function StockClient({
         p.category.name.toLowerCase().includes(q)
       );
     });
-  }, [products, query, lowOnly]);
+  }, [products, query, lowOnly, catFilter]);
 
   const cardMovements = useMemo(
     () =>
@@ -149,6 +163,19 @@ export function StockClient({
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
+          <Select value={catFilter} onValueChange={setCatFilter}>
+            <SelectTrigger className="w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t.all}</SelectItem>
+              {categoryNames.map((name) => (
+                <SelectItem key={name} value={name}>
+                  {name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Button
             variant={lowOnly ? "default" : "outline"}
             size="sm"

@@ -15,7 +15,15 @@ const itemSchema = z.object({
   unitPrice: z.coerce.number().min(0),
 });
 
-const saleSchema = z.object({
+const shippingSchema = z.object({
+  customerName: z.string().trim().optional(), // ຊື່ລູກຄ້າພິມເອງ (ບໍ່ຢູ່ໃນລະບົບ)
+  shipAddress: z.string().trim().optional(),
+  shipPhone: z.string().trim().optional(),
+  transport: z.string().trim().optional(),
+  vehicleNo: z.string().trim().optional(),
+});
+
+const saleSchema = shippingSchema.extend({
   customerId: z.string().nullable().optional(),
   discount: z.coerce.number().min(0).default(0),
   note: z.string().trim().optional(),
@@ -27,7 +35,15 @@ const saleSchema = z.object({
   }),
 });
 
-export type SaleInput = {
+export type SaleShippingInput = {
+  customerName?: string;
+  shipAddress?: string;
+  shipPhone?: string;
+  transport?: string;
+  vehicleNo?: string;
+};
+
+export type SaleInput = SaleShippingInput & {
   customerId?: string | null;
   discount?: number | string;
   note?: string;
@@ -52,7 +68,18 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
   const session = await requireRole();
   const parsed = saleSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
-  const { customerId, discount, note, items, payment } = parsed.data;
+  const {
+    customerId,
+    customerName,
+    discount,
+    note,
+    items,
+    payment,
+    shipAddress,
+    shipPhone,
+    transport,
+    vehicleNo,
+  } = parsed.data;
 
   // ແປງລາຍການເປັນຫົວໜ່ວຍຖານ + snapshot ຊື່ຫົວໜ່ວຍ/ຕົ້ນທຶນ
   const products = await prisma.product.findMany({
@@ -153,6 +180,11 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
           discount: new Prisma.Decimal(discount.toFixed(2)),
           total: new Prisma.Decimal(total.toFixed(2)),
           paidAmount: new Prisma.Decimal(paidLak.toFixed(2)),
+          customerName: customerId ? null : customerName || null,
+          shipAddress: shipAddress || null,
+          shipPhone: shipPhone || null,
+          transport: transport || null,
+          vehicleNo: vehicleNo || null,
           note: note || null,
           items: {
             create: rows.map((r) => ({
@@ -219,6 +251,34 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
   revalidatePath("/debtors");
   revalidatePath("/dashboard");
   return { ok: true, code, changeLak };
+}
+
+/** ແກ້ໄຂຂໍ້ມູນຈັດສົ່ງຍ້ອນຫຼັງ — ກໍລະນີລືມປ້ອນຕອນຂາຍ ບໍ່ຕ້ອງຍົກເລີກບິນ */
+export async function updateSaleShipping(
+  id: string,
+  input: SaleShippingInput
+): Promise<ActionResult> {
+  await requireRole();
+  const parsed = shippingSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຖືກຕ້ອງ" };
+  const { customerName, shipAddress, shipPhone, transport, vehicleNo } =
+    parsed.data;
+  try {
+    await prisma.sale.update({
+      where: { id },
+      data: {
+        customerName: customerName || null,
+        shipAddress: shipAddress || null,
+        shipPhone: shipPhone || null,
+        transport: transport || null,
+        vehicleNo: vehicleNo || null,
+      },
+    });
+  } catch {
+    return { ok: false, error: "ບັນທຶກບໍ່ສຳເລັດ" };
+  }
+  revalidatePath("/sales");
+  return { ok: true };
 }
 
 export async function cancelSale(id: string): Promise<ActionResult> {
