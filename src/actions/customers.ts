@@ -11,6 +11,9 @@ const customerSchema = z.object({
   address: z.string().trim().optional(),
   taxId: z.string().trim().optional(),
   creditLimit: z.coerce.number().min(0).default(0),
+  priceTier: z
+    .enum(["RETAIL", "WHOLESALE_CASH", "WHOLESALE_CREDIT", "PROJECT"])
+    .default("RETAIL"),
   note: z.string().trim().optional(),
 });
 
@@ -21,6 +24,7 @@ export async function saveCustomer(input: {
   address?: string;
   taxId?: string;
   creditLimit?: number | string;
+  priceTier?: string;
   note?: string;
 }): Promise<ActionResult> {
   await requireRole();

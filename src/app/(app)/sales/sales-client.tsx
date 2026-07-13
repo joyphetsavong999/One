@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
-import { Eye, Pencil, Printer, Search, X } from "lucide-react";
+import { Eye, PackageMinus, Pencil, Printer, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,6 +41,7 @@ import {
 import { Label } from "@/components/ui/label";
 import {
   cancelSale,
+  returnSaleItems,
   updateSaleShipping,
   type SaleShippingInput,
 } from "@/actions/sales";
@@ -69,6 +70,7 @@ export type SaleRow = {
     id: string;
     unitName: string;
     qty: string;
+    returnedQty: string;
     unitPrice: string;
     total: string;
     product: { name: string };
@@ -115,6 +117,8 @@ export function SalesClient({
   const [viewing, setViewing] = useState<SaleRow | null>(null);
   const [cancelling, setCancelling] = useState<SaleRow | null>(null);
   const [editingShip, setEditingShip] = useState<SaleRow | null>(null);
+  const [returning, setReturning] = useState<SaleRow | null>(null);
+  const [returnQty, setReturnQty] = useState<Record<string, string>>({});
   const [shipForm, setShipForm] = useState<Required<SaleShippingInput>>({
     customerName: "",
     shipAddress: "",
@@ -160,6 +164,33 @@ export function SalesClient({
       );
     });
   }, [sales, query, payFilter]);
+
+  function openReturn(s: SaleRow) {
+    setReturnQty({});
+    setReturning(s);
+  }
+
+  function submitReturn() {
+    if (!returning) return;
+    const items = Object.entries(returnQty)
+      .filter(([, v]) => Number(v) > 0)
+      .map(([saleItemId, qty]) => ({ saleItemId, qty }));
+    if (items.length === 0) return toast.error(t.saleReturn.nothing);
+    startTransition(async () => {
+      const res = await returnSaleItems({ saleId: returning.id, items });
+      if (res.ok) {
+        toast.success(
+          t.saveSuccess +
+            (res.refundLak > 0
+              ? ` | ${t.saleReturn.refund}: ${formatMoney(res.refundLak)} ₭`
+              : ""),
+          { duration: 8000 }
+        );
+        setReturning(null);
+        setViewing(null);
+      } else toast.error(res.error);
+    });
+  }
 
   function confirmCancel() {
     if (!cancelling) return;
@@ -397,8 +428,19 @@ export function SalesClient({
                 </div>
               )}
 
-              {/* ພິມເອກະສານ 3 ແບບ */}
+              {/* ພິມເອກະສານ 3 ແບບ + ຮັບຄືນ */}
               <div className="flex flex-wrap justify-end gap-2 border-t pt-3">
+                {canManage && viewing.status === "COMPLETED" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mr-auto text-destructive"
+                    onClick={() => openReturn(viewing)}
+                  >
+                    <PackageMinus className="size-4" />
+                    {t.saleReturn.title}
+                  </Button>
+                )}
                 {(
                   [
                     ["invoice", t.doc.invoice],
@@ -413,6 +455,60 @@ export function SalesClient({
                     </Link>
                   </Button>
                 ))}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ຮັບຄືນສິນຄ້າບາງລາຍການ */}
+      <Dialog open={!!returning} onOpenChange={(o) => !o && setReturning(null)}>
+        <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {t.saleReturn.title} — {returning?.code}
+            </DialogTitle>
+          </DialogHeader>
+          {returning && (
+            <div className="space-y-3">
+              {returning.items.map((it) => {
+                const remaining = Number(it.qty) - Number(it.returnedQty);
+                return (
+                  <div
+                    key={it.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border p-2.5"
+                  >
+                    <div className="text-sm">
+                      <div className="font-medium">{it.product.name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {t.sale.qty}: {formatQty(it.qty)} {it.unitName}
+                        {Number(it.returnedQty) > 0 &&
+                          ` | ${t.saleReturn.returned}: ${formatQty(it.returnedQty)}`}
+                      </div>
+                    </div>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={remaining}
+                      step="any"
+                      className="w-24"
+                      placeholder="0"
+                      disabled={remaining <= 0}
+                      value={returnQty[it.id] ?? ""}
+                      onChange={(e) =>
+                        setReturnQty({ ...returnQty, [it.id]: e.target.value })
+                      }
+                    />
+                  </div>
+                );
+              })}
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setReturning(null)}>
+                  {t.cancel}
+                </Button>
+                <Button disabled={pending} onClick={submitReturn}>
+                  {t.confirm}
+                </Button>
               </div>
             </div>
           )}

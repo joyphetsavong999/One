@@ -9,6 +9,7 @@ const ADMIN_ONLY_PREFIXES = [
   "/settings",
   "/purchases",
   "/suppliers",
+  "/expenses",
 ];
 // เส้นทางที่ OWNER เข้าได้คนเดียว
 const OWNER_ONLY_PREFIXES = ["/users"];

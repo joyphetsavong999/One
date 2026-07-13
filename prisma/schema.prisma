@@ -29,6 +29,8 @@ model User {
   purchases      Purchase[]
   payments       Payment[]
   stockMovements StockMovement[]
+  quotations     Quotation[]
+  expenses       Expense[]
 
   @@map("users")
 }
@@ -63,6 +65,14 @@ model Unit {
   @@map("units")
 }
 
+// ລະດັບລາຄາຕາມປະເພດລູກຄ້າ
+enum PriceTier {
+  RETAIL // ຂາຍຍ່ອຍ
+  WHOLESALE_CASH // ສົ່ງເງິນສົດ
+  WHOLESALE_CREDIT // ສົ່ງເຄດິດ
+  PROJECT // ໂຄງການ
+}
+
 model Product {
   id         String  @id @default(cuid())
   sku        String  @unique
@@ -73,7 +83,11 @@ model Product {
 
   weightPerUnit Decimal? @db.Decimal(12, 4) // ນ້ຳໜັກ/ຫົວໜ່ວຍຖານ (ກກ.)
   costPrice     Decimal  @default(0) @db.Decimal(16, 2) // ຕົ້ນທຶນສະເລ່ຍ/ຫົວໜ່ວຍຖານ (LAK)
-  sellPrice     Decimal  @default(0) @db.Decimal(16, 2) // ລາຄາຂາຍປັດຈຸບັນ/ຫົວໜ່ວຍຖານ (LAK)
+  sellPrice     Decimal  @default(0) @db.Decimal(16, 2) // ລາຄາຂາຍຍ່ອຍ/ຫົວໜ່ວຍຖານ (LAK)
+  // ລາຄາຕາມລະດັບ (ຫົວໜ່ວຍຖານ) — ບໍ່ຕັ້ງ = ໃຊ້ລາຄາຂາຍຍ່ອຍ
+  priceWsCash   Decimal? @db.Decimal(16, 2) // ສົ່ງເງິນສົດ
+  priceWsCredit Decimal? @db.Decimal(16, 2) // ສົ່ງເຄດິດ
+  priceProject  Decimal? @db.Decimal(16, 2) // ໂຄງການ
 
   stockQty Decimal @default(0) @db.Decimal(16, 4) // ສະຕັອກປັດຈຸບັນ (ຫົວໜ່ວຍຖານ) — cache ຈາກ ledger
   minStock Decimal @default(0) @db.Decimal(16, 4) // ຈຸດສັ່ງຊື້
@@ -88,6 +102,7 @@ model Product {
   saleItems      SaleItem[]
   purchaseItems  PurchaseItem[]
   stockMovements StockMovement[]
+  quotationItems QuotationItem[]
 
   @@index([categoryId])
   @@index([name])
@@ -125,15 +140,17 @@ model Supplier {
 }
 
 model Customer {
-  id          String  @id @default(cuid())
+  id          String    @id @default(cuid())
   name        String
   phone       String?
   address     String?
   taxId       String?
-  creditLimit Decimal @default(0) @db.Decimal(16, 2) // ວົງເງິນເຄຣດິດ (0 = ສົດເທົ່ານັ້ນ)
+  creditLimit Decimal   @default(0) @db.Decimal(16, 2) // ວົງເງິນເຄຣດິດ (0 = ສົດເທົ່ານັ້ນ)
+  priceTier   PriceTier @default(RETAIL) // ລະດັບລາຄາທີ່ໃຊ້ໃນ POS
   note        String?
-  isActive    Boolean @default(true)
+  isActive    Boolean   @default(true)
   sales       Sale[]
+  quotations  Quotation[]
 
   @@index([phone])
   @@map("customers")
@@ -233,9 +250,10 @@ model SaleItem {
   saleId    String
   productId String
   unitName  String // snapshot ຊື່ຫົວໜ່ວຍ ณ ວັນຂາຍ
-  qty       Decimal @db.Decimal(16, 4)
-  qtyBase   Decimal @db.Decimal(16, 4) // ໃຊ້ຕັດສະຕັອກ
-  unitPrice Decimal @db.Decimal(16, 2) // ລາຄາຂາຍຈິງ ณ ວັນຂາຍ
+  qty         Decimal @db.Decimal(16, 4)
+  qtyBase     Decimal @db.Decimal(16, 4) // ໃຊ້ຕັດສະຕັອກ
+  returnedQty Decimal @default(0) @db.Decimal(16, 4) // ຈຳນວນທີ່ຮັບຄືນແລ້ວ (ຫົວໜ່ວຍທີ່ຂາຍ)
+  unitPrice   Decimal @db.Decimal(16, 2) // ລາຄາຂາຍຈິງ ณ ວັນຂາຍ
   costBase  Decimal @db.Decimal(16, 2) // ຕົ້ນທຶນສະເລ່ຍ/ຫົວໜ່ວຍຖານ ณ ວັນຂາຍ
   total     Decimal @db.Decimal(16, 2)
 
@@ -274,6 +292,69 @@ model Payment {
 
   @@index([saleId])
   @@map("payments")
+}
+
+// ───────────────────────── ໃບສະເໜີລາຄາ ─────────────────────────
+
+enum QuoteStatus {
+  OPEN // ລໍຖ້າລູກຄ້າຕັດສິນໃຈ
+  ACCEPTED // ແປງເປັນບິນຂາຍແລ້ວ
+  CANCELLED
+}
+
+model Quotation {
+  id           String      @id @default(cuid())
+  code         String      @unique // QT-20260713-001
+  customerId   String?
+  customerName String? // ຊື່ລູກຄ້າພິມເອງ
+  userId       String
+  status       QuoteStatus @default(OPEN)
+  subtotal     Decimal     @db.Decimal(16, 2)
+  discount     Decimal     @default(0) @db.Decimal(16, 2)
+  total        Decimal     @db.Decimal(16, 2)
+  note         String?
+  saleId       String? // ບິນຂາຍທີ່ເກີດຈາກໃບສະເໜີນີ້
+  createdAt    DateTime    @default(now())
+
+  customer Customer?       @relation(fields: [customerId], references: [id])
+  user     User            @relation(fields: [userId], references: [id])
+  items    QuotationItem[]
+
+  @@index([createdAt])
+  @@map("quotations")
+}
+
+model QuotationItem {
+  id          String  @id @default(cuid())
+  quotationId String
+  productId   String
+  unitId      String // ໃຊ້ຕອນແປງເປັນບິນຂາຍ
+  unitName    String
+  qty         Decimal @db.Decimal(16, 4)
+  unitPrice   Decimal @db.Decimal(16, 2)
+  total       Decimal @db.Decimal(16, 2)
+
+  quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id])
+
+  @@map("quotation_items")
+}
+
+// ───────────────────────── ຄ່າໃຊ້ຈ່າຍຮ້ານ ─────────────────────────
+
+model Expense {
+  id        String   @id @default(cuid())
+  date      DateTime @default(now())
+  category  String // ຄ່າຂົນສົ່ງ, ຄ່າແຮງ, ຄ່າໄຟ, ອື่นໆ
+  amount    Decimal  @db.Decimal(16, 2) // LAK
+  note      String?
+  userId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([date])
+  @@map("expenses")
 }
 
 // ───────────────────────── Stock Ledger ─────────────────────────

@@ -25,6 +25,7 @@ const shippingSchema = z.object({
 
 const saleSchema = shippingSchema.extend({
   customerId: z.string().nullable().optional(),
+  quoteId: z.string().optional(), // ຂາຍຈາກໃບສະເໜີລາຄາ
   discount: z.coerce.number().min(0).default(0),
   note: z.string().trim().optional(),
   items: z.array(itemSchema).min(1),
@@ -45,6 +46,7 @@ export type SaleShippingInput = {
 
 export type SaleInput = SaleShippingInput & {
   customerId?: string | null;
+  quoteId?: string;
   discount?: number | string;
   note?: string;
   items: {
@@ -71,6 +73,7 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
   const {
     customerId,
     customerName,
+    quoteId,
     discount,
     note,
     items,
@@ -220,6 +223,14 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
         });
       }
 
+      // ຂາຍຈາກໃບສະເໜີ → mark ເປັນ ACCEPTED
+      if (quoteId) {
+        await tx.quotation.updateMany({
+          where: { id: quoteId, status: "OPEN" },
+          data: { status: "ACCEPTED", saleId: sale.id },
+        });
+      }
+
       if (paidLak > 0) {
         await tx.payment.create({
           data: {
@@ -246,6 +257,7 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
 
   revalidatePath("/pos");
   revalidatePath("/sales");
+  revalidatePath("/quotes");
   revalidatePath("/products");
   revalidatePath("/stock");
   revalidatePath("/debtors");
@@ -279,6 +291,125 @@ export async function updateSaleShipping(
   }
   revalidatePath("/sales");
   return { ok: true };
+}
+
+const returnSchema = z.object({
+  saleId: z.string().min(1),
+  items: z
+    .array(
+      z.object({
+        saleItemId: z.string().min(1),
+        qty: z.coerce.number().positive(),
+      })
+    )
+    .min(1),
+});
+
+export type ReturnInput = {
+  saleId: string;
+  items: { saleItemId: string; qty: number | string }[];
+};
+
+export type ReturnResult =
+  | { ok: true; refundLak: number }
+  | { ok: false; error: string };
+
+/** ຮັບຄືນສິນຄ້າບາງລາຍການ — ຄືນສະຕັອກ + ຫຼຸດຍອດບິນ + ຄິດເງິນຄືນ */
+export async function returnSaleItems(input: ReturnInput): Promise<ReturnResult> {
+  const session = await requireRole("OWNER", "ADMIN");
+  const parsed = returnSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
+  const { saleId, items } = parsed.data;
+
+  let refundLak = 0;
+  try {
+    await prisma.$transaction(async (tx) => {
+      const sale = await tx.sale.findUniqueOrThrow({
+        where: { id: saleId },
+        include: { items: true },
+      });
+      if (sale.status !== "COMPLETED") throw new Error("CANCELLED");
+
+      let returnAmount = 0;
+      for (const ret of items) {
+        const si = sale.items.find((x) => x.id === ret.saleItemId);
+        if (!si) throw new Error("NOT_FOUND");
+        const remaining = Number(si.qty) - Number(si.returnedQty);
+        if (ret.qty > remaining + 1e-9) throw new Error("OVER");
+
+        // ຄືນສະຕັອກຕາມສັດສ່ວນຫົວໜ່ວຍຖານ
+        const qtyBaseReturn = (Number(si.qtyBase) / Number(si.qty)) * ret.qty;
+        returnAmount += Number(si.unitPrice) * ret.qty;
+
+        await tx.saleItem.update({
+          where: { id: si.id },
+          data: { returnedQty: { increment: ret.qty } },
+        });
+        const product = await tx.product.update({
+          where: { id: si.productId },
+          data: { stockQty: { increment: new Prisma.Decimal(qtyBaseReturn.toFixed(4)) } },
+          select: { stockQty: true },
+        });
+        await tx.stockMovement.create({
+          data: {
+            productId: si.productId,
+            userId: session.user.id,
+            type: "RETURN",
+            qtyBase: new Prisma.Decimal(qtyBaseReturn.toFixed(4)),
+            balance: product.stockQty,
+            refType: "sale",
+            refId: sale.id,
+            note: `ຮັບຄືນ ${sale.code}`,
+          },
+        });
+      }
+
+      // ຍອດບິນໃໝ່ + ເງິນຄືນ (ຖ້າຈ່າຍໄວ້ຫຼາຍກວ່າຍອດໃໝ່)
+      const newSubtotal = Number(sale.subtotal) - returnAmount;
+      const newTotal = Math.max(newSubtotal - Number(sale.discount), 0);
+      refundLak = Math.max(Number(sale.paidAmount) - newTotal, 0);
+      const newPaid = Number(sale.paidAmount) - refundLak;
+
+      if (refundLak > 0) {
+        await tx.payment.create({
+          data: {
+            saleId: sale.id,
+            userId: session.user.id,
+            method: "CASH",
+            currency: "LAK",
+            amount: new Prisma.Decimal((-refundLak).toFixed(2)),
+            note: `ຄືນເງິນ (ຮັບຄືນສິນຄ້າ)`,
+          },
+        });
+      }
+      await tx.sale.update({
+        where: { id: sale.id },
+        data: {
+          subtotal: new Prisma.Decimal(newSubtotal.toFixed(2)),
+          total: new Prisma.Decimal(newTotal.toFixed(2)),
+          paidAmount: new Prisma.Decimal(newPaid.toFixed(2)),
+          paymentStatus:
+            newPaid >= newTotal ? "PAID" : newPaid > 0 ? "PARTIAL" : "UNPAID",
+        },
+      });
+    });
+  } catch (e) {
+    const msg =
+      e instanceof Error && e.message === "OVER"
+        ? "ຈຳນວນຄືນຫຼາຍກວ່າທີ່ຂາຍ"
+        : e instanceof Error && e.message === "CANCELLED"
+          ? "ບິນນີ້ຖືກຍົກເລີກແລ້ວ"
+          : "ບັນທຶກບໍ່ສຳເລັດ";
+    return { ok: false, error: msg };
+  }
+
+  revalidatePath("/sales");
+  revalidatePath("/stock");
+  revalidatePath("/products");
+  revalidatePath("/pos");
+  revalidatePath("/debtors");
+  revalidatePath("/dashboard");
+  return { ok: true, refundLak };
 }
 
 export async function cancelSale(id: string): Promise<ActionResult> {

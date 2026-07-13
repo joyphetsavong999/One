@@ -56,8 +56,13 @@ type DebtorGroup = {
   phone: string | null;
   billCount: number;
   outstanding: number;
+  oldestDays: number; // ບິນຄ້າງເກົ່າສຸດ (ວັນ)
   sales: DebtSale[];
 };
+
+function daysSince(iso: string): number {
+  return Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+}
 
 export function DebtorsClient({ sales }: { sales: DebtSale[] }) {
   const [query, setQuery] = useState("");
@@ -78,10 +83,12 @@ export function DebtorsClient({ sales }: { sales: DebtSale[] }) {
         phone: s.customer?.phone ?? null,
         billCount: 0,
         outstanding: 0,
+        oldestDays: 0,
         sales: [],
       };
       g.billCount += 1;
       g.outstanding += Number(s.total) - Number(s.paidAmount);
+      g.oldestDays = Math.max(g.oldestDays, daysSince(s.createdAt));
       g.sales.push(s);
       map.set(key, g);
     }
@@ -94,6 +101,20 @@ export function DebtorsClient({ sales }: { sales: DebtSale[] }) {
   }, [sales, query]);
 
   const totalOutstanding = groups.reduce((sum, g) => sum + g.outstanding, 0);
+
+  // ອາຍຸໜີ້ແບ່ງຕາມຊ່ວງ (ຈາກວັນທີບິນ)
+  const aging = useMemo(() => {
+    const buckets = { d30: 0, d60: 0, d90: 0, over: 0 };
+    for (const s of sales) {
+      const out = Number(s.total) - Number(s.paidAmount);
+      const days = daysSince(s.createdAt);
+      if (days <= 30) buckets.d30 += out;
+      else if (days <= 60) buckets.d60 += out;
+      else if (days <= 90) buckets.d90 += out;
+      else buckets.over += out;
+    }
+    return buckets;
+  }, [sales]);
 
   function openPay(s: DebtSale) {
     setPaying(s);
@@ -149,6 +170,25 @@ export function DebtorsClient({ sales }: { sales: DebtSale[] }) {
         </div>
       </div>
 
+      {/* ອາຍຸໜີ້ */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {(
+          [
+            ["0–30", aging.d30, ""],
+            ["31–60", aging.d60, "text-amber-600"],
+            ["61–90", aging.d90, "text-orange-600"],
+            ["90+", aging.over, "text-destructive"],
+          ] as const
+        ).map(([label, value, color]) => (
+          <div key={label} className="rounded-lg border p-3">
+            <div className="text-xs text-muted-foreground">
+              {t.debtor.aging} {label} ວັນ
+            </div>
+            <div className={`text-lg font-bold ${color}`}>{formatMoney(value)} ₭</div>
+          </div>
+        ))}
+      </div>
+
       <div className="overflow-x-auto rounded-lg border">
         <Table>
           <TableHeader>
@@ -156,6 +196,7 @@ export function DebtorsClient({ sales }: { sales: DebtSale[] }) {
               <TableHead>{t.customer.name}</TableHead>
               <TableHead className="hidden md:table-cell">{t.customer.phone}</TableHead>
               <TableHead className="text-right">{t.dashboard.billCount}</TableHead>
+              <TableHead className="text-right">{t.debtor.oldestDays}</TableHead>
               <TableHead className="text-right">{t.debtor.outstanding}</TableHead>
               <TableHead className="w-16 text-right">{t.actions}</TableHead>
             </TableRow>
@@ -163,7 +204,7 @@ export function DebtorsClient({ sales }: { sales: DebtSale[] }) {
           <TableBody>
             {groups.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="text-center text-muted-foreground">
+                <TableCell colSpan={6} className="text-center text-muted-foreground">
                   {t.noData}
                 </TableCell>
               </TableRow>
@@ -173,6 +214,17 @@ export function DebtorsClient({ sales }: { sales: DebtSale[] }) {
                 <TableCell className="font-medium">{g.name}</TableCell>
                 <TableCell className="hidden md:table-cell">{g.phone ?? "—"}</TableCell>
                 <TableCell className="text-right">{g.billCount}</TableCell>
+                <TableCell
+                  className={`text-right ${
+                    g.oldestDays > 60
+                      ? "font-medium text-destructive"
+                      : g.oldestDays > 30
+                        ? "text-amber-600"
+                        : ""
+                  }`}
+                >
+                  {g.oldestDays}
+                </TableCell>
                 <TableCell className="text-right font-medium text-destructive">
                   {formatMoney(g.outstanding)}
                 </TableCell>

@@ -92,6 +92,9 @@ async function main() {
     }
 
     const retail = num(r[2]) ?? 0;
+    const wsCash = num(r[3]); // ส่งเงินสด
+    const wsCredit = num(r[4]); // ส่งเครดิต
+    const project = num(r[5]); // โครงการ
     const weight = num(r[7]);
     const tonPrice = num(r[8]); // ราคา/ตันย่อย
     const barsPerTon = num(r[11]); // เส้น/ตัน
@@ -107,11 +110,16 @@ async function main() {
     seenSku.set(sku, dup + 1);
     if (dup > 0) sku = `${sku}-${dup + 1}`;
 
+    const dec = (v: number | null) =>
+      v !== null ? new Prisma.Decimal(v.toFixed(2)) : null;
     const data = {
       name,
       categoryId: catIds.get(map.category)!,
       baseUnitId: unitIds.get(map.unit)!,
       sellPrice: new Prisma.Decimal(retail.toFixed(2)),
+      priceWsCash: dec(wsCash),
+      priceWsCredit: dec(wsCredit),
+      priceProject: dec(project),
       weightPerUnit: weight !== null ? new Prisma.Decimal(weight.toFixed(4)) : null,
     };
 

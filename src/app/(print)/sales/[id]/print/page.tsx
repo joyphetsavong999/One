@@ -4,6 +4,7 @@ import { serialize } from "@/lib/serialize";
 import { getExchangeRates, getSettings } from "@/lib/settings";
 import { DOC_CONFIG, isDocType, type DocType } from "@/lib/print";
 import { SaleDocument } from "@/components/print/sale-document";
+import { Receipt80 } from "@/components/print/receipt-80";
 import { PrintToolbar } from "@/components/print/print-toolbar";
 import { t } from "@/lib/i18n/lo";
 
@@ -41,16 +42,22 @@ export default async function SalePrintPage({
 
   return (
     <div className="min-h-screen bg-muted print:bg-white">
-      <PrintToolbar saleId={id} active={docType} />
+      <PrintToolbar basePath={`/sales/${id}/print`} active={docType} />
       <div className="py-6 print:py-0">
-        <div className="mx-auto max-w-[210mm] shadow print:shadow-none">
-          <SaleDocument
-            sale={serialize(sale)}
-            settings={settings}
-            rates={rates}
-            config={DOC_CONFIG[docType]}
-          />
-        </div>
+        {docType === "receipt" ? (
+          <div className="mx-auto w-fit shadow print:shadow-none">
+            <Receipt80 sale={serialize(sale)} settings={settings} />
+          </div>
+        ) : (
+          <div className="mx-auto max-w-[210mm] shadow print:shadow-none">
+            <SaleDocument
+              sale={serialize(sale)}
+              settings={settings}
+              rates={rates}
+              config={DOC_CONFIG[docType]}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

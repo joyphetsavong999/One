@@ -41,12 +41,23 @@ export const t = {
     stock: "ສະຕັອກ",
     purchases: "ຮັບເຄື່ອງເຂົ້າ",
     sales: "ປະຫວັດການຂາຍ",
+    quotes: "ໃບສະເໜີລາຄາ",
     debtors: "ລູກໜີ້",
     customers: "ລູກຄ້າ",
     suppliers: "ຜູ້ສະໜອງ",
+    expenses: "ຄ່າໃຊ້ຈ່າຍ",
     reports: "ລາຍງານ",
     settings: "ຕັ້ງຄ່າ",
     users: "ຜູ້ໃຊ້ງານ",
+  },
+
+  // ລະດັບລາຄາ
+  tier: {
+    label: "ລະດັບລາຄາ",
+    RETAIL: "ຂາຍຍ່ອຍ",
+    WHOLESALE_CASH: "ສົ່ງເງິນສົດ",
+    WHOLESALE_CREDIT: "ສົ່ງເຄດິດ",
+    PROJECT: "ໂຄງການ",
   },
 
   // ສິນຄ້າ
@@ -161,12 +172,43 @@ export const t = {
     movementReturn: "ຮັບຄືນ",
   },
 
+  // ຮັບຄືນສິນຄ້າ
+  saleReturn: {
+    title: "ຮັບຄືນສິນຄ້າ",
+    returnQty: "ຈຳນວນຄືນ",
+    returned: "ຄືນແລ້ວ",
+    refund: "ເງິນຄືນລູກຄ້າ",
+    nothing: "ບໍ່ມີລາຍການໃຫ້ຄືນ",
+  },
+
+  // ໃບສະເໜີລາຄາ
+  quote: {
+    title: "ໃບສະເໜີລາຄາ",
+    code: "ເລກທີ",
+    open: "ລໍຖ້າ",
+    accepted: "ຂາຍແລ້ວ",
+    cancelled: "ຍົກເລີກ",
+    toSale: "ເປີດໃນໜ້າຂາຍ",
+  },
+
+  // ຄ່າໃຊ້ຈ່າຍ
+  expense: {
+    title: "ຄ່າໃຊ້ຈ່າຍ",
+    category: "ປະເພດ",
+    amount: "ຈຳນວນເງິນ (ກີບ)",
+    categories: ["ຄ່າຂົນສົ່ງ", "ຄ່າແຮງງານ", "ຄ່າໄຟ/ນ້ຳ", "ຄ່າເຊົ່າ", "ອື່ນໆ"],
+    netProfit: "ກຳໄລສຸດທິ",
+    totalExpense: "ຄ່າໃຊ້ຈ່າຍລວມ",
+  },
+
   // ລູກໜີ້
   debtor: {
     title: "ລູກໜີ້",
     outstanding: "ຍອດຄ້າງຊຳລະ",
     receivePayment: "ຮັບຊຳລະ",
     history: "ປະຫວັດຊຳລະ",
+    oldestDays: "ຄ້າງນານສຸດ (ວັນ)",
+    aging: "ອາຍຸໜີ້",
   },
 
   // ລາຍງານ
@@ -208,6 +250,7 @@ export const t = {
     invoice: "ບິນຂາຍ",
     delivery: "ໃບສົ່ງເຄື່ອງ",
     quote: "ໃບສະເໜີລາຄາ",
+    receipt: "ໃບບິນຫຍໍ້ 80mm",
     docNo: "ເລກທີ",
     buyer: "ພາກສ່ວນຊື້",
     address: "ທີ່ຢູ່",

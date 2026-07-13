@@ -22,14 +22,21 @@ export default async function ReportsPage({
   const to = params.to ? new Date(params.to) : today;
   const toEnd = new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1);
 
-  const sales = await prisma.sale.findMany({
-    where: {
-      status: "COMPLETED",
-      createdAt: { gte: from, lt: toEnd },
-    },
-    include: { items: true },
-    orderBy: { createdAt: "asc" },
-  });
+  const [sales, expenseAgg] = await Promise.all([
+    prisma.sale.findMany({
+      where: {
+        status: "COMPLETED",
+        createdAt: { gte: from, lt: toEnd },
+      },
+      include: { items: true },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.expense.aggregate({
+      where: { date: { gte: from, lt: toEnd } },
+      _sum: { amount: true },
+    }),
+  ]);
+  const totalExpense = Number(expenseAgg._sum.amount ?? 0);
 
   // ສະຫຼຸບລາຍວັນ + ສິນຄ້າຂາຍດີ
   const dailyMap = new Map<string, DailyRow>();
@@ -89,6 +96,7 @@ export default async function ReportsPage({
         from={format(from, "yyyy-MM-dd")}
         to={format(to, "yyyy-MM-dd")}
         showProfit={showProfit}
+        totalExpense={totalExpense}
       />
     </div>
   );

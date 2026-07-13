@@ -9,11 +9,13 @@ import { t } from "@/lib/i18n/lo";
 
 /** ແຖບເຄື່ອງມືເທິງໜ້າພິມ — ຈະບໍ່ຖືກພິມອອກ (print:hidden) */
 export function PrintToolbar({
-  saleId,
+  basePath,
   active,
+  types = DOC_TYPES,
 }: {
-  saleId: string;
+  basePath: string; // ເຊັ່ນ /sales/xxx/print
   active: DocType;
+  types?: DocType[];
 }) {
   const router = useRouter();
   return (
@@ -23,16 +25,14 @@ export function PrintToolbar({
         {t.back}
       </Button>
       <div className="flex gap-1">
-        {DOC_TYPES.map((type) => (
+        {types.map((type) => (
           <Button
             key={type}
             asChild
             size="sm"
             variant={type === active ? "default" : "outline"}
           >
-            <Link href={`/sales/${saleId}/print?type=${type}`}>
-              {DOC_CONFIG[type].title}
-            </Link>
+            <Link href={`${basePath}?type=${type}`}>{DOC_CONFIG[type].title}</Link>
           </Button>
         ))}
       </div>

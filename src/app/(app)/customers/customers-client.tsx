@@ -21,6 +21,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
@@ -34,6 +42,9 @@ import { saveCustomer, deleteCustomer } from "@/actions/customers";
 import { formatMoney } from "@/lib/currency";
 import { t } from "@/lib/i18n/lo";
 
+type Tier = "RETAIL" | "WHOLESALE_CASH" | "WHOLESALE_CREDIT" | "PROJECT";
+const TIERS: Tier[] = ["RETAIL", "WHOLESALE_CASH", "WHOLESALE_CREDIT", "PROJECT"];
+
 type CustomerRow = {
   id: string;
   name: string;
@@ -41,6 +52,7 @@ type CustomerRow = {
   address: string | null;
   taxId: string | null;
   creditLimit: string;
+  priceTier: Tier;
   note: string | null;
 };
 
@@ -51,6 +63,7 @@ type FormState = {
   address: string;
   taxId: string;
   creditLimit: string;
+  priceTier: Tier;
   note: string;
 };
 
@@ -60,6 +73,7 @@ const EMPTY: FormState = {
   address: "",
   taxId: "",
   creditLimit: "0",
+  priceTier: "RETAIL",
   note: "",
 };
 
@@ -125,6 +139,7 @@ export function CustomersClient({
             <TableRow>
               <TableHead>{t.customer.name}</TableHead>
               <TableHead>{t.customer.phone}</TableHead>
+              <TableHead className="hidden md:table-cell">{t.tier.label}</TableHead>
               <TableHead className="hidden text-right md:table-cell">
                 {t.customer.creditLimit}
               </TableHead>
@@ -134,7 +149,7 @@ export function CustomersClient({
           <TableBody>
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={4} className="text-center text-muted-foreground">
+                <TableCell colSpan={5} className="text-center text-muted-foreground">
                   {t.noData}
                 </TableCell>
               </TableRow>
@@ -143,6 +158,11 @@ export function CustomersClient({
               <TableRow key={c.id}>
                 <TableCell className="font-medium">{c.name}</TableCell>
                 <TableCell>{c.phone ?? "—"}</TableCell>
+                <TableCell className="hidden md:table-cell">
+                  <Badge variant={c.priceTier === "RETAIL" ? "outline" : "secondary"}>
+                    {t.tier[c.priceTier]}
+                  </Badge>
+                </TableCell>
                 <TableCell className="hidden text-right md:table-cell">
                   {formatMoney(c.creditLimit)}
                 </TableCell>
@@ -158,6 +178,7 @@ export function CustomersClient({
                         address: c.address ?? "",
                         taxId: c.taxId ?? "",
                         creditLimit: c.creditLimit,
+                        priceTier: c.priceTier,
                         note: c.note ?? "",
                       });
                       setDialogOpen(true);
@@ -224,6 +245,24 @@ export function CustomersClient({
                   }
                 />
               </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t.tier.label}</Label>
+              <Select
+                value={form.priceTier}
+                onValueChange={(v) => setForm({ ...form, priceTier: v as Tier })}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TIERS.map((tier) => (
+                    <SelectItem key={tier} value={tier}>
+                      {t.tier[tier]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label>{t.customer.address}</Label>

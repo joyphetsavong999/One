@@ -90,12 +90,14 @@ export function ReportsClient({
   from,
   to,
   showProfit,
+  totalExpense = 0,
 }: {
   daily: DailyRow[];
   topProducts: TopProductRow[];
   from: string;
   to: string;
   showProfit: boolean;
+  totalExpense?: number;
 }) {
   const router = useRouter();
 
@@ -149,7 +151,7 @@ export function ReportsClient({
       </form>
 
       {/* ສະຫຼຸບ */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Card>
           <CardContent className="p-4">
             <div className="text-sm text-muted-foreground">{t.dashboard.billCount}</div>
@@ -163,12 +165,32 @@ export function ReportsClient({
           </CardContent>
         </Card>
         {showProfit && (
-          <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-muted-foreground">{t.report.profit}</div>
-              <div className="text-2xl font-bold">{formatMoney(sum.profit)} ₭</div>
-            </CardContent>
-          </Card>
+          <>
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-sm text-muted-foreground">{t.report.profit}</div>
+                <div className="text-2xl font-bold">{formatMoney(sum.profit)} ₭</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-sm text-muted-foreground">
+                  {t.expense.totalExpense}
+                </div>
+                <div className="text-2xl font-bold text-destructive">
+                  −{formatMoney(totalExpense)} ₭
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-sm text-muted-foreground">{t.expense.netProfit}</div>
+                <div className="text-2xl font-bold">
+                  {formatMoney(sum.profit - totalExpense)} ₭
+                </div>
+              </CardContent>
+            </Card>
+          </>
         )}
       </div>
 

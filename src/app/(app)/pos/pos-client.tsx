@@ -25,6 +25,8 @@ import { createSale, type SaleInput } from "@/actions/sales";
 import { CURRENCIES, formatMoney, formatQty, type CurrencyCode } from "@/lib/currency";
 import { t } from "@/lib/i18n/lo";
 
+type Tier = "RETAIL" | "WHOLESALE_CASH" | "WHOLESALE_CREDIT" | "PROJECT";
+
 type PosProduct = {
   id: string;
   sku: string;
@@ -34,6 +36,9 @@ type PosProduct = {
   baseUnitId: string;
   baseUnit: { name: string };
   sellPrice: string;
+  priceWsCash: string | null;
+  priceWsCredit: string | null;
+  priceProject: string | null;
   stockQty: string;
   units: {
     unitId: string;
@@ -49,7 +54,37 @@ type CustomerOption = {
   name: string;
   phone: string | null;
   address: string | null;
+  priceTier: Tier;
 };
+
+/** ລາຄາ/ຫົວໜ່ວຍຖານ ຕາມລະດັບລາຄາ (ບໍ່ຕັ້ງລະດັບນັ້ນ = ໃຊ້ຂາຍຍ່ອຍ) */
+function basePriceFor(p: PosProduct, tier: Tier): string {
+  const tierPrice =
+    tier === "WHOLESALE_CASH"
+      ? p.priceWsCash
+      : tier === "WHOLESALE_CREDIT"
+        ? p.priceWsCredit
+        : tier === "PROJECT"
+          ? p.priceProject
+          : null;
+  return tierPrice ?? p.sellPrice;
+}
+
+/** ລາຄາ/ຫົວໜ່ວຍທີ່ເລືອກ: ຍ່ອຍໃຊ້ລາຄາຫົວໜ່ວຍໂດຍກົງ, ລະດັບອື่นຄິດ = ຖານ × factor */
+function unitPriceFor(p: PosProduct, unitId: string, tier: Tier): string {
+  if (unitId === p.baseUnitId) return basePriceFor(p, tier);
+  const pu = p.units.find((u) => u.unitId === unitId);
+  if (!pu) return basePriceFor(p, tier);
+  if (tier === "RETAIL") return pu.sellPrice;
+  const tierBase =
+    tier === "WHOLESALE_CASH"
+      ? p.priceWsCash
+      : tier === "WHOLESALE_CREDIT"
+        ? p.priceWsCredit
+        : p.priceProject;
+  if (!tierBase) return pu.sellPrice;
+  return String(Number(tierBase) * Number(pu.factor));
+}
 
 type ShippingForm = {
   shipAddress: string;
@@ -79,34 +114,54 @@ type PayMethod = "CASH" | "TRANSFER" | "CREDIT";
 
 const WALK_IN = "__walkin__";
 
+export type InitialQuote = {
+  quoteId: string;
+  customerId: string | null;
+  customerName: string;
+  discount: string;
+  cart: CartLine[];
+};
+
 export function PosClient({
   products,
   categories,
   customers,
   rates,
+  hotIds = [],
+  initialQuote,
 }: {
   products: PosProduct[];
   categories: { id: string; name: string }[];
   customers: CustomerOption[];
   rates: { THB: number; USD: number };
+  hotIds?: string[];
+  initialQuote?: InitialQuote | null;
 }) {
   const [query, setQuery] = useState("");
   const [categoryId, setCategoryId] = useState(""); // "" = ທຸກໝວດ
-  const [cart, setCart] = useState<CartLine[]>([]);
-  const [discount, setDiscount] = useState("");
+  const [cart, setCart] = useState<CartLine[]>(initialQuote?.cart ?? []);
+  const [discount, setDiscount] = useState(initialQuote?.discount ?? "");
   const [payOpen, setPayOpen] = useState(false);
   const [method, setMethod] = useState<PayMethod>("CASH");
   const [currency, setCurrency] = useState<CurrencyCode>("LAK");
   const [amountReceived, setAmountReceived] = useState("");
-  const [customerId, setCustomerId] = useState<string>(WALK_IN);
-  const [customerName, setCustomerName] = useState("");
+  const [customerId, setCustomerId] = useState<string>(
+    initialQuote?.customerId ?? WALK_IN
+  );
+  const [customerName, setCustomerName] = useState(
+    initialQuote?.customerName ?? ""
+  );
+  const [quoteId] = useState(initialQuote?.quoteId);
   const [shipping, setShipping] = useState<ShippingForm>(EMPTY_SHIPPING);
+
+  const tier: Tier =
+    customers.find((c) => c.id === customerId)?.priceTier ?? "RETAIL";
   const [pending, startTransition] = useTransition();
   const searchRef = useRef<HTMLInputElement>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return products.filter((p) => {
+    const list = products.filter((p) => {
       if (categoryId && p.categoryId !== categoryId) return false;
       if (!q) return true;
       return (
@@ -116,7 +171,15 @@ export function PosClient({
         p.units.some((u) => u.barcode?.toLowerCase() === q)
       );
     });
-  }, [products, query, categoryId]);
+    // ບໍ່ມີຄຳຄົ້ນ → ສິນຄ້າຂາຍດີ 30 ວັນຂຶ້ນກ່ອນ
+    if (!q && hotIds.length > 0) {
+      const rank = new Map(hotIds.map((id, i) => [id, i]));
+      return [...list].sort(
+        (a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999)
+      );
+    }
+    return list;
+  }, [products, query, categoryId, hotIds]);
 
   const subtotal = cart.reduce(
     (sum, l) => sum + Number(l.qty || 0) * Number(l.unitPrice || 0),
@@ -130,11 +193,15 @@ export function PosClient({
 
   function addToCart(p: PosProduct, unitId?: string) {
     const unitOptions = [
-      { unitId: p.baseUnitId, name: p.baseUnit.name, sellPrice: p.sellPrice },
+      {
+        unitId: p.baseUnitId,
+        name: p.baseUnit.name,
+        sellPrice: basePriceFor(p, tier),
+      },
       ...p.units.map((u) => ({
         unitId: u.unitId,
         name: u.unit.name,
-        sellPrice: u.sellPrice,
+        sellPrice: unitPriceFor(p, u.unitId, tier),
       })),
     ];
     const chosen =
@@ -198,7 +265,7 @@ export function PosClient({
     setPayOpen(true);
   }
 
-  /** ເລືອກລູກຄ້າ → ເຕີມທີ່ຢູ່/ເບີໂທຈາກຂໍ້ມູນລູກຄ້າ (ແກ້ທັບໄດ້) */
+  /** ເລືອກລູກຄ້າ → ເຕີມທີ່ຢູ່/ເບີໂທ + ປັບລາຄາທັງກະຕ່າຕາມລະດັບລາຄາຂອງລູກຄ້າ */
   function selectCustomer(id: string) {
     setCustomerId(id);
     const c = customers.find((x) => x.id === id);
@@ -207,12 +274,28 @@ export function PosClient({
       shipAddress: c?.address ?? "",
       shipPhone: c?.phone ?? "",
     }));
+    const newTier: Tier = c?.priceTier ?? "RETAIL";
+    setCart((lines) =>
+      lines.map((l) => {
+        const p = products.find((x) => x.id === l.productId);
+        if (!p) return l;
+        return {
+          ...l,
+          unitPrice: unitPriceFor(p, l.unitId, newTier),
+          unitOptions: l.unitOptions.map((u) => ({
+            ...u,
+            sellPrice: unitPriceFor(p, u.unitId, newTier),
+          })),
+        };
+      })
+    );
   }
 
   function submit() {
     const payload: SaleInput = {
       customerId: customerId === WALK_IN ? null : customerId,
       customerName: customerId === WALK_IN ? customerName : undefined,
+      quoteId,
       ...shipping,
       discount: discount || 0,
       items: cart.map((l) => ({
@@ -455,7 +538,14 @@ export function PosClient({
             </div>
 
             <div className="space-y-1.5">
-              <Label>{t.sale.customer}</Label>
+              <Label>
+                {t.sale.customer}
+                {tier !== "RETAIL" && (
+                  <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-xs text-primary">
+                    {t.tier[tier]}
+                  </span>
+                )}
+              </Label>
               <Select value={customerId} onValueChange={selectCustomer}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
