@@ -23,17 +23,20 @@ const shippingSchema = z.object({
   vehicleNo: z.string().trim().optional(),
 });
 
+const paymentLineSchema = z.object({
+  method: z.enum(["CASH", "TRANSFER"]),
+  currency: z.enum(["LAK", "THB", "USD"]).default("LAK"),
+  amountReceived: z.coerce.number().min(0).default(0), // ຕາມສະກຸນທີ່ຮັບ
+});
+
 const saleSchema = shippingSchema.extend({
   customerId: z.string().nullable().optional(),
   quoteId: z.string().optional(), // ຂາຍຈາກໃບສະເໜີລາຄາ
   discount: z.coerce.number().min(0).default(0),
   note: z.string().trim().optional(),
   items: z.array(itemSchema).min(1),
-  payment: z.object({
-    method: z.enum(["CASH", "TRANSFER", "CREDIT"]),
-    currency: z.enum(["LAK", "THB", "USD"]).default("LAK"),
-    amountReceived: z.coerce.number().min(0).default(0), // ຕາມສະກຸນທີ່ຮັບ
-  }),
+  // ຊຳລະໄດ້ຫຼາຍຊ່ອງທາງໃນບິນດຽວ (ສົດ+ໂອນ) — ຮັບບໍ່ຄົບຍອດ = ຕິດໜີ້
+  payments: z.array(paymentLineSchema).max(4).default([]),
 });
 
 export type SaleShippingInput = {
@@ -42,6 +45,12 @@ export type SaleShippingInput = {
   shipPhone?: string;
   transport?: string;
   vehicleNo?: string;
+};
+
+export type SalePaymentLine = {
+  method: "CASH" | "TRANSFER";
+  currency?: "LAK" | "THB" | "USD";
+  amountReceived?: number | string;
 };
 
 export type SaleInput = SaleShippingInput & {
@@ -55,11 +64,7 @@ export type SaleInput = SaleShippingInput & {
     qty: number | string;
     unitPrice: number | string; // ລາຄາ/ຫົວໜ່ວຍທີ່ເລືອກ (LAK)
   }[];
-  payment: {
-    method: "CASH" | "TRANSFER" | "CREDIT";
-    currency?: "LAK" | "THB" | "USD";
-    amountReceived?: number | string;
-  };
+  payments: SalePaymentLine[];
 };
 
 export type SaleResult =
@@ -77,7 +82,7 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
     discount,
     note,
     items,
-    payment,
+    payments,
     shipAddress,
     shipPhone,
     transport,
@@ -124,46 +129,63 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
   const total = subtotal - discount;
   if (total < 0) return { ok: false, error: "ສ່ວນຫຼຸດເກີນຍອດບິນ" };
 
-  // ແປງເງິນທີ່ຮັບເປັນ LAK
-  const currency = payment.currency;
-  let exchangeRate: number | null = null;
-  let amountLak = payment.amountReceived;
-  if (currency !== "LAK") {
-    const rates = await getExchangeRates();
-    exchangeRate = rates[currency];
-    if (!exchangeRate) return { ok: false, error: "ຍັງບໍ່ຕັ້ງເຣດແລກປ່ຽນ" };
-    amountLak = payment.amountReceived * exchangeRate;
+  // ແປງທຸກຊ່ອງທາງຊຳລະເປັນ LAK
+  type PayLine = {
+    method: "CASH" | "TRANSFER";
+    currency: "LAK" | "THB" | "USD";
+    amountForeign: number | null;
+    exchangeRate: number | null;
+    lak: number;
+  };
+  let rates: { THB: number; USD: number } | null = null;
+  const payLines: PayLine[] = [];
+  for (const pl of payments) {
+    if (pl.amountReceived <= 0) continue;
+    let lak = pl.amountReceived;
+    let exchangeRate: number | null = null;
+    let amountForeign: number | null = null;
+    if (pl.currency !== "LAK") {
+      rates ??= await getExchangeRates();
+      exchangeRate = rates[pl.currency];
+      if (!exchangeRate) return { ok: false, error: "ຍັງບໍ່ຕັ້ງເຣດແລກປ່ຽນ" };
+      amountForeign = pl.amountReceived;
+      lak = pl.amountReceived * exchangeRate;
+    }
+    payLines.push({
+      method: pl.method,
+      currency: pl.currency,
+      amountForeign,
+      exchangeRate,
+      lak,
+    });
   }
 
-  // ຈ່າຍເກີນຍອດ = ມີເງິນທອນ — ບັນທຶກຍອດຈ່າຍເທົ່າຍອດບິນ
-  const paidLak = Math.min(amountLak, total);
-  const changeLak = Math.max(amountLak - total, 0);
+  // ຮັບເກີນຍອດ = ເງິນທອນ / ຮັບບໍ່ຄົບ = ຕິດໜີ້ (ຕ້ອງມີລູກຄ້າ + ຢູ່ໃນວົງເງິນ)
+  const receivedLak = payLines.reduce((sum, l) => sum + l.lak, 0);
+  const paidLak = Math.min(receivedLak, total);
+  const changeLak = Math.max(receivedLak - total, 0);
 
-  if (payment.method === "CREDIT") {
+  if (paidLak < total) {
     if (!customerId) return { ok: false, error: "ຂາຍຕິດໜີ້ຕ້ອງເລືອກລູກຄ້າ" };
-    if (paidLak < total) {
-      // ກວດວົງເງິນເຄຣດິດ: ໜີ້ຄ້າງ + ໜີ້ໃໝ່ ຕ້ອງບໍ່ເກີນ creditLimit
-      const customer = await prisma.customer.findUnique({
-        where: { id: customerId },
-        select: { creditLimit: true },
-      });
-      if (!customer) return { ok: false, error: "ບໍ່ພົບລູກຄ້າ" };
-      const agg = await prisma.sale.aggregate({
-        where: {
-          customerId,
-          status: "COMPLETED",
-          paymentStatus: { in: ["UNPAID", "PARTIAL"] },
-        },
-        _sum: { total: true, paidAmount: true },
-      });
-      const outstanding =
-        Number(agg._sum.total ?? 0) - Number(agg._sum.paidAmount ?? 0);
-      if (outstanding + (total - paidLak) > Number(customer.creditLimit)) {
-        return { ok: false, error: "ເກີນວົງເງິນເຄຣດິດຂອງລູກຄ້າ" };
-      }
+    // ກວດວົງເງິນເຄຣດິດ: ໜີ້ຄ້າງ + ໜີ້ໃໝ່ ຕ້ອງບໍ່ເກີນ creditLimit
+    const customer = await prisma.customer.findUnique({
+      where: { id: customerId },
+      select: { creditLimit: true },
+    });
+    if (!customer) return { ok: false, error: "ບໍ່ພົບລູກຄ້າ" };
+    const agg = await prisma.sale.aggregate({
+      where: {
+        customerId,
+        status: "COMPLETED",
+        paymentStatus: { in: ["UNPAID", "PARTIAL"] },
+      },
+      _sum: { total: true, paidAmount: true },
+    });
+    const outstanding =
+      Number(agg._sum.total ?? 0) - Number(agg._sum.paidAmount ?? 0);
+    if (outstanding + (total - paidLak) > Number(customer.creditLimit)) {
+      return { ok: false, error: "ເກີນວົງເງິນເຄຣດິດຂອງລູກຄ້າ" };
     }
-  } else if (paidLak < total) {
-    return { ok: false, error: "ເງິນທີ່ຮັບບໍ່ພຽງພໍ" };
   }
 
   const paymentStatus =
@@ -231,21 +253,29 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
         });
       }
 
-      if (paidLak > 0) {
+      // ບັນທຶກແຕ່ລະຊ່ອງທາງ — ຕັດສ່ວນເກີນ (ເງິນທອນ) ອອກຈາກຊ່ອງທາງທ້າຍ
+      let remaining = total;
+      for (const line of payLines) {
+        const rec = Math.min(line.lak, remaining);
+        remaining -= rec;
+        if (rec <= 0.005) continue;
+        // ຖືກຕັດບາງສ່ວນ → ຫຼຸດຍອດສະກຸນຕ່າງປະເທດຕາມສັດສ່ວນ
+        const foreign =
+          line.amountForeign !== null
+            ? line.amountForeign * (rec / line.lak)
+            : null;
         await tx.payment.create({
           data: {
             saleId: sale.id,
             userId: session.user.id,
-            method: payment.method === "CREDIT" ? "CASH" : payment.method,
-            currency,
-            amount: new Prisma.Decimal(paidLak.toFixed(2)),
+            method: line.method,
+            currency: line.currency,
+            amount: new Prisma.Decimal(rec.toFixed(2)),
             amountForeign:
-              currency !== "LAK"
-                ? new Prisma.Decimal(payment.amountReceived.toFixed(2))
-                : null,
+              foreign !== null ? new Prisma.Decimal(foreign.toFixed(2)) : null,
             exchangeRate:
-              exchangeRate !== null
-                ? new Prisma.Decimal(exchangeRate.toFixed(4))
+              line.exchangeRate !== null
+                ? new Prisma.Decimal(line.exchangeRate.toFixed(4))
                 : null,
           },
         });

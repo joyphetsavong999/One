@@ -132,12 +132,15 @@ async function main() {
   // (100×6000 + 50×8000) / 150 = 6666.67
   check("costPrice เฉลี่ย = 6666.67", near(Number(p.costPrice), 6666.67), `got ${p.costPrice}`);
 
-  // ── 3. ขายสด 10 เส้น @10,000 ──
-  console.log("\n3. createSale CASH 10 เส้น");
+  // ── 3. ขายจ่ายผสม: สด 60,000 + โอน 40,000 ──
+  console.log("\n3. createSale จ่ายผสม สด+โอน 10 เส้น");
   await callAction("createSale", {
     customerId: null, discount: 0,
     items: [{ productId: product.id, unitId: unit.id, qty: 10, unitPrice: 10000 }],
-    payment: { method: "CASH", currency: "LAK", amountReceived: 100000 },
+    payments: [
+      { method: "CASH", currency: "LAK", amountReceived: 60000 },
+      { method: "TRANSFER", currency: "LAK", amountReceived: 40000 },
+    ],
   });
   p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
   check("stockQty = 140", near(Number(p.stockQty), 140), `got ${p.stockQty}`);
@@ -146,7 +149,14 @@ async function main() {
     orderBy: { createdAt: "desc" }, include: { payments: true, items: true },
   });
   check("sale PAID total 100,000", sale1.paymentStatus === "PAID" && near(Number(sale1.total), 100000));
-  check("payment บันทึก 100,000", near(Number(sale1.payments[0]?.amount ?? 0), 100000));
+  const cashPay = sale1.payments.find((x) => x.method === "CASH");
+  const transferPay = sale1.payments.find((x) => x.method === "TRANSFER");
+  check(
+    "จ่ายผสม 2 รายการ: CASH 60,000 + TRANSFER 40,000",
+    sale1.payments.length === 2 &&
+      near(Number(cashPay?.amount ?? 0), 60000) &&
+      near(Number(transferPay?.amount ?? 0), 40000)
+  );
   check("costBase snapshot 6666.67", near(Number(sale1.items[0].costBase), 6666.67));
 
   // ── 4. ขายเชื่อเกินวงเงิน → ต้องถูกปฏิเสธ ──
@@ -154,7 +164,7 @@ async function main() {
   const overRes = await callAction("createSale", {
     customerId: customer.id, discount: 0,
     items: [{ productId: product.id, unitId: unit.id, qty: 60, unitPrice: 10000 }],
-    payment: { method: "CREDIT", currency: "LAK", amountReceived: 0 },
+    payments: [], // ບໍ່ຮັບເງິນ = ຕິດໜີ້ເຕັມຈຳນວນ
   });
   check("ถูกปฏิเสธ (เกินวงเงิน)", overRes.includes("ເກີນວົງເງິນ"));
   p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
@@ -165,7 +175,7 @@ async function main() {
   await callAction("createSale", {
     customerId: customer.id, discount: 0,
     items: [{ productId: product.id, unitId: unit.id, qty: 20, unitPrice: 10000 }],
-    payment: { method: "CREDIT", currency: "LAK", amountReceived: 0 },
+    payments: [], // ບໍ່ຮັບເງິນ = ຕິດໜີ້ເຕັມຈຳນວນ
   });
   const sale2 = await prisma.sale.findFirstOrThrow({
     where: { customerId: customer.id }, orderBy: { createdAt: "desc" },
@@ -226,7 +236,7 @@ async function main() {
   await callAction("createSale", {
     customerId: null, customerName: "E2E ໂຄງການ", quoteId: quote.id, discount: 0,
     items: [{ productId: product.id, unitId: unit.id, qty: 5, unitPrice: 10000 }],
-    payment: { method: "CASH", currency: "LAK", amountReceived: 50000 },
+    payments: [{ method: "CASH", currency: "LAK", amountReceived: 50000 }],
   });
   const quote2 = await prisma.quotation.findUniqueOrThrow({ where: { id: quote.id } });
   check("quote → ACCEPTED + ผูก saleId", quote2.status === "ACCEPTED" && !!quote2.saleId);

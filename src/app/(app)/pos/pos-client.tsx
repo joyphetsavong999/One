@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useTransition } from "react";
-import { Banknote, CreditCard, Landmark, Search, ShoppingCart, Trash2 } from "lucide-react";
+import { Plus, Search, ShoppingCart, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -110,7 +110,13 @@ type CartLine = {
   unitPrice: string;
 };
 
-type PayMethod = "CASH" | "TRANSFER" | "CREDIT";
+type PayLine = {
+  method: "CASH" | "TRANSFER";
+  currency: CurrencyCode;
+  amount: string;
+};
+
+const NEW_PAY_LINE: PayLine = { method: "CASH", currency: "LAK", amount: "" };
 
 const WALK_IN = "__walkin__";
 
@@ -142,9 +148,7 @@ export function PosClient({
   const [cart, setCart] = useState<CartLine[]>(initialQuote?.cart ?? []);
   const [discount, setDiscount] = useState(initialQuote?.discount ?? "");
   const [payOpen, setPayOpen] = useState(false);
-  const [method, setMethod] = useState<PayMethod>("CASH");
-  const [currency, setCurrency] = useState<CurrencyCode>("LAK");
-  const [amountReceived, setAmountReceived] = useState("");
+  const [payLines, setPayLines] = useState<PayLine[]>([NEW_PAY_LINE]);
   const [customerId, setCustomerId] = useState<string>(
     initialQuote?.customerId ?? WALK_IN
   );
@@ -187,9 +191,11 @@ export function PosClient({
   );
   const total = Math.max(subtotal - Number(discount || 0), 0);
 
-  const rate = currency === "LAK" ? 1 : rates[currency];
-  const amountLak = Number(amountReceived || 0) * rate;
-  const change = Math.max(amountLak - total, 0);
+  const lineToLak = (l: PayLine) =>
+    Number(l.amount || 0) * (l.currency === "LAK" ? 1 : rates[l.currency]);
+  const receivedLak = payLines.reduce((sum, l) => sum + lineToLak(l), 0);
+  const change = Math.max(receivedLak - total, 0);
+  const shortfall = Math.max(total - receivedLak, 0);
 
   function addToCart(p: PosProduct, unitId?: string) {
     const unitOptions = [
@@ -259,10 +265,14 @@ export function PosClient({
 
   function openPay() {
     if (cart.length === 0) return toast.error(t.sale.empty);
-    setMethod("CASH");
-    setCurrency("LAK");
-    setAmountReceived("");
+    setPayLines([NEW_PAY_LINE]);
     setPayOpen(true);
+  }
+
+  function setPayLine(i: number, patch: Partial<PayLine>) {
+    setPayLines((lines) =>
+      lines.map((l, j) => (j === i ? { ...l, ...patch } : l))
+    );
   }
 
   /** ເລືອກລູກຄ້າ → ເຕີມທີ່ຢູ່/ເບີໂທ + ປັບລາຄາທັງກະຕ່າຕາມລະດັບລາຄາຂອງລູກຄ້າ */
@@ -304,11 +314,13 @@ export function PosClient({
         qty: l.qty,
         unitPrice: l.unitPrice,
       })),
-      payment: {
-        method,
-        currency,
-        amountReceived: amountReceived || 0,
-      },
+      payments: payLines
+        .filter((l) => Number(l.amount) > 0)
+        .map((l) => ({
+          method: l.method,
+          currency: l.currency,
+          amountReceived: l.amount,
+        })),
     };
     startTransition(async () => {
       const res = await createSale(payload);
@@ -517,26 +529,6 @@ export function PosClient({
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { key: "CASH", label: t.sale.cash, icon: Banknote },
-                  { key: "TRANSFER", label: t.sale.transfer, icon: Landmark },
-                  { key: "CREDIT", label: t.sale.credit, icon: CreditCard },
-                ] as const
-              ).map(({ key, label, icon: Icon }) => (
-                <Button
-                  key={key}
-                  type="button"
-                  variant={method === key ? "default" : "outline"}
-                  onClick={() => setMethod(key)}
-                >
-                  <Icon className="size-4" />
-                  {label}
-                </Button>
-              ))}
-            </div>
-
             <div className="space-y-1.5">
               <Label>
                 {t.sale.customer}
@@ -560,9 +552,9 @@ export function PosClient({
                   ))}
                 </SelectContent>
               </Select>
-              {method === "CREDIT" && customerId === WALK_IN && (
+              {shortfall > 0 && customerId === WALK_IN && (
                 <p className="text-xs text-destructive">
-                  ຂາຍຕິດໜີ້ຕ້ອງເລືອກລູກຄ້າ
+                  ຮັບເງິນບໍ່ຄົບຍອດ = ຕິດໜີ້ — ຕ້ອງເລືອກລູກຄ້າ
                 </p>
               )}
               {customerId === WALK_IN && (
@@ -617,55 +609,97 @@ export function PosClient({
               </div>
             </div>
 
-            <div className="grid grid-cols-[7rem_1fr] gap-2">
-              <div className="space-y-1.5">
-                <Label>ສະກຸນເງິນ</Label>
-                <Select
-                  value={currency}
-                  onValueChange={(v) => setCurrency(v as CurrencyCode)}
+            {/* ຊ່ອງທາງຊຳລະ — ຮັບໄດ້ຫຼາຍຊ່ອງທາງ (ສົດ+ໂອນ, ຄົນລະສະກຸນໄດ້) */}
+            <div className="space-y-2 rounded-lg border p-3">
+              <div className="flex items-center justify-between">
+                <Label>{t.sale.payment}</Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={payLines.length >= 4}
+                  onClick={() =>
+                    setPayLines((lines) => [
+                      ...lines,
+                      { ...NEW_PAY_LINE, method: "TRANSFER" },
+                    ])
+                  }
                 >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CURRENCIES.map((c) => (
-                      <SelectItem key={c.code} value={c.code}>
-                        {c.label} ({c.symbol})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  <Plus className="size-3" />
+                  {t.sale.addPayment}
+                </Button>
               </div>
-              <div className="space-y-1.5">
-                <Label>{t.sale.received}</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step="any"
-                  value={amountReceived}
-                  onChange={(e) => setAmountReceived(e.target.value)}
-                  autoFocus
-                />
-              </div>
+              {payLines.map((l, i) => (
+                <div key={i} className="grid grid-cols-[6.5rem_6.5rem_1fr_auto] items-center gap-1.5">
+                  <Select
+                    value={l.method}
+                    onValueChange={(v) =>
+                      setPayLine(i, { method: v as PayLine["method"] })
+                    }
+                  >
+                    <SelectTrigger size="sm" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="CASH">{t.sale.cash}</SelectItem>
+                      <SelectItem value="TRANSFER">{t.sale.transfer}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    value={l.currency}
+                    onValueChange={(v) =>
+                      setPayLine(i, { currency: v as CurrencyCode })
+                    }
+                  >
+                    <SelectTrigger size="sm" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CURRENCIES.map((c) => (
+                        <SelectItem key={c.code} value={c.code}>
+                          {c.label} ({c.symbol})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="any"
+                    className="h-8"
+                    placeholder={t.sale.received}
+                    value={l.amount}
+                    onChange={(e) => setPayLine(i, { amount: e.target.value })}
+                    autoFocus={i === 0}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={payLines.length <= 1}
+                    onClick={() =>
+                      setPayLines((lines) => lines.filter((_, j) => j !== i))
+                    }
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                </div>
+              ))}
             </div>
 
             <div className="space-y-1 rounded-lg bg-muted p-3 text-sm">
-              {currency !== "LAK" && (
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">
-                    = LAK (ເຣດ {formatMoney(rate)})
-                  </span>
-                  <span>{formatMoney(amountLak)} ₭</span>
-                </div>
-              )}
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">{t.sale.receivedTotal}</span>
+                <span>{formatMoney(receivedLak)} ₭</span>
+              </div>
               <div className="flex justify-between font-medium">
                 <span>{t.sale.change}</span>
                 <span>{formatMoney(change)} ₭</span>
               </div>
-              {method === "CREDIT" && amountLak < total && (
-                <div className="flex justify-between text-destructive">
-                  <span>{t.debtor.outstanding}</span>
-                  <span>{formatMoney(total - Math.min(amountLak, total))} ₭</span>
+              {shortfall > 0 && (
+                <div className="flex justify-between font-medium text-destructive">
+                  <span>{t.sale.remainDebt}</span>
+                  <span>{formatMoney(shortfall)} ₭</span>
                 </div>
               )}
             </div>
@@ -675,11 +709,7 @@ export function PosClient({
                 {t.cancel}
               </Button>
               <Button
-                disabled={
-                  pending ||
-                  (method === "CREDIT" && customerId === WALK_IN) ||
-                  (method !== "CREDIT" && amountLak < total)
-                }
+                disabled={pending || (shortfall > 0 && customerId === WALK_IN)}
                 onClick={submit}
               >
                 {t.confirm}
