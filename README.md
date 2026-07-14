@@ -1,36 +1,82 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ระบบขาย + สต็อก ร้านขายเหล็ก (ຮ້ານຂາຍເຫຼັກ)
 
-## Getting Started
+ระบบ POS และจัดการสต็อกสำหรับร้านขายเหล็ก — UI ภาษาลาว รองรับหลายหน่วยนับ (เส้น/มัด/ตัน),
+หลายสกุลเงิน (LAK/THB/USD), ขายเชื่อพร้อมวงเงินเครดิต และพิมพ์เอกสาร A4 + ใบเสร็จ 80mm
 
-First, run the development server:
+## Tech stack
+
+- **Next.js 16** (App Router) + React 19 + TypeScript
+- **PostgreSQL** (Supabase) + **Prisma 7**
+- **Tailwind CSS v4 + shadcn/ui** — UI components อยู่ที่ `src/components/ui/`
+- **NextAuth v5** — login ด้วย username/password, สิทธิ์ 3 ระดับ (OWNER / ADMIN / STAFF)
+
+## เริ่มใช้งาน
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npx prisma migrate deploy   # สร้างตารางตาม migrations
+npx tsx prisma/seed.ts      # ผู้ใช้เริ่มต้น + หมวด/หน่วย + ตั้งค่าร้าน
+npm run dev                 # โหมดพัฒนา
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+ใช้งานจริงที่ร้าน (เร็วกว่า dev หลายเท่า):
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run build && npm start
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+เครื่องอื่นในวง LAN เปิด `http://<IP เครื่องรัน>:3000` ได้เลย
 
-## Learn More
+ตั้งค่าใน `.env` (ไม่ commit): `DATABASE_URL` (pooler :6543), `DIRECT_URL` (session :5432 —
+ใช้กับ migrate/backup), `AUTH_SECRET`
 
-To learn more about Next.js, take a look at the following resources:
+ผู้ใช้เริ่มต้นจาก seed: `admin` / `admin123` — **เปลี่ยนรหัสก่อนใช้จริง**
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## เมนูหลัก
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| เมนู | ทำอะไร | สิทธิ์ |
+|---|---|---|
+| ໜ້າຂາຍ (POS) | ขาย สแกนบาร์โค้ด เลือกหน่วย จ่ายสด/โอน/เชื่อ 3 สกุลเงิน | ทุกคน |
+| ສິນຄ້າ / ສະຕັອກ | จัดการสินค้า+หมวด+หน่วย / ดู ledger + ปรับปรุงสต็อก | ดูได้ทุกคน แก้ OWNER+ADMIN |
+| ຮັບເຄື່ອງເຂົ້າ | ใบรับของ คิดต้นทุนเฉลี่ยอัตโนมัติ | OWNER+ADMIN |
+| ປະຫວັດການຂາຍ | ดูบิล พิมพ์เอกสาร รับคืนสินค้า ยกเลิกบิล | ยกเลิก/รับคืน OWNER+ADMIN |
+| ໃບສະເໜີລາຄາ | สร้างใบเสนอ → พิมพ์ → แปลงเป็นบิลขายใน POS | ทุกคน |
+| ລູກໜີ້ | ลูกหนี้จัดกลุ่ม + อายุหนี้ + รับชำระบางส่วน | ทุกคน |
+| ຄ່າໃຊ້ຈ່າຍ | บันทึกค่าใช้จ่ายร้าน (หักเป็นกำไรสุทธิในรายงาน) | OWNER+ADMIN |
+| ລາຍງານ | ยอดขายรายวัน/เดือน สินค้าขายดี กำไร (ต้นทุน/กำไรเห็นเฉพาะ OWNER) | OWNER+ADMIN |
+| ຜູ້ໃຊ້ງານ | จัดการบัญชีพนักงาน | OWNER |
 
-## Deploy on Vercel
+การกันสิทธิ์มี 3 ชั้น: route guard ใน `src/proxy.ts` → เมนูซ่อนตาม role (`src/lib/nav.ts`)
+→ ทุก server action เช็ค `requireRole()` ซ้ำ
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## งานประจำ
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**อัปเดตราคาสินค้า** — แก้ไฟล์ `Product_Price/Price.xlsx` แล้วรัน:
+
+```bash
+npx tsx prisma/import-prices.ts
+```
+
+จับคู่ตาม SKU อัปเดตเฉพาะราคา 4 ระดับ + น้ำหนัก (ไม่แตะสต็อก/ประวัติขาย)
+แถวที่ไม่กรอกราคาแต่มีน้ำหนัก+กลุ่ม จะคำนวณจากตาราง ບວກຂື້ນ ให้อัตโนมัติ
+
+**สำรองข้อมูล** — Task Scheduler รัน `scripts/backup-db.ps1` ทุกคืน 21:00
+เก็บ 30 ชุดล่าสุดที่ `backups/` (กู้คืนด้วย `pg_restore`) — ควรก๊อปออกนอกเครื่องเป็นระยะ
+
+**พิมพ์เอกสาร** — จากหน้าประวัติขาย: บิลขาย / ใบส่งของ (ไม่มีราคา) / ใบเสนอราคา (A4)
+และใบเสร็จย่อ 80mm — เค้าโครงอยู่ที่ `src/components/print/` config ต่อชนิดใน `src/lib/print.ts`
+
+## โครงสร้างสำคัญ
+
+```
+src/actions/        server actions ทั้งหมด (มี requireRole ทุกตัว)
+src/app/(app)/      หน้าในระบบ (มี sidebar)
+src/app/(print)/    หน้าพิมพ์ (ไม่มี sidebar)
+src/lib/i18n/lo.ts  ข้อความ UI ภาษาลาวรวมที่เดียว
+src/lib/settings.ts ตั้งค่าร้าน + เรดแลกเปลี่ยน (ตาราง settings)
+docs/               เอกสารออกแบบ schema
+prisma/             schema + migrations + seed + import ราคา
+```
+
+หลักการข้อมูล: สต็อกเป็น **append-only ledger** (`stock_movements`) — `stockQty` เป็น cache,
+ราคา/ต้นทุน **snapshot ลงบิล** ณ วันขาย, เงินใช้ `Decimal` ทั้งหมด
