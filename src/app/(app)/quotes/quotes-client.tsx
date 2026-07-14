@@ -44,13 +44,21 @@ import { createQuotation, cancelQuotation, type QuoteInput } from "@/actions/quo
 import { formatMoney, formatQty } from "@/lib/currency";
 import { t } from "@/lib/i18n/lo";
 
-type CustomerOption = { id: string; name: string; priceTier: string };
+type CustomerOption = {
+  id: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  priceTier: string;
+};
 
 type QuoteRow = {
   id: string;
   code: string;
   status: "OPEN" | "ACCEPTED" | "CANCELLED";
   customerName: string | null;
+  customerPhone: string | null;
+  customerAddress: string | null;
   subtotal: string;
   discount: string;
   total: string;
@@ -108,9 +116,19 @@ export function QuotesClient({
 
   const [customerId, setCustomerId] = useState<string>(WALK_IN);
   const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [customerAddress, setCustomerAddress] = useState("");
   const [discount, setDiscount] = useState("");
   const [note, setNote] = useState("");
   const [items, setItems] = useState<ItemForm[]>([]);
+
+  /** ເລືອກລູກຄ້າໃນລະບົບ → ເຕີມເບີໂທ/ທີ່ຢູ່ໃຫ້ (ແກ້ທັບໄດ້) */
+  function selectCustomer(id: string) {
+    setCustomerId(id);
+    const c = customers.find((x) => x.id === id);
+    setCustomerPhone(c?.phone ?? "");
+    setCustomerAddress(c?.address ?? "");
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -131,6 +149,8 @@ export function QuotesClient({
   function openNew() {
     setCustomerId(WALK_IN);
     setCustomerName("");
+    setCustomerPhone("");
+    setCustomerAddress("");
     setDiscount("");
     setNote("");
     setItems([]);
@@ -164,6 +184,8 @@ export function QuotesClient({
     const payload: QuoteInput = {
       customerId: customerId === WALK_IN ? null : customerId,
       customerName: customerId === WALK_IN ? customerName : undefined,
+      customerPhone,
+      customerAddress,
       discount: discount || 0,
       note: note || undefined,
       items: items.map((i) => ({
@@ -293,7 +315,7 @@ export function QuotesClient({
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>{t.sale.customer}</Label>
-                <Select value={customerId} onValueChange={setCustomerId}>
+                <Select value={customerId} onValueChange={selectCustomer}>
                   <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -316,6 +338,20 @@ export function QuotesClient({
                   />
                 </div>
               )}
+              <div className="space-y-1.5">
+                <Label>{t.doc.phone}</Label>
+                <Input
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>{t.doc.address}</Label>
+                <Input
+                  value={customerAddress}
+                  onChange={(e) => setCustomerAddress(e.target.value)}
+                />
+              </div>
             </div>
 
             <div className="space-y-2 rounded-lg border p-3">
@@ -448,16 +484,35 @@ export function QuotesClient({
           </DialogHeader>
           {viewing && (
             <div className="space-y-3 text-sm">
-              <div className="text-muted-foreground">
-                {t.sale.customer}:{" "}
-                <span className="text-foreground">
-                  {viewing.customer?.name ?? viewing.customerName ?? t.customer.walkIn}
-                </span>
-                {" | "}
-                {t.date}:{" "}
-                <span className="text-foreground">
-                  {format(new Date(viewing.createdAt), "dd/MM/yyyy")}
-                </span>
+              <div className="space-y-1 text-muted-foreground">
+                <div>
+                  {t.sale.customer}:{" "}
+                  <span className="text-foreground">
+                    {viewing.customer?.name ?? viewing.customerName ?? t.customer.walkIn}
+                  </span>
+                  {" | "}
+                  {t.date}:{" "}
+                  <span className="text-foreground">
+                    {format(new Date(viewing.createdAt), "dd/MM/yyyy")}
+                  </span>
+                </div>
+                {(viewing.customerPhone || viewing.customerAddress) && (
+                  <div>
+                    {viewing.customerPhone && (
+                      <>
+                        {t.doc.phone}:{" "}
+                        <span className="text-foreground">{viewing.customerPhone}</span>
+                      </>
+                    )}
+                    {viewing.customerPhone && viewing.customerAddress && " | "}
+                    {viewing.customerAddress && (
+                      <>
+                        {t.doc.address}:{" "}
+                        <span className="text-foreground">{viewing.customerAddress}</span>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="overflow-x-auto rounded-lg border">
                 <Table>

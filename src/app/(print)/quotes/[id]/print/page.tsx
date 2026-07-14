@@ -49,8 +49,9 @@ export default async function QuotePrintPage({
     total: quote.total.toString(),
     paidAmount: quote.total.toString(),
     customerName: quote.customerName,
-    shipAddress: null,
-    shipPhone: null,
+    // ที่อยู่/เบอร์ที่กรอกในใบเสนอ — ถ้าว่าง SaleDocument จะ fallback ไปใช้ข้อมูลลูกค้าในระบบ
+    shipAddress: quote.customerAddress,
+    shipPhone: quote.customerPhone,
     transport: null,
     vehicleNo: null,
     note: quote.note,

@@ -303,11 +303,13 @@ enum QuoteStatus {
 }
 
 model Quotation {
-  id           String      @id @default(cuid())
-  code         String      @unique // QT-20260713-001
-  customerId   String?
-  customerName String? // ຊື່ລູກຄ້າພິມເອງ
-  userId       String
+  id              String      @id @default(cuid())
+  code            String      @unique // QT-20260713-001
+  customerId      String?
+  customerName    String? // ຊື່ລູກຄ້າພິມເອງ
+  customerPhone   String? // ເບີໂທ — ພິມລົງເອກະສານ
+  customerAddress String? // ທີ່ຢູ່ — ພິມລົງເອກະສານ
+  userId          String
   status       QuoteStatus @default(OPEN)
   subtotal     Decimal     @db.Decimal(16, 2)
   discount     Decimal     @default(0) @db.Decimal(16, 2)

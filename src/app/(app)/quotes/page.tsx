@@ -18,7 +18,13 @@ export default async function QuotesPage() {
     }),
     prisma.customer.findMany({
       where: { isActive: true },
-      select: { id: true, name: true, priceTier: true },
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        address: true,
+        priceTier: true,
+      },
       orderBy: { name: "asc" },
     }),
     prisma.product.findMany({
