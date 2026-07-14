@@ -2,7 +2,12 @@ import { format } from "date-fns";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { t } from "@/lib/i18n/lo";
-import { ReportsClient, type DailyRow, type TopProductRow } from "./reports-client";
+import {
+  ReportsClient,
+  type DailyRow,
+  type StaffRow,
+  type TopProductRow,
+} from "./reports-client";
 
 export const metadata = { title: `${t.menu.reports} — ${t.appName}` };
 
@@ -28,7 +33,7 @@ export default async function ReportsPage({
         status: "COMPLETED",
         createdAt: { gte: from, lt: toEnd },
       },
-      include: { items: true },
+      include: { items: true, user: { select: { name: true } } },
       orderBy: { createdAt: "asc" },
     }),
     prisma.expense.aggregate({
@@ -38,9 +43,10 @@ export default async function ReportsPage({
   ]);
   const totalExpense = Number(expenseAgg._sum.amount ?? 0);
 
-  // ສະຫຼຸບລາຍວັນ + ສິນຄ້າຂາຍດີ
+  // ສະຫຼຸບລາຍວັນ + ສິນຄ້າຂາຍດີ + ຕາມພະນັກງານ
   const dailyMap = new Map<string, DailyRow>();
   const topMap = new Map<string, TopProductRow & { productId: string }>();
+  const staffMap = new Map<string, StaffRow>();
   for (const sale of sales) {
     const day = format(sale.createdAt, "yyyy-MM-dd");
     const revenue = Number(sale.total);
@@ -53,6 +59,17 @@ export default async function ReportsPage({
     d.total += revenue;
     d.profit += revenue - cost;
     dailyMap.set(day, d);
+
+    const s = staffMap.get(sale.userId) ?? {
+      name: sale.user.name,
+      bills: 0,
+      total: 0,
+      profit: 0,
+    };
+    s.bills += 1;
+    s.total += revenue;
+    s.profit += revenue - cost;
+    staffMap.set(sale.userId, s);
 
     for (const it of sale.items) {
       const p = topMap.get(it.productId) ?? {
@@ -86,6 +103,7 @@ export default async function ReportsPage({
   const topProducts = [...topMap.values()]
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, 30);
+  const byStaff = [...staffMap.values()].sort((a, b) => b.total - a.total);
 
   return (
     <div className="space-y-4">
@@ -93,6 +111,7 @@ export default async function ReportsPage({
       <ReportsClient
         daily={daily}
         topProducts={topProducts}
+        byStaff={byStaff}
         from={format(from, "yyyy-MM-dd")}
         to={format(to, "yyyy-MM-dd")}
         showProfit={showProfit}

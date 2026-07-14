@@ -33,6 +33,13 @@ export type TopProductRow = {
   profit: number;
 };
 
+export type StaffRow = {
+  name: string;
+  bills: number;
+  total: number;
+  profit: number;
+};
+
 type SheetDef = { name: string; header: string[]; rows: (string | number)[][] };
 
 /** สร้างไฟล์ .xlsx หลายชีทแล้วดาวน์โหลด (โหลด lib ตอนกดเท่านั้น) */
@@ -95,6 +102,7 @@ function SalesTable({ rows, showProfit }: { rows: DailyRow[]; showProfit: boolea
 export function ReportsClient({
   daily,
   topProducts,
+  byStaff = [],
   from,
   to,
   showProfit,
@@ -102,6 +110,7 @@ export function ReportsClient({
 }: {
   daily: DailyRow[];
   topProducts: TopProductRow[];
+  byStaff?: StaffRow[];
   from: string;
   to: string;
   showProfit: boolean;
@@ -208,6 +217,7 @@ export function ReportsClient({
             <TabsTrigger value="daily">{t.report.salesDaily}</TabsTrigger>
             <TabsTrigger value="monthly">{t.report.salesMonthly}</TabsTrigger>
             <TabsTrigger value="top">{t.report.topProducts}</TabsTrigger>
+            <TabsTrigger value="staff">{t.report.salesByStaff}</TabsTrigger>
           </TabsList>
           <Button
             variant="outline"
@@ -257,6 +267,17 @@ export function ReportsClient({
                       : [p.name, p.qtyBase, p.revenue]
                   ),
                 },
+                {
+                  name: t.report.salesByStaff,
+                  header: showProfit
+                    ? [t.sale.seller, t.dashboard.billCount, t.total, t.report.profit]
+                    : [t.sale.seller, t.dashboard.billCount, t.total],
+                  rows: byStaff.map((s) =>
+                    showProfit
+                      ? [s.name, s.bills, s.total, s.profit]
+                      : [s.name, s.bills, s.total]
+                  ),
+                },
               ];
               downloadExcel(`report-${from}-${to}.xlsx`, sheets);
             }}
@@ -271,6 +292,45 @@ export function ReportsClient({
         </TabsContent>
         <TabsContent value="monthly">
           <SalesTable rows={monthly} showProfit={showProfit} />
+        </TabsContent>
+        <TabsContent value="staff">
+          <div className="overflow-x-auto rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t.sale.seller}</TableHead>
+                  <TableHead className="text-right">{t.dashboard.billCount}</TableHead>
+                  <TableHead className="text-right">{t.total}</TableHead>
+                  <TableHead className="text-right">{t.report.avgPerBill}</TableHead>
+                  {showProfit && (
+                    <TableHead className="text-right">{t.report.profit}</TableHead>
+                  )}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {byStaff.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center text-muted-foreground">
+                      {t.noData}
+                    </TableCell>
+                  </TableRow>
+                )}
+                {byStaff.map((s) => (
+                  <TableRow key={s.name}>
+                    <TableCell className="font-medium">{s.name}</TableCell>
+                    <TableCell className="text-right">{s.bills}</TableCell>
+                    <TableCell className="text-right">{formatMoney(s.total)}</TableCell>
+                    <TableCell className="text-right">
+                      {formatMoney(s.bills > 0 ? s.total / s.bills : 0)}
+                    </TableCell>
+                    {showProfit && (
+                      <TableCell className="text-right">{formatMoney(s.profit)}</TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </TabsContent>
         <TabsContent value="top">
           <div className="overflow-x-auto rounded-lg border">
