@@ -33,17 +33,25 @@ export type TopProductRow = {
   profit: number;
 };
 
-function downloadCsv(filename: string, header: string[], rows: (string | number)[][]) {
-  const csv = [header, ...rows]
-    .map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(","))
-    .join("\n");
-  const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+type SheetDef = { name: string; header: string[]; rows: (string | number)[][] };
+
+/** สร้างไฟล์ .xlsx หลายชีทแล้วดาวน์โหลด (โหลด lib ตอนกดเท่านั้น) */
+async function downloadExcel(filename: string, sheets: SheetDef[]) {
+  const XLSX = await import("xlsx");
+  const wb = XLSX.utils.book_new();
+  for (const s of sheets) {
+    const ws = XLSX.utils.aoa_to_sheet([s.header, ...s.rows]);
+    // ความกว้างคอลัมน์ตามเนื้อหา
+    ws["!cols"] = s.header.map((h, i) => ({
+      wch: Math.max(
+        h.length + 2,
+        ...s.rows.map((r) => String(r[i] ?? "").length + 2),
+        10
+      ),
+    }));
+    XLSX.utils.book_append_sheet(wb, ws, s.name.slice(0, 31));
+  }
+  XLSX.writeFile(wb, filename);
 }
 
 function SalesTable({ rows, showProfit }: { rows: DailyRow[]; showProfit: boolean }) {
@@ -205,21 +213,56 @@ export function ReportsClient({
             variant="outline"
             size="sm"
             onClick={() => {
-              const header: string[] = [t.date, t.dashboard.billCount, t.total];
-              if (showProfit) header.push(t.report.profit);
-              downloadCsv(
-                `sales-${from}-${to}.csv`,
-                header,
-                daily.map((d) =>
-                  showProfit
-                    ? [d.date, d.bills, d.total, d.profit]
-                    : [d.date, d.bills, d.total]
-                )
-              );
+              const salesHeader: string[] = [t.date, t.dashboard.billCount, t.total];
+              if (showProfit) salesHeader.push(t.report.profit);
+              const salesRow = (d: DailyRow): (string | number)[] =>
+                showProfit
+                  ? [d.date, d.bills, d.total, d.profit]
+                  : [d.date, d.bills, d.total];
+
+              const sheets: SheetDef[] = [
+                {
+                  name: t.report.summary,
+                  header: ["", `${from} — ${to}`],
+                  rows: [
+                    [t.dashboard.billCount, sum.bills],
+                    [t.total, sum.total],
+                    ...(showProfit
+                      ? ([
+                          [t.report.profit, sum.profit],
+                          [t.expense.totalExpense, totalExpense],
+                          [t.expense.netProfit, sum.profit - totalExpense],
+                        ] as (string | number)[][])
+                      : []),
+                  ],
+                },
+                {
+                  name: t.report.salesDaily,
+                  header: salesHeader,
+                  rows: daily.map(salesRow),
+                },
+                {
+                  name: t.report.salesMonthly,
+                  header: salesHeader,
+                  rows: monthly.map(salesRow),
+                },
+                {
+                  name: t.report.topProducts,
+                  header: showProfit
+                    ? [t.product.name, t.sale.qty, t.total, t.report.profit]
+                    : [t.product.name, t.sale.qty, t.total],
+                  rows: topProducts.map((p) =>
+                    showProfit
+                      ? [p.name, p.qtyBase, p.revenue, p.profit]
+                      : [p.name, p.qtyBase, p.revenue]
+                  ),
+                },
+              ];
+              downloadExcel(`report-${from}-${to}.xlsx`, sheets);
             }}
           >
             <Download className="size-4" />
-            {t.report.exportCsv}
+            {t.report.exportExcel}
           </Button>
         </div>
 
