@@ -2,6 +2,7 @@ import { LogOut, UserRound } from "lucide-react";
 import { logout } from "@/actions/auth";
 import { Button } from "@/components/ui/button";
 import { ChangePassword } from "@/components/change-password";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { t } from "@/lib/i18n/lo";
 import type { AppRole } from "@/types/next-auth";
 
@@ -22,6 +23,7 @@ export function AppHeader({ name, role }: { name: string; role: AppRole }) {
         </span>
       </div>
       <div className="flex items-center gap-1">
+        <ThemeToggle />
         <ChangePassword />
         <form action={logout}>
           <Button variant="ghost" size="sm" type="submit">
