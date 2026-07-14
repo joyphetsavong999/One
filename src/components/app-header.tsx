@@ -1,6 +1,7 @@
 import { LogOut, UserRound } from "lucide-react";
 import { logout } from "@/actions/auth";
 import { Button } from "@/components/ui/button";
+import { ChangePassword } from "@/components/change-password";
 import { t } from "@/lib/i18n/lo";
 import type { AppRole } from "@/types/next-auth";
 
@@ -20,12 +21,15 @@ export function AppHeader({ name, role }: { name: string; role: AppRole }) {
           {ROLE_LABELS[role]}
         </span>
       </div>
-      <form action={logout}>
-        <Button variant="ghost" size="sm" type="submit">
-          <LogOut className="size-4" />
-          <span className="hidden sm:inline">{t.logout}</span>
-        </Button>
-      </form>
+      <div className="flex items-center gap-1">
+        <ChangePassword />
+        <form action={logout}>
+          <Button variant="ghost" size="sm" type="submit">
+            <LogOut className="size-4" />
+            <span className="hidden sm:inline">{t.logout}</span>
+          </Button>
+        </form>
+      </div>
     </header>
   );
 }

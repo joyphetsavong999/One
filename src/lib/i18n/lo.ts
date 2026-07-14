@@ -24,6 +24,11 @@ export const t = {
   saveError: "ບັນທຶກບໍ່ສຳເລັດ",
   deleteConfirm: "ຢືນຢັນການລຶບ?",
   required: "ກະລຸນາປ້ອນຂໍ້ມູນ",
+  errorTitle: "ເກີດຂໍ້ຜິດພາດ",
+  errorHint: "ກະລຸນາລອງໃໝ່ ຫຼື ຕິດຕໍ່ຜູ້ດູແລລະບົບ",
+  retry: "ລອງໃໝ່",
+  notFoundTitle: "ບໍ່ພົບໜ້ານີ້",
+  backHome: "ກັບໜ້າຫຼັກ",
 
   // Login
   login: "ເຂົ້າສູ່ລະບົບ",

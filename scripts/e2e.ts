@@ -1,0 +1,265 @@
+// E2E: เรียก server actions ผ่าน HTTP แบบเดียวกับเบราว์เซอร์ แล้วตรวจผลใน DB จริง
+// รัน: npm run build && npm start -- --port 3124 แล้ว npx tsx scripts/e2e.ts
+// สร้าง/ลบข้อมูลทดสอบเองทั้งหมด (ปลอดภัยกับข้อมูลจริง)
+import "dotenv/config";
+import { readFileSync } from "fs";
+import { PrismaClient, Prisma } from "../src/generated/prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+
+const BASE = "http://localhost:3124";
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+const prisma = new PrismaClient({ adapter });
+
+// ── action id จาก build manifest ──
+type Manifest = {
+  node: Record<
+    string,
+    { workers: Record<string, { exportedName: string; filename: string }> }
+  >;
+};
+const manifest: Manifest = JSON.parse(
+  readFileSync("./.next/server/server-reference-manifest.json", "utf8")
+);
+function findAction(name: string): { id: string; path: string } {
+  for (const [id, entry] of Object.entries(manifest.node)) {
+    const workers = Object.entries(entry.workers);
+    const hit = workers.find(([, w]) => w.exportedName === name);
+    if (hit) {
+      const route = hit[0]
+        .replace(/^app/, "")
+        .replace(/\/page$/, "")
+        .replace(/\([^)]+\)\//g, "");
+      return { id, path: route || "/" };
+    }
+  }
+  throw new Error(`action not found: ${name}`);
+}
+
+// ── login + cookie ──
+let cookie = "";
+function mergeCookies(res: Response) {
+  const set = res.headers.getSetCookie?.() ?? [];
+  for (const c of set) {
+    const pair = c.split(";")[0];
+    const name = pair.split("=")[0];
+    cookie = cookie
+      .split("; ")
+      .filter((x) => x && !x.startsWith(name + "="))
+      .concat(pair)
+      .join("; ");
+  }
+}
+async function login() {
+  const r1 = await fetch(`${BASE}/api/auth/csrf`);
+  mergeCookies(r1);
+  const { csrfToken } = await r1.json();
+  const r2 = await fetch(`${BASE}/api/auth/callback/credentials`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", cookie },
+    body: new URLSearchParams({ csrfToken, username: "admin", password: "admin123" }),
+  });
+  mergeCookies(r2);
+}
+
+async function callAction(name: string, arg: unknown): Promise<string> {
+  const { id, path } = findAction(name);
+  const res = await fetch(`${BASE}${path}`, {
+    method: "POST",
+    headers: {
+      "Next-Action": id,
+      "Content-Type": "text/plain;charset=UTF-8",
+      cookie,
+    },
+    body: JSON.stringify([arg]),
+  });
+  return await res.text();
+}
+
+// ── assertions ──
+let passed = 0;
+let failed = 0;
+function check(label: string, cond: boolean, detail = "") {
+  if (cond) {
+    passed++;
+    console.log(`  ✓ ${label}`);
+  } else {
+    failed++;
+    console.log(`  ✗ ${label} ${detail}`);
+  }
+}
+const near = (a: number, b: number, eps = 0.01) => Math.abs(a - b) < eps;
+
+async function main() {
+  await login();
+  console.log("login ok");
+
+  // ── เตรียมข้อมูลทดสอบ ──
+  const cat = await prisma.category.findFirstOrThrow();
+  const unit = await prisma.unit.upsert({
+    where: { name: "ເສັ້ນ" }, update: {}, create: { name: "ເສັ້ນ" },
+  });
+  const product = await prisma.product.create({
+    data: {
+      sku: "E2E-PROD", name: "E2E ສິນຄ້າທົດສອບ", categoryId: cat.id,
+      baseUnitId: unit.id, sellPrice: new Prisma.Decimal(10000),
+      costPrice: new Prisma.Decimal(6000), weightPerUnit: new Prisma.Decimal(5),
+    },
+  });
+  const customer = await prisma.customer.create({
+    data: { name: "E2E ລູກຄ້າ", creditLimit: new Prisma.Decimal(500000) },
+  });
+  const supplier = await prisma.supplier.create({ data: { name: "E2E ຜູ້ສະໜອງ" } });
+
+  // ── 1. ปรับสต็อกเป็น 100 ──
+  console.log("\n1. adjustStock → 100");
+  await callAction("adjustStock", { productId: product.id, actualQty: 100 });
+  let p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
+  check("stockQty = 100", near(Number(p.stockQty), 100), `got ${p.stockQty}`);
+  const adj = await prisma.stockMovement.findFirst({
+    where: { productId: product.id, type: "ADJUST" },
+  });
+  check("movement ADJUST balance 100", !!adj && near(Number(adj.balance), 100));
+
+  // ── 2. รับของเข้า 50 @8,000 → ต้นทุนเฉลี่ยใหม่ ──
+  console.log("\n2. createPurchase 50 @8,000 (receive)");
+  await callAction("createPurchase", {
+    supplierId: supplier.id, receive: true,
+    items: [{ productId: product.id, unitId: unit.id, qty: 50, unitCost: 8000 }],
+  });
+  p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
+  check("stockQty = 150", near(Number(p.stockQty), 150), `got ${p.stockQty}`);
+  // (100×6000 + 50×8000) / 150 = 6666.67
+  check("costPrice เฉลี่ย = 6666.67", near(Number(p.costPrice), 6666.67), `got ${p.costPrice}`);
+
+  // ── 3. ขายสด 10 เส้น @10,000 ──
+  console.log("\n3. createSale CASH 10 เส้น");
+  await callAction("createSale", {
+    customerId: null, discount: 0,
+    items: [{ productId: product.id, unitId: unit.id, qty: 10, unitPrice: 10000 }],
+    payment: { method: "CASH", currency: "LAK", amountReceived: 100000 },
+  });
+  p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
+  check("stockQty = 140", near(Number(p.stockQty), 140), `got ${p.stockQty}`);
+  const sale1 = await prisma.sale.findFirstOrThrow({
+    where: { items: { some: { productId: product.id } } },
+    orderBy: { createdAt: "desc" }, include: { payments: true, items: true },
+  });
+  check("sale PAID total 100,000", sale1.paymentStatus === "PAID" && near(Number(sale1.total), 100000));
+  check("payment บันทึก 100,000", near(Number(sale1.payments[0]?.amount ?? 0), 100000));
+  check("costBase snapshot 6666.67", near(Number(sale1.items[0].costBase), 6666.67));
+
+  // ── 4. ขายเชื่อเกินวงเงิน → ต้องถูกปฏิเสธ ──
+  console.log("\n4. createSale CREDIT 600,000 > วงเงิน 500,000");
+  const overRes = await callAction("createSale", {
+    customerId: customer.id, discount: 0,
+    items: [{ productId: product.id, unitId: unit.id, qty: 60, unitPrice: 10000 }],
+    payment: { method: "CREDIT", currency: "LAK", amountReceived: 0 },
+  });
+  check("ถูกปฏิเสธ (เกินวงเงิน)", overRes.includes("ເກີນວົງເງິນ"));
+  p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
+  check("stock ไม่เปลี่ยน (140)", near(Number(p.stockQty), 140), `got ${p.stockQty}`);
+
+  // ── 5. ขายเชื่อในวงเงิน 20 เส้น = 200,000 ──
+  console.log("\n5. createSale CREDIT 200,000");
+  await callAction("createSale", {
+    customerId: customer.id, discount: 0,
+    items: [{ productId: product.id, unitId: unit.id, qty: 20, unitPrice: 10000 }],
+    payment: { method: "CREDIT", currency: "LAK", amountReceived: 0 },
+  });
+  const sale2 = await prisma.sale.findFirstOrThrow({
+    where: { customerId: customer.id }, orderBy: { createdAt: "desc" },
+  });
+  check("sale UNPAID 200,000", sale2.paymentStatus === "UNPAID" && near(Number(sale2.total), 200000));
+
+  // ── 6. รับชำระ 150,000 LAK → PARTIAL แล้วปิดด้วย THB ──
+  console.log("\n6. receivePayment 150,000 LAK + THB ปิดยอด");
+  await callAction("receivePayment", {
+    saleId: sale2.id, method: "CASH", currency: "LAK", amountReceived: 150000,
+  });
+  let s2 = await prisma.sale.findUniqueOrThrow({ where: { id: sale2.id } });
+  check("PARTIAL paid 150,000", s2.paymentStatus === "PARTIAL" && near(Number(s2.paidAmount), 150000));
+  // เหลือ 50,000 — จ่าย 100 THB (เรดจาก settings เช่น 640 → 64,000) ต้องตัดแค่ 50,000
+  const rateRow = await prisma.setting.findUnique({ where: { key: "rate_THB" } });
+  const rate = Number(rateRow?.value ?? 0);
+  await callAction("receivePayment", {
+    saleId: sale2.id, method: "CASH", currency: "THB", amountReceived: 100,
+  });
+  s2 = await prisma.sale.findUniqueOrThrow({
+    where: { id: sale2.id }, include: { payments: true },
+  }) as typeof s2 & { payments: { amount: unknown; currency: string; exchangeRate: unknown }[] };
+  check("PAID เต็มจำนวน", s2.paymentStatus === "PAID" && near(Number(s2.paidAmount), 200000));
+  const thbPay = await prisma.payment.findFirst({
+    where: { saleId: sale2.id, currency: "THB" },
+  });
+  check(
+    `THB payment ตัดหนี้ 50,000 (เรด ${rate})`,
+    !!thbPay && near(Number(thbPay.amount), 50000) && near(Number(thbPay.exchangeRate), rate)
+  );
+
+  // ── 7. รับคืน 4 จาก 10 เส้นของบิลแรก ──
+  console.log("\n7. returnSaleItems 4/10");
+  await callAction("returnSaleItems", {
+    saleId: sale1.id,
+    items: [{ saleItemId: sale1.items[0].id, qty: 4 }],
+  });
+  p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
+  check("stock คืนเป็น 124", near(Number(p.stockQty), 124), `got ${p.stockQty}`);
+  const s1 = await prisma.sale.findUniqueOrThrow({
+    where: { id: sale1.id }, include: { payments: true, items: true },
+  });
+  check("ยอดบิลลดเหลือ 60,000", near(Number(s1.total), 60000), `got ${s1.total}`);
+  check("returnedQty = 4", near(Number(s1.items[0].returnedQty), 4));
+  const refund = s1.payments.find((x) => Number(x.amount) < 0);
+  check("payment เงินคืน -40,000", !!refund && near(Number(refund.amount), -40000));
+
+  // ── 8. ใบเสนอราคา → แปลงเป็นบิล ──
+  console.log("\n8. createQuotation → createSale(quoteId)");
+  await callAction("createQuotation", {
+    customerId: null, customerName: "E2E ໂຄງການ", discount: 0,
+    items: [{ productId: product.id, unitId: unit.id, qty: 5, unitPrice: 10000 }],
+  });
+  const quote = await prisma.quotation.findFirstOrThrow({
+    where: { customerName: "E2E ໂຄງການ" },
+  });
+  check("quote OPEN 50,000", quote.status === "OPEN" && near(Number(quote.total), 50000));
+  await callAction("createSale", {
+    customerId: null, customerName: "E2E ໂຄງການ", quoteId: quote.id, discount: 0,
+    items: [{ productId: product.id, unitId: unit.id, qty: 5, unitPrice: 10000 }],
+    payment: { method: "CASH", currency: "LAK", amountReceived: 50000 },
+  });
+  const quote2 = await prisma.quotation.findUniqueOrThrow({ where: { id: quote.id } });
+  check("quote → ACCEPTED + ผูก saleId", quote2.status === "ACCEPTED" && !!quote2.saleId);
+  p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
+  check("stock = 119", near(Number(p.stockQty), 119), `got ${p.stockQty}`);
+
+  // ── ledger สมดุล: balance ล่าสุดต้องเท่า stockQty ──
+  const lastMove = await prisma.stockMovement.findFirstOrThrow({
+    where: { productId: product.id }, orderBy: { createdAt: "desc" },
+  });
+  check("ledger balance ตรงกับ stockQty", near(Number(lastMove.balance), Number(p.stockQty)));
+
+  console.log(`\n=== ผล: ผ่าน ${passed} / ไม่ผ่าน ${failed} ===`);
+
+  // ── ล้างข้อมูลทดสอบ ──
+  const saleIds = (
+    await prisma.sale.findMany({
+      where: { items: { some: { productId: product.id } } }, select: { id: true },
+    })
+  ).map((x) => x.id);
+  await prisma.payment.deleteMany({ where: { saleId: { in: saleIds } } });
+  await prisma.quotation.deleteMany({ where: { customerName: "E2E ໂຄງການ" } });
+  await prisma.sale.deleteMany({ where: { id: { in: saleIds } } });
+  await prisma.stockMovement.deleteMany({ where: { productId: product.id } });
+  await prisma.purchaseItem.deleteMany({ where: { productId: product.id } });
+  await prisma.purchase.deleteMany({ where: { supplierId: supplier.id } });
+  await prisma.product.delete({ where: { id: product.id } });
+  await prisma.customer.delete({ where: { id: customer.id } });
+  await prisma.supplier.delete({ where: { id: supplier.id } });
+  console.log("cleanup done");
+  if (failed > 0) process.exit(1);
+}
+
+main()
+  .catch((e) => { console.error(e); process.exit(1); })
+  .finally(() => prisma.$disconnect());
