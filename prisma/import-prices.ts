@@ -76,9 +76,31 @@ async function main() {
     catIds.set(m.category, c.id);
   }
 
+  // ตาราง "ບວກຂື້ນ" ท้ายไฟล์: กลุ่มราคา/กก. — ใช้คำนวณแถวที่ไม่ได้กรอกราคาตรงๆ
+  // (ย่อย = น้ำหนัก × ราคากลุ่ม ปัดขึ้น 500 กีบ, ส่งเงินสด/เครดิต = คูณตรง)
+  const groups = new Map<
+    number,
+    { retail: number; wsCash: number; wsCredit: number }
+  >();
+  const markerIdx = rows.findIndex((r) => String(r[0]).trim() === "ບວກຂື້ນ");
+  if (markerIdx >= 0) {
+    for (let i = markerIdx + 1; i < rows.length; i++) {
+      const g = Number(rows[i][2]);
+      const retail = num(rows[i][3]);
+      if (Number.isInteger(g) && g > 0 && retail !== null) {
+        groups.set(g, {
+          retail,
+          wsCash: num(rows[i][4]) ?? retail,
+          wsCredit: num(rows[i][5]) ?? retail,
+        });
+      }
+    }
+  }
+
   const seenSku = new Map<string, number>();
   let created = 0;
   let updated = 0;
+  let computed = 0;
   let skipped = 0;
 
   for (let i = 1; i < rows.length; i++) {
@@ -91,13 +113,24 @@ async function main() {
       continue;
     }
 
-    const retail = num(r[2]) ?? 0;
-    const wsCash = num(r[3]); // ส่งเงินสด
-    const wsCredit = num(r[4]); // ส่งเครดิต
+    let retail = num(r[2]) ?? 0;
+    let wsCash = num(r[3]); // ส่งเงินสด
+    let wsCredit = num(r[4]); // ส่งเครดิต
     const project = num(r[5]); // โครงการ
     const weight = num(r[7]);
     const tonPrice = num(r[8]); // ราคา/ตันย่อย
     const barsPerTon = num(r[11]); // เส้น/ตัน
+
+    // ไม่ได้กรอกราคา แต่มีน้ำหนัก + กลุ่มราคา → คำนวณจากตาราง ບວກຂື້ນ
+    if (retail === 0 && weight !== null) {
+      const group = groups.get(Number(r[9]));
+      if (group) {
+        retail = Math.ceil((weight * group.retail) / 500) * 500;
+        wsCash = weight * group.wsCash;
+        wsCredit = weight * group.wsCredit;
+        computed++;
+      }
+    }
 
     // ชื่อ: ถ้าคอลัมน์ขนาดมีชื่อเต็มอยู่แล้ว (เช่น "ຕະປູເບີ 4") ใช้เลย ไม่งั้นต่อ prefix
     const name = size.startsWith(cat)
@@ -150,7 +183,9 @@ async function main() {
     }
   }
 
-  console.log(`สร้างใหม่: ${created} | อัปเดตราคา: ${updated} | ข้าม: ${skipped}`);
+  console.log(
+    `สร้างใหม่: ${created} | อัปเดตราคา: ${updated} | คำนวณจากกลุ่มราคา/กก.: ${computed} | ข้าม: ${skipped}`
+  );
 }
 
 main()
