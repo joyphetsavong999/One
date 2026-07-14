@@ -16,6 +16,7 @@ const itemSchema = z.object({
 
 const purchaseSchema = z.object({
   supplierId: z.string().min(1),
+  supplierInvoiceNo: z.string().trim().optional(),
   note: z.string().trim().optional(),
   receive: z.boolean().default(false),
   items: z.array(itemSchema).min(1),
@@ -23,6 +24,7 @@ const purchaseSchema = z.object({
 
 export type PurchaseInput = {
   supplierId: string;
+  supplierInvoiceNo?: string; // ເລກທີບິນຂອງຜູ້ສະໜອງ
   note?: string;
   receive?: boolean; // true = ຮັບເຂົ້າສະຕັອກທັນທີ
   items: {
@@ -87,7 +89,7 @@ export async function createPurchase(input: PurchaseInput): Promise<ActionResult
   const session = await requireRole("OWNER", "ADMIN");
   const parsed = purchaseSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
-  const { supplierId, note, receive, items } = parsed.data;
+  const { supplierId, supplierInvoiceNo, note, receive, items } = parsed.data;
 
   // ແປງທຸກລາຍການເປັນຫົວໜ່ວຍຖານ + snapshot ຊື່ຫົວໜ່ວຍ
   const products = await prisma.product.findMany({
@@ -131,6 +133,7 @@ export async function createPurchase(input: PurchaseInput): Promise<ActionResult
           code: await nextCode(tx, "PO"),
           supplierId,
           userId: session.user.id,
+          supplierInvoiceNo: supplierInvoiceNo || null,
           note: note || null,
           totalCost: new Prisma.Decimal(totalCost.toFixed(2)),
           items: { create: rows },
@@ -163,6 +166,51 @@ export async function receivePurchase(id: string): Promise<ActionResult> {
   revalidatePath("/purchases");
   revalidatePath("/products");
   revalidatePath("/stock");
+  return { ok: true };
+}
+
+const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+const MAX_FILE_BYTES = 2 * 1024 * 1024; // 2MB (รูปถูกย่อฝั่งเบราว์เซอร์ก่อนแล้ว)
+
+/** ແນບໃບບິນຜູ້ສະໜອງ (ຮູບ/PDF) — ເກັບໃນ DB ຕິດ backup ອັດຕະໂນມັດ */
+export async function addPurchaseAttachment(
+  formData: FormData
+): Promise<ActionResult> {
+  await requireRole("OWNER", "ADMIN");
+  const purchaseId = String(formData.get("purchaseId") ?? "");
+  const file = formData.get("file");
+  if (!purchaseId || !(file instanceof File) || file.size === 0) {
+    return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
+  }
+  if (!ALLOWED_MIME.includes(file.type)) {
+    return { ok: false, error: "ຮັບສະເພາະຮູບ (JPG/PNG/WebP) ຫຼື PDF" };
+  }
+  if (file.size > MAX_FILE_BYTES) {
+    return { ok: false, error: "ໄຟລ໌ໃຫຍ່ເກີນ 2MB" };
+  }
+  const purchase = await prisma.purchase.findUnique({
+    where: { id: purchaseId },
+    select: { id: true },
+  });
+  if (!purchase) return { ok: false, error: "ບໍ່ພົບໃບຮັບ" };
+
+  await prisma.purchaseAttachment.create({
+    data: {
+      purchaseId,
+      filename: file.name || "attachment",
+      mimeType: file.type,
+      size: file.size,
+      data: new Uint8Array(await file.arrayBuffer()),
+    },
+  });
+  revalidatePath("/purchases");
+  return { ok: true };
+}
+
+export async function deletePurchaseAttachment(id: string): Promise<ActionResult> {
+  await requireRole("OWNER", "ADMIN");
+  await prisma.purchaseAttachment.delete({ where: { id } });
+  revalidatePath("/purchases");
   return { ok: true };
 }
 

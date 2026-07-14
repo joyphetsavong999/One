@@ -165,22 +165,41 @@ enum PurchaseStatus {
 }
 
 model Purchase {
-  id         String         @id @default(cuid())
-  code       String         @unique // PO-20260711-001
-  supplierId String
-  userId     String
-  status     PurchaseStatus @default(DRAFT)
-  totalCost  Decimal        @default(0) @db.Decimal(16, 2)
-  note       String?
-  receivedAt DateTime?
-  createdAt  DateTime       @default(now())
+  id                String         @id @default(cuid())
+  code              String         @unique // PO-20260711-001
+  supplierId        String
+  userId            String
+  status            PurchaseStatus @default(DRAFT)
+  totalCost         Decimal        @default(0) @db.Decimal(16, 2)
+  supplierInvoiceNo String? // ເລກທີບິນຂອງຜູ້ສະໜອງ — ໃຊ້ຄົ້ນຫາ/ອ້າງອີງ
+  note              String?
+  receivedAt        DateTime?
+  createdAt         DateTime       @default(now())
 
-  supplier Supplier       @relation(fields: [supplierId], references: [id])
-  user     User           @relation(fields: [userId], references: [id])
-  items    PurchaseItem[]
+  supplier    Supplier             @relation(fields: [supplierId], references: [id])
+  user        User                 @relation(fields: [userId], references: [id])
+  items       PurchaseItem[]
+  attachments PurchaseAttachment[]
 
   @@index([createdAt])
   @@map("purchases")
+}
+
+// ຫຼັກຖານໃບບິນຜູ້ສະໜອງ (ຮູບຖ່າຍ/PDF) — ເກັບໃນ DB ໂດຍກົງ
+// ຢູ່ cloud (Supabase) + ຕິດໄປກັບ backup ທຸກຄືນອັດຕະໂນມັດ
+model PurchaseAttachment {
+  id         String   @id @default(cuid())
+  purchaseId String
+  filename   String
+  mimeType   String // image/jpeg | image/png | image/webp | application/pdf
+  size       Int // bytes (ຫຼັງຫຍໍ້ຮູບແລ້ວ)
+  data       Bytes
+  createdAt  DateTime @default(now())
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseId])
+  @@map("purchase_attachments")
 }
 
 model PurchaseItem {

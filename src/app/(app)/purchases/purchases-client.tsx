@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { format } from "date-fns";
-import { Eye, PackageCheck, Plus, Search, X } from "lucide-react";
+import { Eye, FileText, PackageCheck, Paperclip, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,8 +44,11 @@ import {
   createPurchase,
   receivePurchase,
   cancelPurchase,
+  addPurchaseAttachment,
+  deletePurchaseAttachment,
   type PurchaseInput,
 } from "@/actions/purchases";
+import { compressImage } from "@/lib/compress-image";
 import { formatMoney, formatQty } from "@/lib/currency";
 import { t } from "@/lib/i18n/lo";
 
@@ -56,6 +59,7 @@ type PurchaseRow = {
   code: string;
   status: "DRAFT" | "RECEIVED" | "CANCELLED";
   totalCost: string;
+  supplierInvoiceNo: string | null;
   note: string | null;
   receivedAt: string | null;
   createdAt: string;
@@ -69,6 +73,12 @@ type PurchaseRow = {
     unitCost: string;
     totalCost: string;
     product: { name: string };
+  }[];
+  attachments: {
+    id: string;
+    filename: string;
+    mimeType: string;
+    size: number;
   }[];
 };
 
@@ -110,16 +120,42 @@ export function PurchasesClient({
 }) {
   const [query, setQuery] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [viewing, setViewing] = useState<PurchaseRow | null>(null);
+  // เก็บแค่ id — ตัวข้อมูล derive จาก props จะได้อัปเดตเองหลังแนบ/ลบไฟล์
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const viewing = viewingId
+    ? (purchases.find((p) => p.id === viewingId) ?? null)
+    : null;
   const [confirming, setConfirming] = useState<{
     purchase: PurchaseRow;
     action: "receive" | "cancel";
   } | null>(null);
   const [pending, startTransition] = useTransition();
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const [supplierId, setSupplierId] = useState("");
+  const [invoiceNo, setInvoiceNo] = useState("");
   const [note, setNote] = useState("");
   const [items, setItems] = useState<ItemForm[]>([]);
+
+  /** แนบไฟล์ใบบิล — ย่อรูปก่อนอัปโหลด */
+  function uploadFiles(purchaseId: string, files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const list = [...files];
+    startTransition(async () => {
+      for (const raw of list) {
+        const file = await compressImage(raw);
+        const fd = new FormData();
+        fd.set("purchaseId", purchaseId);
+        fd.set("file", file);
+        const res = await addPurchaseAttachment(fd);
+        if (!res.ok) {
+          toast.error(`${raw.name}: ${res.error}`);
+          return;
+        }
+      }
+      toast.success(t.saveSuccess);
+    });
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -138,6 +174,7 @@ export function PurchasesClient({
 
   function openNew() {
     setSupplierId(suppliers[0]?.id ?? "");
+    setInvoiceNo("");
     setNote("");
     setItems([]);
     setDialogOpen(true);
@@ -167,6 +204,7 @@ export function PurchasesClient({
     }
     const payload: PurchaseInput = {
       supplierId,
+      supplierInvoiceNo: invoiceNo || undefined,
       note: note || undefined,
       receive,
       items: items.map((i) => ({
@@ -253,7 +291,7 @@ export function PurchasesClient({
                   <StatusBadge status={p.status} />
                 </TableCell>
                 <TableCell className="text-right">
-                  <Button variant="ghost" size="icon-sm" onClick={() => setViewing(p)}>
+                  <Button variant="ghost" size="icon-sm" onClick={() => setViewingId(p.id)}>
                     <Eye className="size-4" />
                   </Button>
                   {canManage && p.status === "DRAFT" && (
@@ -292,20 +330,29 @@ export function PurchasesClient({
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label>{t.purchase.supplier}</Label>
-              <Select value={supplierId} onValueChange={setSupplierId}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {suppliers.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>{t.purchase.supplier}</Label>
+                <Select value={supplierId} onValueChange={setSupplierId}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {suppliers.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>{t.purchase.invoiceNo}</Label>
+                <Input
+                  value={invoiceNo}
+                  onChange={(e) => setInvoiceNo(e.target.value)}
+                />
+              </div>
             </div>
 
             <div className="space-y-2 rounded-lg border p-3">
@@ -438,7 +485,7 @@ export function PurchasesClient({
       </Dialog>
 
       {/* ລາຍລະອຽດໃບຮັບ */}
-      <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewing(null)}>
+      <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewingId(null)}>
         <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -490,11 +537,101 @@ export function PurchasesClient({
               <div className="text-right font-medium">
                 {t.total}: {formatMoney(viewing.totalCost)} ₭
               </div>
+              {viewing.supplierInvoiceNo && (
+                <div className="text-muted-foreground">
+                  {t.purchase.invoiceNo}:{" "}
+                  <span className="font-mono text-foreground">
+                    {viewing.supplierInvoiceNo}
+                  </span>
+                </div>
+              )}
               {viewing.note && (
                 <div className="text-muted-foreground">
                   {t.note}: {viewing.note}
                 </div>
               )}
+
+              {/* ຫຼັກຖານໃບບິນຜູ້ສະໜອງ */}
+              <div className="space-y-2 rounded-lg border p-3">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <Paperclip className="size-4" />
+                    {t.purchase.attachments} ({viewing.attachments.length})
+                  </span>
+                  {canManage && (
+                    <>
+                      <input
+                        ref={fileRef}
+                        type="file"
+                        accept="image/*,application/pdf"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          uploadFiles(viewing.id, e.target.files);
+                          e.target.value = "";
+                        }}
+                      />
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        disabled={pending}
+                        onClick={() => fileRef.current?.click()}
+                      >
+                        <Plus className="size-3" />
+                        {t.purchase.attach}
+                      </Button>
+                    </>
+                  )}
+                </div>
+                {viewing.attachments.length === 0 && (
+                  <div className="text-center text-xs text-muted-foreground">
+                    {t.noData}
+                  </div>
+                )}
+                <div className="grid grid-cols-3 gap-2">
+                  {viewing.attachments.map((a) => (
+                    <div key={a.id} className="group relative">
+                      <a
+                        href={`/api/attachments/${a.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block overflow-hidden rounded-md border"
+                      >
+                        {a.mimeType.startsWith("image/") ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={`/api/attachments/${a.id}`}
+                            alt={a.filename}
+                            className="h-24 w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-24 flex-col items-center justify-center gap-1 text-xs text-muted-foreground">
+                            <FileText className="size-6" />
+                            PDF
+                          </div>
+                        )}
+                      </a>
+                      {canManage && (
+                        <Button
+                          variant="destructive"
+                          size="icon-sm"
+                          className="absolute -right-1.5 -top-1.5 hidden size-5 group-hover:flex"
+                          disabled={pending}
+                          onClick={() =>
+                            startTransition(async () => {
+                              const res = await deletePurchaseAttachment(a.id);
+                              if (res.ok) toast.success(t.saveSuccess);
+                              else toast.error(res.error);
+                            })
+                          }
+                        >
+                          <Trash2 className="size-3" />
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
         </DialogContent>

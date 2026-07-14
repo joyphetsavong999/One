@@ -17,6 +17,11 @@ export default async function PurchasesPage() {
         supplier: { select: { name: true } },
         user: { select: { name: true } },
         items: { include: { product: { select: { name: true } } } },
+        // ไม่ดึง data (ตัวไฟล์) มาด้วย — โหลดผ่าน /api/attachments/[id] ตอนแสดง
+        attachments: {
+          select: { id: true, filename: true, mimeType: true, size: true },
+          orderBy: { createdAt: "asc" },
+        },
       },
       orderBy: { createdAt: "desc" },
       take: 200,
