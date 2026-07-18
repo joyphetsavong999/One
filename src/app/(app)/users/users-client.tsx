@@ -165,7 +165,7 @@ export function UsersClient({ users }: { users: UserRow[] }) {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
               {form.id ? t.edit : t.add} — {t.user.title}
@@ -178,7 +178,7 @@ export function UsersClient({ users }: { users: UserRow[] }) {
             }}
             className="space-y-3"
           >
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>{t.username}</Label>
                 <Input
@@ -197,7 +197,7 @@ export function UsersClient({ users }: { users: UserRow[] }) {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>{t.user.role}</Label>
                 <Select

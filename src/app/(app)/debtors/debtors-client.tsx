@@ -246,7 +246,7 @@ export function DebtorsClient({ sales }: { sales: DebtSale[] }) {
 
       {/* ບິນຄ້າງຊຳລະຂອງລູກໜີ້ */}
       <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewing(null)}>
-        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               {t.debtor.title} — {viewing?.name}
@@ -296,7 +296,7 @@ export function DebtorsClient({ sales }: { sales: DebtSale[] }) {
 
       {/* ຮັບຊຳລະ */}
       <Dialog open={!!paying} onOpenChange={(o) => !o && setPaying(null)}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>
               {t.debtor.receivePayment} — {paying?.code}

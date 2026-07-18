@@ -203,7 +203,7 @@ export function CustomersClient({
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
               {form.id ? t.edit : t.add} — {t.customer.title}
@@ -225,7 +225,7 @@ export function CustomersClient({
                 autoFocus
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>{t.customer.phone}</Label>
                 <Input
@@ -272,7 +272,7 @@ export function CustomersClient({
                 onChange={(e) => setForm({ ...form, address: e.target.value })}
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>{t.customer.taxId}</Label>
                 <Input

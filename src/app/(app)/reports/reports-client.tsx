@@ -212,8 +212,8 @@ export function ReportsClient({
       </div>
 
       <Tabs defaultValue="daily">
-        <div className="flex items-center justify-between">
-          <TabsList>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <TabsList className="max-w-full justify-start overflow-x-auto">
             <TabsTrigger value="daily">{t.report.salesDaily}</TabsTrigger>
             <TabsTrigger value="monthly">{t.report.salesMonthly}</TabsTrigger>
             <TabsTrigger value="top">{t.report.topProducts}</TabsTrigger>

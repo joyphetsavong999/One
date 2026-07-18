@@ -115,7 +115,7 @@ export default async function DashboardPage() {
               {t.all}
             </Link>
           </CardHeader>
-          <CardContent>
+          <CardContent className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -164,7 +164,7 @@ export default async function DashboardPage() {
               {t.all}
             </Link>
           </CardHeader>
-          <CardContent>
+          <CardContent className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>

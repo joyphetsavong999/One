@@ -160,7 +160,7 @@ export function SuppliersClient({ suppliers }: { suppliers: SupplierRow[] }) {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
               {form.id ? t.edit : t.add} — {t.supplier.title}

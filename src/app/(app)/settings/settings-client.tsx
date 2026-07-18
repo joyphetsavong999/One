@@ -66,7 +66,7 @@ export function SettingsClient({ settings }: { settings: ShopSettings }) {
         <CardHeader>
           <CardTitle className="text-base">ເຣດແລກປ່ຽນ</CardTitle>
         </CardHeader>
-        <CardContent className="grid grid-cols-2 gap-3">
+        <CardContent className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>{t.setting.rateThb}</Label>
             <Input

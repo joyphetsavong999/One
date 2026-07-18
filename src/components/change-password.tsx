@@ -47,7 +47,7 @@ export function ChangePassword() {
         <span className="hidden sm:inline">{t.user.newPassword}</span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>{t.user.newPassword}</DialogTitle>
           </DialogHeader>

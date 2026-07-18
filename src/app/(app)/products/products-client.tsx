@@ -299,7 +299,7 @@ export function ProductsClient({
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               {form.id ? t.edit : t.add} — {t.product.title}
@@ -312,7 +312,7 @@ export function ProductsClient({
             }}
             className="space-y-3"
           >
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>{t.product.sku}</Label>
                 <Input
@@ -337,7 +337,7 @@ export function ProductsClient({
                 required
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>{t.product.category}</Label>
                 <Select
@@ -377,7 +377,7 @@ export function ProductsClient({
                 </Select>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>{t.product.costPrice}</Label>
                 <Input
@@ -399,7 +399,7 @@ export function ProductsClient({
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>{t.product.weightPerUnit}</Label>
                 <Input

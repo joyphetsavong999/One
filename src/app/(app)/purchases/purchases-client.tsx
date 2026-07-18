@@ -323,14 +323,14 @@ export function PurchasesClient({
 
       {/* ສ້າງໃບຮັບໃໝ່ */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[min(42rem,calc(100%-2rem))]">
           <DialogHeader>
             <DialogTitle>
               {t.add} — {t.purchase.title}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>{t.purchase.supplier}</Label>
                 <Select value={supplierId} onValueChange={setSupplierId}>
@@ -380,69 +380,104 @@ export function PurchasesClient({
                   {t.add}
                 </Button>
               </div>
-              {items.map((item, i) => (
-                <div key={i} className="grid grid-cols-[1fr_auto] items-end gap-2 md:grid-cols-[2fr_6rem_5rem_7rem_auto]">
-                  <div className="space-y-1 md:col-span-1">
-                    {i === 0 && <Label className="text-xs">{t.product.title}</Label>}
-                    <ProductPicker
-                      products={products}
-                      value={item.productId}
-                      onSelect={(p) => selectProduct(i, p)}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    {i === 0 && <Label className="text-xs">{t.unit.title}</Label>}
-                    <Select
-                      value={item.unitId}
-                      onValueChange={(v) => setItem(i, { unitId: v })}
-                      disabled={!item.productId}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {item.unitOptions.map((u) => (
-                          <SelectItem key={u.unitId} value={u.unitId}>
-                            {u.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1">
-                    {i === 0 && <Label className="text-xs">{t.purchase.qty}</Label>}
-                    <Input
-                      type="number"
-                      min={0}
-                      step="any"
-                      value={item.qty}
-                      onChange={(e) => setItem(i, { qty: e.target.value })}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    {i === 0 && (
-                      <Label className="text-xs">{t.purchase.unitCost}</Label>
-                    )}
-                    <Input
-                      type="number"
-                      min={0}
-                      step="any"
-                      value={item.unitCost}
-                      onChange={(e) => setItem(i, { unitCost: e.target.value })}
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() =>
-                      setItems((list) => list.filter((_, j) => j !== i))
-                    }
-                  >
-                    <X className="size-4" />
-                  </Button>
+              {items.length === 0 && (
+                <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                  {t.emptyItems}
                 </div>
-              ))}
+              )}
+              {items.length > 0 && (
+                <div className="hidden gap-2 text-xs font-medium text-muted-foreground md:grid md:grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_6.5rem_7.5rem]">
+                  <span>{t.product.title}</span>
+                  <span>{t.unit.title}</span>
+                  <span>{t.purchase.qty}</span>
+                  <span>{t.purchase.unitCost}</span>
+                  <span className="pr-8 text-right">{t.total}</span>
+                </div>
+              )}
+              {items.map((item, i) => {
+                const lineTotal =
+                  Number(item.qty || 0) * Number(item.unitCost || 0);
+                return (
+                  <div
+                    key={i}
+                    className="grid grid-cols-2 items-end gap-2 rounded-lg border bg-muted/30 p-2.5 md:grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_6.5rem_7.5rem] md:items-center md:rounded-none md:border-0 md:bg-transparent md:p-0"
+                  >
+                    <div className="col-span-2 space-y-1 md:col-span-1">
+                      <Label className="text-xs text-muted-foreground md:hidden">
+                        {t.product.title}
+                      </Label>
+                      <ProductPicker
+                        products={products}
+                        value={item.productId}
+                        onSelect={(p) => selectProduct(i, p)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs text-muted-foreground md:hidden">
+                        {t.unit.title}
+                      </Label>
+                      <Select
+                        value={item.unitId}
+                        onValueChange={(v) => setItem(i, { unitId: v })}
+                        disabled={!item.productId}
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {item.unitOptions.map((u) => (
+                            <SelectItem key={u.unitId} value={u.unitId}>
+                              {u.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs text-muted-foreground md:hidden">
+                        {t.purchase.qty}
+                      </Label>
+                      <Input
+                        type="number"
+                        min={0}
+                        step="any"
+                        placeholder="0"
+                        value={item.qty}
+                        onChange={(e) => setItem(i, { qty: e.target.value })}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs text-muted-foreground md:hidden">
+                        {t.purchase.unitCost}
+                      </Label>
+                      <Input
+                        type="number"
+                        min={0}
+                        step="any"
+                        placeholder="0"
+                        value={item.unitCost}
+                        onChange={(e) => setItem(i, { unitCost: e.target.value })}
+                      />
+                    </div>
+                    <div className="flex items-center justify-end gap-1">
+                      <span className="truncate text-sm font-medium tabular-nums">
+                        {lineTotal > 0 ? formatMoney(lineTotal) : "—"}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="shrink-0 text-muted-foreground hover:text-destructive"
+                        onClick={() =>
+                          setItems((list) => list.filter((_, j) => j !== i))
+                        }
+                      >
+                        <X className="size-4" />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
               {items.length > 0 && (
                 <div className="pt-1 text-right text-sm font-medium">
                   {t.total}: {formatMoney(formTotal)} ₭
@@ -486,7 +521,7 @@ export function PurchasesClient({
 
       {/* ລາຍລະອຽດໃບຮັບ */}
       <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewingId(null)}>
-        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {viewing?.code}

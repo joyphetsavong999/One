@@ -171,7 +171,7 @@ export function ExpensesClient({ expenses }: { expenses: ExpenseRow[] }) {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>
               {form.id ? t.edit : t.add} — {t.expense.title}
@@ -184,7 +184,7 @@ export function ExpensesClient({ expenses }: { expenses: ExpenseRow[] }) {
             }}
             className="space-y-3"
           >
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>{t.date}</Label>
                 <Input

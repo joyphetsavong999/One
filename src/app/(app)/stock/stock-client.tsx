@@ -314,7 +314,7 @@ export function StockClient({
 
       {/* ປັບປຸງສະຕັອກ */}
       <Dialog open={!!adjusting} onOpenChange={(o) => !o && setAdjusting(null)}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>
               {t.stock.adjust} — {adjusting?.name}

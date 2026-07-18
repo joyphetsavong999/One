@@ -87,7 +87,7 @@ export function SimpleNameCrud({
           {t.add}
         </Button>
       </div>
-      <div className="rounded-lg border">
+      <div className="overflow-x-auto rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>
@@ -125,7 +125,7 @@ export function SimpleNameCrud({
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>
               {editing ? t.edit : t.add} — {nameLabel}
