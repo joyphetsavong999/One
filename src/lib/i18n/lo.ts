@@ -12,6 +12,7 @@ export const t = {
   close: "ປິດ",
   loading: "ກຳລັງໂຫຼດ...",
   noData: "ບໍ່ມີຂໍ້ມູນ",
+  emptyItems: "ຍັງບໍ່ມີລາຍການ — ກົດ \"ເພີ່ມ\" ເພື່ອເລືອກສິນຄ້າ",
   actions: "ຈັດການ",
   total: "ລວມ",
   date: "ວັນທີ",
@@ -166,6 +167,12 @@ export const t = {
     remainDebt: "ຍອດຄ້າງ (ຕິດໜີ້)",
     completed: "ສຳເລັດ",
     cancelled: "ຍົກເລີກ",
+    deliveryDate: "ວັນນັດສົ່ງ",
+    deliveryStatus: "ສະຖານະຈັດສົ່ງ",
+    deliveryNone: "ຮັບທີ່ຮ້ານ",
+    deliveryPending: "ລໍຖ້າຈັດສົ່ງ",
+    deliveryDelivered: "ສົ່ງແລ້ວ",
+    markDelivered: "ຢືນຢັນສົ່ງແລ້ວ",
   },
 
   // ສະຕັອກ

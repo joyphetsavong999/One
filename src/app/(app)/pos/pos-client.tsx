@@ -91,6 +91,7 @@ type ShippingForm = {
   shipPhone: string;
   transport: string;
   vehicleNo: string;
+  deliveryDate: string;
 };
 
 const EMPTY_SHIPPING: ShippingForm = {
@@ -98,6 +99,7 @@ const EMPTY_SHIPPING: ShippingForm = {
   shipPhone: "",
   transport: "",
   vehicleNo: "",
+  deliveryDate: "",
 };
 
 type CartLine = {
@@ -125,6 +127,9 @@ export type InitialQuote = {
   customerId: string | null;
   customerName: string;
   discount: string;
+  shipAddress: string;
+  shipPhone: string;
+  transport: string;
   cart: CartLine[];
 };
 
@@ -156,7 +161,16 @@ export function PosClient({
     initialQuote?.customerName ?? ""
   );
   const [quoteId] = useState(initialQuote?.quoteId);
-  const [shipping, setShipping] = useState<ShippingForm>(EMPTY_SHIPPING);
+  const [shipping, setShipping] = useState<ShippingForm>(
+    initialQuote
+      ? {
+          ...EMPTY_SHIPPING,
+          shipAddress: initialQuote.shipAddress,
+          shipPhone: initialQuote.shipPhone,
+          transport: initialQuote.transport,
+        }
+      : EMPTY_SHIPPING
+  );
 
   const tier: Tier =
     customers.find((c) => c.id === customerId)?.priceTier ?? "RETAIL";
@@ -344,9 +358,9 @@ export function PosClient({
   }
 
   return (
-    <div className="flex h-[calc(100vh-8rem)] flex-col gap-3 md:flex-row">
+    <div className="flex h-[calc(100dvh-9.5rem)] flex-col gap-3 md:h-[calc(100vh-8rem)] md:flex-row">
       {/* ຊ້າຍ: ຄົ້ນຫາ + ລາຍການສິນຄ້າ */}
-      <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -413,8 +427,8 @@ export function PosClient({
         </div>
       </div>
 
-      {/* ຂວາ: ກະຕ່າ */}
-      <Card className="flex min-h-0 flex-col md:w-96">
+      {/* ຂວາ: ກະຕ່າ — ຈໍນ້ອຍ: ຢູ່ລຸ່ມ (ສູງບໍ່ເກີນເຄິ່ງຈໍ), md ຂຶ້ນໄປ: ຕິດຂວາ ກວ້າງຄົງທີ່ */}
+      <Card className="flex max-h-[45dvh] min-h-0 flex-col md:max-h-none md:w-96 md:shrink-0">
         <CardContent className="flex min-h-0 flex-1 flex-col gap-2 p-3">
           <div className="flex items-center gap-2 font-medium">
             <ShoppingCart className="size-4" />
@@ -522,7 +536,7 @@ export function PosClient({
 
       {/* ຊຳລະເງິນ */}
       <Dialog open={payOpen} onOpenChange={setPayOpen}>
-        <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
               {t.sale.payment} — {formatMoney(total)} ₭
@@ -569,7 +583,7 @@ export function PosClient({
             {/* ຂໍ້ມູນຈັດສົ່ງ — ບໍ່ບັງຄັບ, ພິມລົງບິນ */}
             <div className="space-y-2 rounded-lg border p-3">
               <Label className="text-muted-foreground">{t.sale.shippingInfo}</Label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid gap-2 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label className="text-xs">{t.doc.address}</Label>
                   <Input
@@ -603,6 +617,16 @@ export function PosClient({
                     value={shipping.vehicleNo}
                     onChange={(e) =>
                       setShipping({ ...shipping, vehicleNo: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">{t.sale.deliveryDate}</Label>
+                  <Input
+                    type="date"
+                    value={shipping.deliveryDate}
+                    onChange={(e) =>
+                      setShipping({ ...shipping, deliveryDate: e.target.value })
                     }
                   />
                 </div>

@@ -231,6 +231,12 @@ enum PaymentStatus {
   UNPAID
 }
 
+enum DeliveryStatus {
+  NONE // ຮັບເອງທີ່ຮ້ານ / ບໍ່ຕ້ອງຈັດສົ່ງ
+  PENDING // ລໍຖ້າຈັດສົ່ງ
+  DELIVERED // ສົ່ງແລ້ວ
+}
+
 model Sale {
   id            String        @id @default(cuid())
   code          String        @unique // INV-20260711-001
@@ -250,6 +256,10 @@ model Sale {
   shipPhone   String? // ໂທລະສັບຜູ້ຮັບ
   transport   String? // ລະບົບຂົນສົ່ງ
   vehicleNo   String? // ທະບຽນລົດ
+
+  deliveryStatus DeliveryStatus @default(NONE) // ສະຖານະຈັດສົ່ງ
+  deliveryDate   DateTime? // ວັນນັດສົ່ງ/ນັດຮັບເຄື່ອງ
+  deliveredAt    DateTime? // ເວລາທີ່ຢືນຢັນວ່າສົ່ງແລ້ວ
 
   note      String?
   createdAt DateTime @default(now())
@@ -329,6 +339,11 @@ model Quotation {
   customerPhone   String? // ເບີໂທ — ພິມລົງເອກະສານ
   customerAddress String? // ທີ່ຢູ່ — ພິມລົງເອກະສານ
   userId          String
+
+  // ຂໍ້ມູນຈັດສົ່ງ — ພິມລົງເອກະສານ, ສົ່ງຕໍ່ໄປບິນຂາຍຕອນແປງ
+  shipAddress String? // ທີ່ຢູ່ຈັດສົ່ງ
+  shipPhone   String? // ໂທລະສັບຜູ້ຮັບ
+  transport   String? // ລະບົບຂົນສົ່ງ
   status       QuoteStatus @default(OPEN)
   subtotal     Decimal     @db.Decimal(16, 2)
   discount     Decimal     @default(0) @db.Decimal(16, 2)

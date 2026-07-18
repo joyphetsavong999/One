@@ -16,6 +16,7 @@ export type PrintSale = {
   shipPhone: string | null;
   transport: string | null;
   vehicleNo: string | null;
+  deliveryDate: string | null;
   note: string | null;
   createdAt: string;
   customer: { name: string; phone: string | null; address: string | null } | null;
@@ -120,6 +121,12 @@ export function SaleDocument({
         </div>
         <div>
           {t.doc.vehicle}: {sale.vehicleNo ?? "................................"}
+        </div>
+        <div>
+          {t.sale.deliveryDate}:{" "}
+          {sale.deliveryDate
+            ? format(new Date(sale.deliveryDate), "dd/MM/yyyy")
+            : "................................"}
         </div>
       </div>
 

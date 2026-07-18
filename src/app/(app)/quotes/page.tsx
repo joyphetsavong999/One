@@ -6,7 +6,7 @@ import { QuotesClient } from "./quotes-client";
 export const metadata = { title: `${t.menu.quotes} — ${t.appName}` };
 
 export default async function QuotesPage() {
-  const [quotes, customers, products] = await Promise.all([
+  const [quotes, customers, products, saleTransports, quoteTransports] = await Promise.all([
     prisma.quotation.findMany({
       include: {
         customer: { select: { name: true } },
@@ -35,7 +35,30 @@ export default async function QuotesPage() {
       },
       orderBy: { name: "asc" },
     }),
+    // ລາຍຊື่ຂົນສົ່ງທີ່ເຄີຍໃຊ້ — ເປັນຕົວເລືອກໃນຟອร์ม
+    prisma.sale.findMany({
+      where: { transport: { not: null } },
+      select: { transport: true },
+      distinct: ["transport"],
+      orderBy: { createdAt: "desc" },
+      take: 30,
+    }),
+    prisma.quotation.findMany({
+      where: { transport: { not: null } },
+      select: { transport: true },
+      distinct: ["transport"],
+      orderBy: { createdAt: "desc" },
+      take: 30,
+    }),
   ]);
+
+  const transportOptions = Array.from(
+    new Set(
+      [...saleTransports, ...quoteTransports]
+        .map((x) => x.transport?.trim())
+        .filter((x): x is string => !!x)
+    )
+  );
 
   return (
     <div className="space-y-4">
@@ -44,6 +67,7 @@ export default async function QuotesPage() {
         quotes={serialize(quotes)}
         customers={customers}
         products={serialize(products)}
+        transportOptions={transportOptions}
       />
     </div>
   );

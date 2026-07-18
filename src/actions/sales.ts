@@ -21,7 +21,15 @@ const shippingSchema = z.object({
   shipPhone: z.string().trim().optional(),
   transport: z.string().trim().optional(),
   vehicleNo: z.string().trim().optional(),
+  deliveryDate: z.string().trim().optional(), // ວັນນັດສົ່ງ (YYYY-MM-DD ຈາກ input date)
 });
+
+// ວັນນັດສົ່ງ: string ຫວ່າງ/ຜິດຮູບແບບ = ບໍ່ນັດ
+function parseDeliveryDate(value?: string): Date | null {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
 
 const paymentLineSchema = z.object({
   method: z.enum(["CASH", "TRANSFER"]),
@@ -45,6 +53,7 @@ export type SaleShippingInput = {
   shipPhone?: string;
   transport?: string;
   vehicleNo?: string;
+  deliveryDate?: string;
 };
 
 export type SalePaymentLine = {
@@ -87,7 +96,14 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
     shipPhone,
     transport,
     vehicleNo,
+    deliveryDate,
   } = parsed.data;
+
+  // ມີຂໍ້ມູນຈັດສົ່ງ/ວັນນັດ = ບິນນີ້ຕ້ອງຈັດສົ່ງ → ເຂົ້າຄິວລໍຖ້າສົ່ງ
+  const deliveryDateAt = parseDeliveryDate(deliveryDate);
+  const needsDelivery = Boolean(
+    deliveryDateAt || shipAddress || transport || vehicleNo
+  );
 
   // ແປງລາຍການເປັນຫົວໜ່ວຍຖານ + snapshot ຊື່ຫົວໜ່ວຍ/ຕົ້ນທຶນ
   const products = await prisma.product.findMany({
@@ -210,6 +226,8 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
           shipPhone: shipPhone || null,
           transport: transport || null,
           vehicleNo: vehicleNo || null,
+          deliveryStatus: needsDelivery ? "PENDING" : "NONE",
+          deliveryDate: deliveryDateAt,
           note: note || null,
           items: {
             create: rows.map((r) => ({
@@ -303,9 +321,17 @@ export async function updateSaleShipping(
   await requireRole();
   const parsed = shippingSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຖືກຕ້ອງ" };
-  const { customerName, shipAddress, shipPhone, transport, vehicleNo } =
+  const { customerName, shipAddress, shipPhone, transport, vehicleNo, deliveryDate } =
     parsed.data;
+  const deliveryDateAt = parseDeliveryDate(deliveryDate);
+  const needsDelivery = Boolean(
+    deliveryDateAt || shipAddress || transport || vehicleNo
+  );
   try {
+    const sale = await prisma.sale.findUniqueOrThrow({
+      where: { id },
+      select: { deliveryStatus: true },
+    });
     await prisma.sale.update({
       where: { id },
       data: {
@@ -314,12 +340,41 @@ export async function updateSaleShipping(
         shipPhone: shipPhone || null,
         transport: transport || null,
         vehicleNo: vehicleNo || null,
+        deliveryDate: deliveryDateAt,
+        // ສົ່ງແລ້ວ = ຄົງສະຖານະໄວ້ / ນອກນັ້ນຄິດໃໝ່ຕາມຂໍ້ມູນຈັດສົ່ງ
+        ...(sale.deliveryStatus !== "DELIVERED" && {
+          deliveryStatus: needsDelivery ? "PENDING" : "NONE",
+        }),
       },
     });
   } catch {
     return { ok: false, error: "ບັນທຶກບໍ່ສຳເລັດ" };
   }
   revalidatePath("/sales");
+  return { ok: true };
+}
+
+/** ຢືນຢັນວ່າສົ່ງເຄື່ອງແລ້ວ — ພະນັກງານຈັດສົ່ງກົດຫຼັງສົ່ງສຳເລັດ */
+export async function markSaleDelivered(id: string): Promise<ActionResult> {
+  await requireRole();
+  try {
+    const sale = await prisma.sale.findUniqueOrThrow({
+      where: { id },
+      select: { status: true, deliveryStatus: true },
+    });
+    if (sale.status !== "COMPLETED")
+      return { ok: false, error: "ບິນນີ້ຖືກຍົກເລີກແລ້ວ" };
+    if (sale.deliveryStatus === "DELIVERED")
+      return { ok: false, error: "ບິນນີ້ສົ່ງແລ້ວ" };
+    await prisma.sale.update({
+      where: { id },
+      data: { deliveryStatus: "DELIVERED", deliveredAt: new Date() },
+    });
+  } catch {
+    return { ok: false, error: "ບັນທຶກບໍ່ສຳເລັດ" };
+  }
+  revalidatePath("/sales");
+  revalidatePath("/dashboard");
   return { ok: true };
 }
 

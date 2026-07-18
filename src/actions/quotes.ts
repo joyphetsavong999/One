@@ -19,6 +19,9 @@ const quoteSchema = z.object({
   customerName: z.string().trim().optional(),
   customerPhone: z.string().trim().optional(),
   customerAddress: z.string().trim().optional(),
+  shipAddress: z.string().trim().optional(),
+  shipPhone: z.string().trim().optional(),
+  transport: z.string().trim().optional(),
   discount: z.coerce.number().min(0).default(0),
   note: z.string().trim().optional(),
   items: z.array(itemSchema).min(1),
@@ -29,6 +32,9 @@ export type QuoteInput = {
   customerName?: string;
   customerPhone?: string;
   customerAddress?: string;
+  shipAddress?: string;
+  shipPhone?: string;
+  transport?: string;
   discount?: number | string;
   note?: string;
   items: {
@@ -43,8 +49,18 @@ export async function createQuotation(input: QuoteInput): Promise<ActionResult> 
   const session = await requireRole();
   const parsed = quoteSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
-  const { customerId, customerName, customerPhone, customerAddress, discount, note, items } =
-    parsed.data;
+  const {
+    customerId,
+    customerName,
+    customerPhone,
+    customerAddress,
+    shipAddress,
+    shipPhone,
+    transport,
+    discount,
+    note,
+    items,
+  } = parsed.data;
 
   // snapshot ຊື່ຫົວໜ່ວຍ (ບໍ່ແຕະສະຕັອກ — ເປັນພຽງໃບສະເໜີ)
   const products = await prisma.product.findMany({
@@ -90,6 +106,9 @@ export async function createQuotation(input: QuoteInput): Promise<ActionResult> 
           customerName: customerId ? null : customerName || null,
           customerPhone: customerPhone || null,
           customerAddress: customerAddress || null,
+          shipAddress: shipAddress || null,
+          shipPhone: shipPhone || null,
+          transport: transport || null,
           userId: session.user.id,
           subtotal: new Prisma.Decimal(subtotal.toFixed(2)),
           discount: new Prisma.Decimal(discount.toFixed(2)),

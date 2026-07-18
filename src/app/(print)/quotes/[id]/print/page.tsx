@@ -49,11 +49,12 @@ export default async function QuotePrintPage({
     total: quote.total.toString(),
     paidAmount: quote.total.toString(),
     customerName: quote.customerName,
-    // ที่อยู่/เบอร์ที่กรอกในใบเสนอ — ถ้าว่าง SaleDocument จะ fallback ไปใช้ข้อมูลลูกค้าในระบบ
-    shipAddress: quote.customerAddress,
-    shipPhone: quote.customerPhone,
-    transport: null,
+    // ที่อยู่/เบอร์จัดส่งที่กรอกในใบเสนอ — ถ้าว่างใช้ที่อยู่/เบอร์ลูกค้า, ว่างอีก SaleDocument fallback ไปใช้ข้อมูลลูกค้าในระบบ
+    shipAddress: quote.shipAddress ?? quote.customerAddress,
+    shipPhone: quote.shipPhone ?? quote.customerPhone,
+    transport: quote.transport,
     vehicleNo: null,
+    deliveryDate: null,
     note: quote.note,
     createdAt: quote.createdAt.toISOString(),
     customer: quote.customer,

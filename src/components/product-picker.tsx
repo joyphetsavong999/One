@@ -17,6 +17,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { formatQty } from "@/lib/currency";
 import { t } from "@/lib/i18n/lo";
 
 export type PickerProduct = {
@@ -94,9 +95,19 @@ export function ProductPicker({
                       p.id === value ? "opacity-100" : "opacity-0"
                     )}
                   />
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="truncate">{p.name}</div>
                     <div className="text-xs text-muted-foreground">{p.sku}</div>
+                  </div>
+                  <div
+                    className={cn(
+                      "shrink-0 text-xs tabular-nums",
+                      Number(p.stockQty) <= 0
+                        ? "font-medium text-destructive"
+                        : "text-muted-foreground"
+                    )}
+                  >
+                    {t.stock.balance} {formatQty(p.stockQty)} {p.baseUnit.name}
                   </div>
                 </CommandItem>
               ))}

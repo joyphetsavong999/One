@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
-import { Eye, PackageMinus, Pencil, Printer, Search, X } from "lucide-react";
+import { Eye, PackageMinus, Pencil, Printer, Search, Truck, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,6 +41,7 @@ import {
 import { Label } from "@/components/ui/label";
 import {
   cancelSale,
+  markSaleDelivered,
   returnSaleItems,
   updateSaleShipping,
   type SaleShippingInput,
@@ -62,6 +63,9 @@ export type SaleRow = {
   shipPhone: string | null;
   transport: string | null;
   vehicleNo: string | null;
+  deliveryStatus: "NONE" | "PENDING" | "DELIVERED";
+  deliveryDate: string | null;
+  deliveredAt: string | null;
   note: string | null;
   createdAt: string;
   customer: { name: string } | null;
@@ -105,6 +109,23 @@ export function PaymentBadge({ status }: { status: SaleRow["paymentStatus"] }) {
   return <Badge variant={variant}>{PAY_LABEL[status]}</Badge>;
 }
 
+const DELIVERY_LABEL: Record<SaleRow["deliveryStatus"], string> = {
+  NONE: t.sale.deliveryNone,
+  PENDING: t.sale.deliveryPending,
+  DELIVERED: t.sale.deliveryDelivered,
+};
+
+// NONE = ຮັບທີ່ຮ້ານ ບໍ່ຕ້ອງສະແດງ badge ໃຫ້ລົກຕາ
+export function DeliveryBadge({ status }: { status: SaleRow["deliveryStatus"] }) {
+  if (status === "NONE") return null;
+  return (
+    <Badge variant={status === "PENDING" ? "secondary" : "outline"}>
+      <Truck className="size-3" />
+      {DELIVERY_LABEL[status]}
+    </Badge>
+  );
+}
+
 export function SalesClient({
   sales,
   canManage,
@@ -114,6 +135,7 @@ export function SalesClient({
 }) {
   const [query, setQuery] = useState("");
   const [payFilter, setPayFilter] = useState<string>("all");
+  const [deliveryFilter, setDeliveryFilter] = useState<string>("all");
   const [viewing, setViewing] = useState<SaleRow | null>(null);
   const [cancelling, setCancelling] = useState<SaleRow | null>(null);
   const [editingShip, setEditingShip] = useState<SaleRow | null>(null);
@@ -125,6 +147,7 @@ export function SalesClient({
     shipPhone: "",
     transport: "",
     vehicleNo: "",
+    deliveryDate: "",
   });
   const [pending, startTransition] = useTransition();
 
@@ -135,6 +158,9 @@ export function SalesClient({
       shipPhone: s.shipPhone ?? "",
       transport: s.transport ?? "",
       vehicleNo: s.vehicleNo ?? "",
+      deliveryDate: s.deliveryDate
+        ? format(new Date(s.deliveryDate), "yyyy-MM-dd")
+        : "",
     });
     setEditingShip(s);
   }
@@ -156,6 +182,9 @@ export function SalesClient({
     return sales.filter((s) => {
       if (payFilter !== "all" && s.status === "CANCELLED") return false;
       if (payFilter !== "all" && s.paymentStatus !== payFilter) return false;
+      if (deliveryFilter !== "all" && s.status === "CANCELLED") return false;
+      if (deliveryFilter !== "all" && s.deliveryStatus !== deliveryFilter)
+        return false;
       if (!q) return true;
       return (
         s.code.toLowerCase().includes(q) ||
@@ -163,7 +192,17 @@ export function SalesClient({
         s.user.name.toLowerCase().includes(q)
       );
     });
-  }, [sales, query, payFilter]);
+  }, [sales, query, payFilter, deliveryFilter]);
+
+  function confirmDelivered(s: SaleRow) {
+    startTransition(async () => {
+      const res = await markSaleDelivered(s.id);
+      if (res.ok) {
+        toast.success(t.saveSuccess);
+        setViewing(null);
+      } else toast.error(res.error);
+    });
+  }
 
   function openReturn(s: SaleRow) {
     setReturnQty({});
@@ -225,6 +264,16 @@ export function SalesClient({
             <SelectItem value="UNPAID">{t.sale.unpaid}</SelectItem>
           </SelectContent>
         </Select>
+        <Select value={deliveryFilter} onValueChange={setDeliveryFilter}>
+          <SelectTrigger className="w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t.sale.deliveryStatus}</SelectItem>
+            <SelectItem value="PENDING">{t.sale.deliveryPending}</SelectItem>
+            <SelectItem value="DELIVERED">{t.sale.deliveryDelivered}</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="overflow-x-auto rounded-lg border">
@@ -261,7 +310,10 @@ export function SalesClient({
                   {s.status === "CANCELLED" ? (
                     <Badge variant="outline">{t.sale.cancelled}</Badge>
                   ) : (
-                    <PaymentBadge status={s.paymentStatus} />
+                    <div className="flex flex-wrap gap-1">
+                      <PaymentBadge status={s.paymentStatus} />
+                      <DeliveryBadge status={s.deliveryStatus} />
+                    </div>
                   )}
                 </TableCell>
                 <TableCell className="text-right">
@@ -292,7 +344,7 @@ export function SalesClient({
 
       {/* ລາຍລະອຽດບິນ */}
       <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewing(null)}>
-        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {viewing?.code}
@@ -354,7 +406,41 @@ export function SalesClient({
                     {t.doc.vehicle}:{" "}
                     <span className="text-foreground">{viewing.vehicleNo ?? "—"}</span>
                   </div>
+                  <div>
+                    {t.sale.deliveryDate}:{" "}
+                    <span className="text-foreground">
+                      {viewing.deliveryDate
+                        ? format(new Date(viewing.deliveryDate), "dd/MM/yyyy")
+                        : "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {t.sale.deliveryStatus}:{" "}
+                    {viewing.deliveryStatus === "NONE" ? (
+                      <span className="text-foreground">{t.sale.deliveryNone}</span>
+                    ) : (
+                      <DeliveryBadge status={viewing.deliveryStatus} />
+                    )}
+                  </div>
                 </div>
+                {viewing.deliveryStatus === "PENDING" &&
+                  viewing.status === "COMPLETED" && (
+                    <Button
+                      size="sm"
+                      className="mt-2 w-full"
+                      disabled={pending}
+                      onClick={() => confirmDelivered(viewing)}
+                    >
+                      <Truck className="size-4" />
+                      {t.sale.markDelivered}
+                    </Button>
+                  )}
+                {viewing.deliveryStatus === "DELIVERED" && viewing.deliveredAt && (
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    {t.sale.deliveryDelivered}:{" "}
+                    {format(new Date(viewing.deliveredAt), "dd/MM/yyyy HH:mm")}
+                  </div>
+                )}
               </div>
 
               <div className="overflow-x-auto rounded-lg border">
@@ -463,7 +549,7 @@ export function SalesClient({
 
       {/* ຮັບຄືນສິນຄ້າບາງລາຍການ */}
       <Dialog open={!!returning} onOpenChange={(o) => !o && setReturning(null)}>
-        <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
               {t.saleReturn.title} — {returning?.code}
@@ -517,7 +603,7 @@ export function SalesClient({
 
       {/* ແກ້ໄຂຂໍ້ມູນຈັດສົ່ງ */}
       <Dialog open={!!editingShip} onOpenChange={(o) => !o && setEditingShip(null)}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>
               {t.sale.shippingInfo} — {editingShip?.code}
@@ -579,6 +665,16 @@ export function SalesClient({
                   }
                 />
               </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t.sale.deliveryDate}</Label>
+              <Input
+                type="date"
+                value={shipForm.deliveryDate}
+                onChange={(e) =>
+                  setShipForm({ ...shipForm, deliveryDate: e.target.value })
+                }
+              />
             </div>
             <div className="flex justify-end gap-2">
               <Button

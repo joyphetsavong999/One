@@ -77,6 +77,9 @@ export default async function PosPage({
         customerId: quote.customerId,
         customerName: quote.customerName ?? "",
         discount: Number(quote.discount) > 0 ? quote.discount.toString() : "",
+        shipAddress: quote.shipAddress ?? "",
+        shipPhone: quote.shipPhone ?? "",
+        transport: quote.transport ?? "",
         cart: quote.items.map((it) => ({
           productId: it.productId,
           name: it.product.name,
