@@ -140,7 +140,7 @@ export async function createPurchase(input: PurchaseInput): Promise<ActionResult
         },
       });
       if (receive) await applyReceive(tx, purchase.id, session.user.id);
-    });
+    }, { timeout: 60_000, maxWait: 10_000 });
   } catch {
     return { ok: false, error: "ບັນທຶກບໍ່ສຳເລັດ" };
   }
@@ -153,7 +153,10 @@ export async function createPurchase(input: PurchaseInput): Promise<ActionResult
 export async function receivePurchase(id: string): Promise<ActionResult> {
   const session = await requireRole("OWNER", "ADMIN");
   try {
-    await prisma.$transaction((tx) => applyReceive(tx, id, session.user.id));
+    await prisma.$transaction((tx) => applyReceive(tx, id, session.user.id), {
+      timeout: 60_000,
+      maxWait: 10_000,
+    });
   } catch (e) {
     return {
       ok: false,

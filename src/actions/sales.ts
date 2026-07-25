@@ -243,25 +243,25 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
         },
       });
 
-      // ຕັດສະຕັອກ + ledger
+      // ຕັດສະຕັອກ + ledger — ບິນລາຍການຫຼາຍ: ຮວມ ledger ເປັນ createMany ດຽວ ຫຼຸດ round-trip
+      const movements: Prisma.StockMovementCreateManyInput[] = [];
       for (const r of rows) {
         const product = await tx.product.update({
           where: { id: r.productId },
           data: { stockQty: { decrement: r.qtyBase } },
           select: { stockQty: true },
         });
-        await tx.stockMovement.create({
-          data: {
-            productId: r.productId,
-            userId: session.user.id,
-            type: "SALE",
-            qtyBase: new Prisma.Decimal((-r.qtyBase).toFixed(4)),
-            balance: product.stockQty,
-            refType: "sale",
-            refId: sale.id,
-          },
+        movements.push({
+          productId: r.productId,
+          userId: session.user.id,
+          type: "SALE",
+          qtyBase: new Prisma.Decimal((-r.qtyBase).toFixed(4)),
+          balance: product.stockQty,
+          refType: "sale",
+          refId: sale.id,
         });
       }
+      await tx.stockMovement.createMany({ data: movements });
 
       // ຂາຍຈາກໃບສະເໜີ → mark ເປັນ ACCEPTED
       if (quoteId) {
@@ -298,8 +298,10 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
           },
         });
       }
-    });
-  } catch {
+      // DB ຢູ່ຄລາວ + ບິນລາຍການຫຼາຍ → ຕ້ອງໃຫ້ເວລາຫຼາຍກວ່າ default 5 ວິນາທີ
+    }, { timeout: 60_000, maxWait: 10_000 });
+  } catch (e) {
+    console.error("createSale failed:", e);
     return { ok: false, error: "ບັນທຶກການຂາຍບໍ່ສຳເລັດ" };
   }
 
@@ -477,7 +479,7 @@ export async function returnSaleItems(input: ReturnInput): Promise<ReturnResult>
             newPaid >= newTotal ? "PAID" : newPaid > 0 ? "PARTIAL" : "UNPAID",
         },
       });
-    });
+    }, { timeout: 60_000, maxWait: 10_000 });
   } catch (e) {
     const msg =
       e instanceof Error && e.message === "OVER"
@@ -531,7 +533,7 @@ export async function cancelSale(id: string): Promise<ActionResult> {
         where: { id },
         data: { status: "CANCELLED" },
       });
-    });
+    }, { timeout: 60_000, maxWait: 10_000 });
   } catch (e) {
     return {
       ok: false,
