@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Noto_Sans_Lao } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
+import { I18nProvider } from "@/lib/i18n/client";
+import { getLang } from "@/lib/i18n/server";
 import "./globals.css";
 
 const notoSansLao = Noto_Sans_Lao({
@@ -13,29 +15,45 @@ const notoSansLao = Noto_Sans_Lao({
 export const metadata: Metadata = {
   title: "ລະບົບຂາຍ + ສະຕັອກ ຮ້ານຂາຍເຫຼັກ",
   description: "ລະບົບຈັດການການຂາຍ ແລະ ສະຕັອກສິນຄ້າ ສຳລັບຮ້ານຂາຍເຫຼັກ",
+  manifest: "/manifest.webmanifest",
+  applicationName: "ຮ້ານເຫຼັກ",
+  icons: {
+    icon: "/icons/icon-192.png",
+    apple: "/icons/apple-icon-180.png",
+  },
+  // ຮອງຮັບ "ເພີ່ມລົງໜ້າຈໍຫຼັກ" ໃນ iOS ໃຫ້ເປີດແບບເຕັມຈໍຄືແອັບ
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "ຮ້ານເຫຼັກ",
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: "#16a34a",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const lang = await getLang();
   return (
     // suppressHydrationWarning: next-themes ໃສ່ class ໃສ່ <html> ກ່ອນ React hydrate
     <html
-      lang="lo"
+      lang={lang}
       className={`${notoSansLao.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col font-sans">
         <ThemeProvider>
-          {children}
-          <Toaster position="top-center" richColors />
+          <I18nProvider lang={lang}>
+            {children}
+            <Toaster position="top-center" richColors />
+          </I18nProvider>
         </ThemeProvider>
       </body>
     </html>
