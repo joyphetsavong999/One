@@ -28,7 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { t } from "@/lib/i18n/lo";
+import { useT } from "@/lib/i18n/client";
 import type { ActionResult } from "@/lib/guard";
 
 type Item = { id: string; name: string };
@@ -44,6 +44,7 @@ export function SimpleNameCrud({
   onSave: (input: { id?: string; name: string }) => Promise<ActionResult>;
   onDelete: (id: string) => Promise<ActionResult>;
 }) {
+  const t = useT();
   const [editing, setEditing] = useState<Item | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState<Item | null>(null);

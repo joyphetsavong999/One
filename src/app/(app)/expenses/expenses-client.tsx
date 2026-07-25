@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/table";
 import { saveExpense, deleteExpense, type ExpenseInput } from "@/actions/expenses";
 import { formatMoney } from "@/lib/currency";
-import { t } from "@/lib/i18n/lo";
+import { useT } from "@/lib/i18n/client";
 
 type ExpenseRow = {
   id: string;
@@ -58,17 +58,18 @@ type FormState = {
   note: string;
 };
 
-function emptyForm(): FormState {
+function emptyForm(defaultCategory: string): FormState {
   return {
     date: format(new Date(), "yyyy-MM-dd"),
-    category: t.expense.categories[0],
+    category: defaultCategory,
     amount: "",
     note: "",
   };
 }
 
 export function ExpensesClient({ expenses }: { expenses: ExpenseRow[] }) {
-  const [form, setForm] = useState<FormState>(emptyForm());
+  const t = useT();
+  const [form, setForm] = useState<FormState>(emptyForm(t.expense.categories[0]));
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState<ExpenseRow | null>(null);
   const [pending, startTransition] = useTransition();
@@ -103,7 +104,7 @@ export function ExpensesClient({ expenses }: { expenses: ExpenseRow[] }) {
           size="sm"
           className="ml-auto"
           onClick={() => {
-            setForm(emptyForm());
+            setForm(emptyForm(t.expense.categories[0]));
             setDialogOpen(true);
           }}
         >

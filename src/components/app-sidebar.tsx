@@ -4,40 +4,57 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Warehouse } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { navItemsForRole } from "@/lib/nav";
-import { t } from "@/lib/i18n/lo";
+import { navGroupsForRole } from "@/lib/nav";
+import { ShopLogo } from "@/components/shop-logo";
+import { useT } from "@/lib/i18n/client";
 import type { AppRole } from "@/types/next-auth";
 
 export function AppSidebar({ role }: { role: AppRole }) {
   const pathname = usePathname();
-  const items = navItemsForRole(role);
+  const groups = navGroupsForRole(role);
+  const t = useT();
 
   return (
-    <aside className="hidden w-56 shrink-0 border-r bg-sidebar md:flex md:flex-col">
+    <aside className="hidden w-60 shrink-0 border-r bg-sidebar md:flex md:flex-col">
       <div className="flex h-14 items-center gap-2 border-b px-4 font-semibold">
-        <Warehouse className="size-5" />
+        <ShopLogo
+          className="size-7 shrink-0 rounded object-contain"
+          fallback={<Warehouse className="size-5" />}
+        />
         <span className="truncate">{t.appName}</span>
       </div>
-      <nav className="flex-1 space-y-1 overflow-y-auto p-2">
-        {items.map((item) => {
-          const active =
-            pathname === item.href || pathname.startsWith(item.href + "/");
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
-                active
-                  ? "bg-primary text-primary-foreground"
-                  : "text-sidebar-foreground hover:bg-sidebar-accent"
-              )}
-            >
-              <item.icon className="size-4 shrink-0" />
-              {item.label}
-            </Link>
-          );
-        })}
+      <nav className="flex-1 overflow-y-auto px-3 py-2">
+        {groups.map((group) => (
+          <div key={group.labelKey} className="mb-2">
+            <div className="px-3 pb-1 pt-3 text-[11px] font-medium tracking-wide text-muted-foreground">
+              {t.menu[group.labelKey]}
+            </div>
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const active =
+                  pathname === item.href || pathname.startsWith(item.href + "/");
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={cn(
+                      "flex items-center gap-3 rounded-full px-3 py-2 text-sm transition-colors",
+                      active
+                        ? "bg-primary/10 font-medium text-primary"
+                        : "text-sidebar-foreground hover:bg-sidebar-accent"
+                    )}
+                  >
+                    <item.icon className="size-4 shrink-0" />
+                    <span className="truncate">{t.menu[item.labelKey]}</span>
+                    {active && (
+                      <span className="ml-auto size-1.5 shrink-0 rounded-full bg-primary" />
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
     </aside>
   );

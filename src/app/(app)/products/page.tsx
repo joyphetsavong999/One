@@ -4,12 +4,16 @@ import { serialize } from "@/lib/serialize";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SimpleNameCrud } from "@/components/crud/simple-name-crud";
 import { saveCategory, deleteCategory, saveUnit, deleteUnit } from "@/actions/master";
-import { t } from "@/lib/i18n/lo";
+import { getT } from "@/lib/i18n/server";
 import { ProductsClient } from "./products-client";
 
-export const metadata = { title: `${t.menu.products} — ${t.appName}` };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: `${t.menu.products} — ${t.appName}` };
+}
 
 export default async function ProductsPage() {
+  const t = await getT();
   const session = await auth();
   const canManage =
     session?.user.role === "OWNER" || session?.user.role === "ADMIN";

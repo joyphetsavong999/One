@@ -39,7 +39,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { saveUser, deleteUser } from "@/actions/users";
-import { t } from "@/lib/i18n/lo";
+import { useT } from "@/lib/i18n/client";
 import type { AppRole } from "@/types/next-auth";
 
 type UserRow = {
@@ -67,13 +67,13 @@ const EMPTY: FormState = {
   isActive: true,
 };
 
-const ROLE_LABELS: Record<AppRole, string> = {
-  OWNER: t.user.roleOwner,
-  ADMIN: t.user.roleAdmin,
-  STAFF: t.user.roleStaff,
-};
-
 export function UsersClient({ users }: { users: UserRow[] }) {
+  const t = useT();
+  const ROLE_LABELS: Record<AppRole, string> = {
+    OWNER: t.user.roleOwner,
+    ADMIN: t.user.roleAdmin,
+    STAFF: t.user.roleStaff,
+  };
   const [form, setForm] = useState<FormState>(EMPTY);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState<UserRow | null>(null);

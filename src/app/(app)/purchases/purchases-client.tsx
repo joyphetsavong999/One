@@ -50,7 +50,7 @@ import {
 } from "@/actions/purchases";
 import { compressImage } from "@/lib/compress-image";
 import { formatMoney, formatQty } from "@/lib/currency";
-import { t } from "@/lib/i18n/lo";
+import { useT } from "@/lib/i18n/client";
 
 type Option = { id: string; name: string };
 
@@ -91,20 +91,20 @@ type ItemForm = {
   unitCost: string;
 };
 
-const STATUS_LABEL: Record<PurchaseRow["status"], string> = {
-  DRAFT: t.purchase.draft,
-  RECEIVED: t.purchase.received,
-  CANCELLED: t.purchase.cancelled,
-};
-
 function StatusBadge({ status }: { status: PurchaseRow["status"] }) {
+  const t = useT();
+  const label: Record<PurchaseRow["status"], string> = {
+    DRAFT: t.purchase.draft,
+    RECEIVED: t.purchase.received,
+    CANCELLED: t.purchase.cancelled,
+  };
   const variant =
     status === "RECEIVED"
-      ? "default"
+      ? "success"
       : status === "DRAFT"
-        ? "secondary"
+        ? "warning"
         : "outline";
-  return <Badge variant={variant}>{STATUS_LABEL[status]}</Badge>;
+  return <Badge variant={variant}>{label[status]}</Badge>;
 }
 
 export function PurchasesClient({
@@ -118,6 +118,7 @@ export function PurchasesClient({
   products: PickerProduct[];
   canManage: boolean;
 }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   // เก็บแค่ id — ตัวข้อมูล derive จาก props จะได้อัปเดตเองหลังแนบ/ลบไฟล์

@@ -1,7 +1,7 @@
 import { format } from "date-fns";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { t } from "@/lib/i18n/lo";
+import { getT } from "@/lib/i18n/server";
 import {
   ReportsClient,
   type DailyRow,
@@ -9,7 +9,10 @@ import {
   type TopProductRow,
 } from "./reports-client";
 
-export const metadata = { title: `${t.menu.reports} — ${t.appName}` };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: `${t.menu.reports} — ${t.appName}` };
+}
 
 // STAFF ຖືກກັນຢູ່ proxy.ts — ຕົ້ນທຶນ/ກຳໄລສະແດງສະເພາະ OWNER
 export default async function ReportsPage({
@@ -17,6 +20,7 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<{ from?: string; to?: string }>;
 }) {
+  const t = await getT();
   const session = await auth();
   const showProfit = session?.user.role === "OWNER";
 

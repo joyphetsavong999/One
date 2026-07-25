@@ -31,7 +31,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { saveSupplier, deleteSupplier } from "@/actions/suppliers";
-import { t } from "@/lib/i18n/lo";
+import { useT } from "@/lib/i18n/client";
 
 type SupplierRow = {
   id: string;
@@ -52,6 +52,7 @@ type FormState = {
 const EMPTY: FormState = { name: "", phone: "", address: "", note: "" };
 
 export function SuppliersClient({ suppliers }: { suppliers: SupplierRow[] }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [form, setForm] = useState<FormState>(EMPTY);
   const [dialogOpen, setDialogOpen] = useState(false);

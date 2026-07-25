@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/table";
 import { saveProduct, deleteProduct, type ProductInput } from "@/actions/products";
 import { formatMoney, formatQty } from "@/lib/currency";
-import { t } from "@/lib/i18n/lo";
+import { useT } from "@/lib/i18n/client";
 
 type Option = { id: string; name: string };
 
@@ -114,6 +114,7 @@ export function ProductsClient({
   units: Option[];
   canManage: boolean;
 }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [catFilter, setCatFilter] = useState("all");
   const [form, setForm] = useState<ProductForm>(EMPTY_FORM);

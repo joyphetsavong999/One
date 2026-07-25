@@ -2,10 +2,11 @@
 
 import { RotateCcw, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { t } from "@/lib/i18n/lo";
+import { useT } from "@/lib/i18n/client";
 
 // ໜ້າສະແດງເມື່ອເກີດຂໍ້ຜິດພາດທີ່ບໍ່ຄາດຄິດ
 export default function GlobalError({ reset }: { error: Error; reset: () => void }) {
+  const t = useT();
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 p-6 text-center">
       <TriangleAlert className="size-10 text-destructive" />

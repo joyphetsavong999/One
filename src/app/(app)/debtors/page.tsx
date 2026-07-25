@@ -1,11 +1,15 @@
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/serialize";
-import { t } from "@/lib/i18n/lo";
+import { getT } from "@/lib/i18n/server";
 import { DebtorsClient } from "./debtors-client";
 
-export const metadata = { title: `${t.menu.debtors} — ${t.appName}` };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: `${t.menu.debtors} — ${t.appName}` };
+}
 
 export default async function DebtorsPage() {
+  const t = await getT();
   const sales = await prisma.sale.findMany({
     where: {
       status: "COMPLETED",

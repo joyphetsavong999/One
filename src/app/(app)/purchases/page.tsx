@@ -1,12 +1,16 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/serialize";
-import { t } from "@/lib/i18n/lo";
+import { getT } from "@/lib/i18n/server";
 import { PurchasesClient } from "./purchases-client";
 
-export const metadata = { title: `${t.menu.purchases} — ${t.appName}` };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: `${t.menu.purchases} — ${t.appName}` };
+}
 
 export default async function PurchasesPage() {
+  const t = await getT();
   const session = await auth();
   const canManage =
     session?.user.role === "OWNER" || session?.user.role === "ADMIN";

@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { formatQty } from "@/lib/currency";
-import { t } from "@/lib/i18n/lo";
+import { useT } from "@/lib/i18n/client";
 
 export type PickerProduct = {
   id: string;
@@ -51,6 +51,7 @@ export function ProductPicker({
   onSelect: (product: PickerProduct) => void;
   placeholder?: string;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const selected = products.find((p) => p.id === value);
 

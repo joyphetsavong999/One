@@ -34,7 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ProductPicker, type PickerProduct } from "@/components/product-picker";
 import { adjustStock } from "@/actions/stock";
 import { formatQty } from "@/lib/currency";
-import { t } from "@/lib/i18n/lo";
+import { useT } from "@/lib/i18n/client";
 
 type StockProduct = PickerProduct & {
   minStock: string;
@@ -53,21 +53,21 @@ type MovementRow = {
   user: { name: string };
 };
 
-const TYPE_LABEL: Record<MovementRow["type"], string> = {
-  PURCHASE: t.stock.movementIn,
-  SALE: t.stock.movementOut,
-  RETURN: t.stock.movementReturn,
-  ADJUST: t.stock.movementAdjust,
-};
-
 function TypeBadge({ type }: { type: MovementRow["type"] }) {
+  const t = useT();
+  const label: Record<MovementRow["type"], string> = {
+    PURCHASE: t.stock.movementIn,
+    SALE: t.stock.movementOut,
+    RETURN: t.stock.movementReturn,
+    ADJUST: t.stock.movementAdjust,
+  };
   const variant =
     type === "PURCHASE" || type === "RETURN"
       ? "default"
       : type === "SALE"
         ? "secondary"
         : "outline";
-  return <Badge variant={variant}>{TYPE_LABEL[type]}</Badge>;
+  return <Badge variant={variant}>{label[type]}</Badge>;
 }
 
 export function StockClient({
@@ -79,6 +79,7 @@ export function StockClient({
   movements: MovementRow[];
   canManage: boolean;
 }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [catFilter, setCatFilter] = useState("all");
   const [lowOnly, setLowOnly] = useState(false);

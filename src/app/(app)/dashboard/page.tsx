@@ -14,11 +14,15 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatMoney, formatQty } from "@/lib/currency";
-import { t } from "@/lib/i18n/lo";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata = { title: `${t.menu.dashboard} — ${t.appName}` };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: `${t.menu.dashboard} — ${t.appName}` };
+}
 
 export default async function DashboardPage() {
+  const t = await getT();
   const session = await auth();
   const isOwner = session?.user.role === "OWNER";
 

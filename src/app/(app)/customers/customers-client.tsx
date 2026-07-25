@@ -40,7 +40,7 @@ import {
 } from "@/components/ui/table";
 import { saveCustomer, deleteCustomer } from "@/actions/customers";
 import { formatMoney } from "@/lib/currency";
-import { t } from "@/lib/i18n/lo";
+import { useT } from "@/lib/i18n/client";
 
 type Tier = "RETAIL" | "WHOLESALE_CASH" | "WHOLESALE_CREDIT" | "PROJECT";
 const TIERS: Tier[] = ["RETAIL", "WHOLESALE_CASH", "WHOLESALE_CREDIT", "PROJECT"];
@@ -84,6 +84,7 @@ export function CustomersClient({
   customers: CustomerRow[];
   canDelete: boolean;
 }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [form, setForm] = useState<FormState>(EMPTY);
   const [dialogOpen, setDialogOpen] = useState(false);

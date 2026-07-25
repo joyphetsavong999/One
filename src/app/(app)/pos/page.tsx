@@ -1,10 +1,13 @@
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/serialize";
 import { getExchangeRates } from "@/lib/settings";
-import { t } from "@/lib/i18n/lo";
+import { getT } from "@/lib/i18n/server";
 import { PosClient } from "./pos-client";
 
-export const metadata = { title: `${t.menu.pos} — ${t.appName}` };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: `${t.menu.pos} — ${t.appName}` };
+}
 
 export default async function PosPage({
   searchParams,

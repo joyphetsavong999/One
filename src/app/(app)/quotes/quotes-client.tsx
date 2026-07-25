@@ -43,7 +43,7 @@ import {
 import { ProductPicker, type PickerProduct } from "@/components/product-picker";
 import { createQuotation, cancelQuotation, type QuoteInput } from "@/actions/quotes";
 import { formatMoney, formatQty } from "@/lib/currency";
-import { t } from "@/lib/i18n/lo";
+import { useT } from "@/lib/i18n/client";
 
 type CustomerOption = {
   id: string;
@@ -91,16 +91,16 @@ type ItemForm = {
 
 const WALK_IN = "__walkin__";
 
-const STATUS_LABEL: Record<QuoteRow["status"], string> = {
-  OPEN: t.quote.open,
-  ACCEPTED: t.quote.accepted,
-  CANCELLED: t.quote.cancelled,
-};
-
 function StatusBadge({ status }: { status: QuoteRow["status"] }) {
+  const t = useT();
+  const label: Record<QuoteRow["status"], string> = {
+    OPEN: t.quote.open,
+    ACCEPTED: t.quote.accepted,
+    CANCELLED: t.quote.cancelled,
+  };
   const variant =
-    status === "ACCEPTED" ? "default" : status === "OPEN" ? "secondary" : "outline";
-  return <Badge variant={variant}>{STATUS_LABEL[status]}</Badge>;
+    status === "ACCEPTED" ? "success" : status === "OPEN" ? "warning" : "outline";
+  return <Badge variant={variant}>{label[status]}</Badge>;
 }
 
 export function QuotesClient({
@@ -114,6 +114,7 @@ export function QuotesClient({
   products: PickerProduct[];
   transportOptions: string[];
 }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [viewing, setViewing] = useState<QuoteRow | null>(null);

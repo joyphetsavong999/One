@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/table";
 import { receivePayment } from "@/actions/payments";
 import { CURRENCIES, formatMoney, type CurrencyCode } from "@/lib/currency";
-import { t } from "@/lib/i18n/lo";
+import { useT } from "@/lib/i18n/client";
 
 type DebtSale = {
   id: string;
@@ -65,6 +65,7 @@ function daysSince(iso: string): number {
 }
 
 export function DebtorsClient({ sales }: { sales: DebtSale[] }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [viewing, setViewing] = useState<DebtorGroup | null>(null);
   const [paying, setPaying] = useState<DebtSale | null>(null);
@@ -98,7 +99,7 @@ export function DebtorsClient({ sales }: { sales: DebtSale[] }) {
         (g) => !q || g.name.toLowerCase().includes(q) || g.phone?.includes(q)
       )
       .sort((a, b) => b.outstanding - a.outstanding);
-  }, [sales, query]);
+  }, [sales, query, t.customer.walkIn]);
 
   const totalOutstanding = groups.reduce((sum, g) => sum + g.outstanding, 0);
 
@@ -268,7 +269,7 @@ export function DebtorsClient({ sales }: { sales: DebtSale[] }) {
                         {t.sale.grandTotal} {formatMoney(s.total)} ₭
                       </div>
                       <Badge
-                        variant={s.paymentStatus === "PARTIAL" ? "secondary" : "destructive"}
+                        variant={s.paymentStatus === "PARTIAL" ? "warning" : "destructive"}
                         className="mt-1"
                       >
                         {s.paymentStatus === "PARTIAL" ? t.sale.partial : t.sale.unpaid}

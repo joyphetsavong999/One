@@ -1,11 +1,15 @@
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/serialize";
-import { t } from "@/lib/i18n/lo";
+import { getT } from "@/lib/i18n/server";
 import { QuotesClient } from "./quotes-client";
 
-export const metadata = { title: `${t.menu.quotes} — ${t.appName}` };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: `${t.menu.quotes} — ${t.appName}` };
+}
 
 export default async function QuotesPage() {
+  const t = await getT();
   const [quotes, customers, products, saleTransports, quoteTransports] = await Promise.all([
     prisma.quotation.findMany({
       include: {

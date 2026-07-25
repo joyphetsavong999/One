@@ -1,10 +1,14 @@
 import { prisma } from "@/lib/prisma";
-import { t } from "@/lib/i18n/lo";
+import { getT } from "@/lib/i18n/server";
 import { UsersClient } from "./users-client";
 
-export const metadata = { title: `${t.menu.users} — ${t.appName}` };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: `${t.menu.users} — ${t.appName}` };
+}
 
 export default async function UsersPage() {
+  const t = await getT();
   const users = await prisma.user.findMany({
     select: {
       id: true,

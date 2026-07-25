@@ -23,7 +23,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { createSale, type SaleInput } from "@/actions/sales";
 import { CURRENCIES, formatMoney, formatQty, type CurrencyCode } from "@/lib/currency";
-import { t } from "@/lib/i18n/lo";
+import { useT } from "@/lib/i18n/client";
 
 type Tier = "RETAIL" | "WHOLESALE_CASH" | "WHOLESALE_CREDIT" | "PROJECT";
 
@@ -148,6 +148,7 @@ export function PosClient({
   hotIds?: string[];
   initialQuote?: InitialQuote | null;
 }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [categoryId, setCategoryId] = useState(""); // "" = ທຸກໝວດ
   const [cart, setCart] = useState<CartLine[]>(initialQuote?.cart ?? []);

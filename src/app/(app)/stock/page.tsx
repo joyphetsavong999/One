@@ -1,12 +1,16 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/serialize";
-import { t } from "@/lib/i18n/lo";
+import { getT } from "@/lib/i18n/server";
 import { StockClient } from "./stock-client";
 
-export const metadata = { title: `${t.menu.stock} — ${t.appName}` };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: `${t.menu.stock} — ${t.appName}` };
+}
 
 export default async function StockPage() {
+  const t = await getT();
   const session = await auth();
   const canManage =
     session?.user.role === "OWNER" || session?.user.role === "ADMIN";

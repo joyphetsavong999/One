@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatMoney, formatQty } from "@/lib/currency";
-import { t } from "@/lib/i18n/lo";
+import { useT } from "@/lib/i18n/client";
 
 export type DailyRow = {
   date: string; // yyyy-MM-dd
@@ -62,6 +62,7 @@ async function downloadExcel(filename: string, sheets: SheetDef[]) {
 }
 
 function SalesTable({ rows, showProfit }: { rows: DailyRow[]; showProfit: boolean }) {
+  const t = useT();
   return (
     <div className="overflow-x-auto rounded-lg border">
       <Table>
@@ -116,6 +117,7 @@ export function ReportsClient({
   showProfit: boolean;
   totalExpense?: number;
 }) {
+  const t = useT();
   const router = useRouter();
 
   const monthly = useMemo(() => {

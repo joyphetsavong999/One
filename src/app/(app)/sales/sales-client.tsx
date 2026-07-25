@@ -47,7 +47,7 @@ import {
   type SaleShippingInput,
 } from "@/actions/sales";
 import { formatMoney, formatQty } from "@/lib/currency";
-import { t } from "@/lib/i18n/lo";
+import { useT } from "@/lib/i18n/client";
 
 export type SaleRow = {
   id: string;
@@ -91,37 +91,31 @@ export type SaleRow = {
   }[];
 };
 
-const PAY_LABEL: Record<SaleRow["paymentStatus"], string> = {
-  PAID: t.sale.paid,
-  PARTIAL: t.sale.partial,
-  UNPAID: t.sale.unpaid,
-};
-
-const METHOD_LABEL: Record<SaleRow["payments"][number]["method"], string> = {
-  CASH: t.sale.cash,
-  TRANSFER: t.sale.transfer,
-  OTHER: t.sale.credit,
-};
-
 export function PaymentBadge({ status }: { status: SaleRow["paymentStatus"] }) {
+  const t = useT();
+  const label: Record<SaleRow["paymentStatus"], string> = {
+    PAID: t.sale.paid,
+    PARTIAL: t.sale.partial,
+    UNPAID: t.sale.unpaid,
+  };
   const variant =
-    status === "PAID" ? "default" : status === "PARTIAL" ? "secondary" : "destructive";
-  return <Badge variant={variant}>{PAY_LABEL[status]}</Badge>;
+    status === "PAID" ? "success" : status === "PARTIAL" ? "warning" : "destructive";
+  return <Badge variant={variant}>{label[status]}</Badge>;
 }
-
-const DELIVERY_LABEL: Record<SaleRow["deliveryStatus"], string> = {
-  NONE: t.sale.deliveryNone,
-  PENDING: t.sale.deliveryPending,
-  DELIVERED: t.sale.deliveryDelivered,
-};
 
 // NONE = ຮັບທີ່ຮ້ານ ບໍ່ຕ້ອງສະແດງ badge ໃຫ້ລົກຕາ
 export function DeliveryBadge({ status }: { status: SaleRow["deliveryStatus"] }) {
+  const t = useT();
   if (status === "NONE") return null;
+  const label: Record<SaleRow["deliveryStatus"], string> = {
+    NONE: t.sale.deliveryNone,
+    PENDING: t.sale.deliveryPending,
+    DELIVERED: t.sale.deliveryDelivered,
+  };
   return (
-    <Badge variant={status === "PENDING" ? "secondary" : "outline"}>
+    <Badge variant={status === "PENDING" ? "warning" : "success"}>
       <Truck className="size-3" />
-      {DELIVERY_LABEL[status]}
+      {label[status]}
     </Badge>
   );
 }
@@ -133,6 +127,12 @@ export function SalesClient({
   sales: SaleRow[];
   canManage: boolean;
 }) {
+  const t = useT();
+  const METHOD_LABEL: Record<SaleRow["payments"][number]["method"], string> = {
+    CASH: t.sale.cash,
+    TRANSFER: t.sale.transfer,
+    OTHER: t.sale.credit,
+  };
   const [query, setQuery] = useState("");
   const [payFilter, setPayFilter] = useState<string>("all");
   const [deliveryFilter, setDeliveryFilter] = useState<string>("all");
@@ -530,6 +530,7 @@ export function SalesClient({
                 {(
                   [
                     ["invoice", t.doc.invoice],
+                    ["general", t.doc.general],
                     ["delivery", t.doc.delivery],
                     ["quote", t.doc.quote],
                   ] as const
