@@ -11,10 +11,15 @@ export const metadata = { title: `${t.print} — ${t.appName}` };
 // ພິມໃບສະເໜີລາຄາ — ໃຊ້ template ດຽວກັບບິນຂາຍ (config "quote")
 export default async function QuotePrintPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ compact?: string }>;
 }) {
   const { id } = await params;
+  const { compact } = await searchParams;
+  const compactOverride =
+    compact === "1" ? true : compact === "0" ? false : undefined;
   const [quote, settings, rates] = await Promise.all([
     prisma.quotation.findUnique({
       where: { id },
@@ -83,7 +88,12 @@ export default async function QuotePrintPage({
 
   return (
     <div className="min-h-screen bg-muted print:bg-white">
-      <PrintToolbar basePath={`/quotes/${id}/print`} active="quote" types={["quote"]} />
+      <PrintToolbar
+        basePath={`/quotes/${id}/print`}
+        active="quote"
+        types={["quote"]}
+        autoCompact={quote.items.length > 12}
+      />
       <div className="py-6 print:py-0">
         <div className="mx-auto max-w-[210mm] shadow print:shadow-none">
           <SaleDocument
@@ -91,6 +101,7 @@ export default async function QuotePrintPage({
             settings={settings}
             rates={rates}
             config={DOC_CONFIG.quote}
+            compact={compactOverride}
           />
         </div>
       </div>

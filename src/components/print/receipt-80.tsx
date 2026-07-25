@@ -15,7 +15,7 @@ export function Receipt80({
   const outstanding = Number(sale.total) - Number(sale.paidAmount);
 
   return (
-    <div className="mx-auto w-[80mm] bg-white p-2 font-mono text-xs text-black">
+    <div className="mx-auto w-[80mm] bg-white p-2 text-xs text-black [font-family:var(--font-phetsarath),monospace]">
       {/* ຕັ້ງເຈ້ຍ 80mm ສະເພາະໜ້ານີ້ (ທັບ A4 ໃນ globals) */}
       <style>{`@page { size: 80mm auto; margin: 3mm; }`}</style>
 

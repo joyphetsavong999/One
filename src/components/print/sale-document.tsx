@@ -32,15 +32,44 @@ export type PrintSale = {
   }[];
 };
 
-function SignBox({ label, lines = 1 }: { label: string; lines?: number }) {
+/** class ຈັດວາງຕາມຄ່າ left | center | right */
+function alignCls(v: string | undefined) {
+  return v === "left" ? "text-left" : v === "right" ? "text-right" : "text-center";
+}
+
+/** ຈຸດໄຂ່ປາ ສຳລັບຊ່ອງທີ່ຍັງບໍ່ມີຂໍ້ມູນ (ໃຫ້ຄວາມຍາວເທົ່າກັນທຸກຊ່ອງ) */
+const BLANK = "................................";
+
+/** ຊ່ອງເຊັນແບບຕາຕະລາງ: ຫົວຊ່ອງມີເສັ້ນຄັ່ນ, ເສັ້ນເຊັນ+ວັນທີຢູ່ລະດັບດຽວກັນທຸກຊ່ອງ */
+function SignBox({
+  label,
+  lines = 1,
+  compact = false,
+}: {
+  label: string;
+  lines?: number;
+  compact?: boolean;
+}) {
   return (
-    <div className="text-center">
-      <div className="font-medium underline">{label}</div>
-      <div className="mt-1 space-y-4 text-left">
-        {Array.from({ length: lines }).map((_, i) => (
-          <div key={i}>{lines > 1 ? `${i + 1}` : ""}...........................</div>
-        ))}
+    <div className="flex flex-col">
+      <div className="border-b border-black py-0.5 text-center font-medium">
+        {label}
       </div>
+      {lines === 1 ? (
+        <div className={`flex flex-1 flex-col justify-end px-1 text-center ${compact ? "py-1" : "py-2"}`}>
+          <div className={compact ? "h-6" : "h-10"} />
+          <div>...........................</div>
+          <div className="mt-1">
+            {t.date}: ....../....../......
+          </div>
+        </div>
+      ) : (
+        <div className={`px-1 text-left ${compact ? "space-y-1.5 py-1" : "space-y-3 py-2"}`}>
+          {Array.from({ length: lines }).map((_, i) => (
+            <div key={i}>{i + 1}. ......................</div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -51,11 +80,14 @@ export function SaleDocument({
   settings,
   rates,
   config,
+  compact: compactProp,
 }: {
   sale: PrintSale;
   settings: ShopSettings;
   rates: { THB: number; USD: number };
   config: DocConfig;
+  /** ບັງຄັບໂໝດຫຍໍ້: true/false ຈາກປຸ່ມໃນ toolbar, undefined = ອັດຕະໂນມັດ (>12 ແຖວ) */
+  compact?: boolean;
 }) {
   // ນ້ຳໜັກ: weightPerUnit ເປັນ ກກ./ຫົວໜ່ວຍຖານ → ຄິດຕໍ່ຫົວໜ່ວຍທີ່ຂາຍ + ລວມ
   const rows = sale.items.map((item) => {
@@ -74,24 +106,115 @@ export function SaleDocument({
   const outstanding = total - paid;
   const minRows = 10; // ໃຫ້ຕາຕະລາງສູງຄົງທີ່ຄືແບບຟອມ
 
+  // ໝາຍເຫດທ້າຍບິນ: ຕັດເປັນຂໍ້ຕາມແຖວຫວ່າງ ຫຼື ຕາມເລກຂໍ້ "1." "2." ທີ່ພິມມາ,
+  // reflow ຂໍ້ຄວາມທີ່ຖືກຕັດຫຼາຍແຖວໃນຂໍ້ດຽວກັນໃຫ້ໄຫຼເຕັມແຖວເອງ (ບໍ່ໃຫ້ເກີດຊ່ອງຫວ່າງແປກ),
+  // ຕັດຄຳ "ໝາຍເຫດ:" ແລະ ເລກຂໍ້ເດີມທີ່ນຳໜ້າ (ໃສ່ເລກໃໝ່ໃຫ້ເອງ)
+  const remarkParas = settings.doc_remark
+    .split(/\n\s*\n|\n(?=\s*\d{1,2}[.)]\s)/)
+    .map((p) =>
+      p
+        .replace(/\s+/g, " ")
+        .replace(/^!?\s*ໝາຍເຫດ\s*[:：]?\s*/, "")
+        .replace(/^\s*\d{1,2}[.)]\s*/, "")
+        .trim()
+    )
+    .filter(Boolean);
+  // ເງື່ອນໄຂຫຼາຍຂໍ້ → ບັງຄັບຊິດຊ້າຍ ໃຫ້ຂອບຊ້າຍຊື່ ອ່ານງ່າຍ (ຈັດກາງເຮັດໃຫ້ເບິ່ງຄືມີຊ່ອງຫວ່າງ);
+  // ໝາຍເຫດຂໍ້ດຽວສັ້ນໆ → ຈັດຕາມຕັ້ງຄ່າ
+  const remarkAlign =
+    remarkParas.length > 1
+      ? "text-left"
+      : alignCls(settings.doc_footer_align);
+
+  // ຮູບແບບເອກະສານຈາກຕັ້ງຄ່າ: ຟອນ / ຂະໜາດ / ຕຳແໜ່ງແຕ່ລະສ່ວນ
+  const customFont =
+    settings.doc_font === "custom" && !!settings.doc_font_custom_name;
+  const fontCls = customFont
+    ? "[font-family:DocCustomFont,var(--font-noto-sans-lao),sans-serif]"
+    : settings.doc_font === "looped"
+      ? "[font-family:var(--font-lao-looped),sans-serif]"
+      : settings.doc_font === "serif"
+        ? "[font-family:var(--font-lao-serif),serif]"
+        : settings.doc_font === "sans"
+          ? "font-sans"
+          : "[font-family:var(--font-phetsarath),sans-serif]";
+  // ລາຍການຫຼາຍກວ່າ 12 ແຖວ → ຫຍໍ້ອັດຕະໂນມັດ ໃຫ້ຈົບໃນໜ້າດຽວ (ຮອດ ~30 ແຖວ)
+  const compact = compactProp ?? rows.length > 12;
+  const sizeCls = compact
+    ? "text-[11px] leading-snug"
+    : settings.doc_font_size === "sm"
+      ? "text-xs"
+      : settings.doc_font_size === "lg"
+        ? "text-base"
+        : "text-sm";
+  const cellPad = compact
+    ? "[&_td]:px-1 [&_td]:py-0.5 [&_th]:px-1 [&_th]:py-0.5 [&_td]:leading-tight"
+    : "[&_td]:px-1.5 [&_td]:py-1 [&_th]:px-1.5 [&_th]:py-1";
+  const logoRight = settings.doc_logo_pos === "right";
+
   return (
-    <div className="mx-auto max-w-[210mm] bg-white p-8 text-sm text-black print:p-0">
-      {/* ຫົວເອກະສານ */}
-      <div className="text-center">
-        <div className="text-xl font-bold">{settings.shop_name || t.appName}</div>
-        {settings.shop_address && <div>{settings.shop_address}</div>}
-        {settings.shop_phone && (
-          <div>
-            {t.doc.phone}: {settings.shop_phone}
+    <div
+      className={`mx-auto max-w-[210mm] bg-white p-8 text-black print:p-0 ${sizeCls} ${fontCls}`}
+    >
+      {customFont && (
+        <style>{`@font-face{font-family:"DocCustomFont";src:url(/api/font);font-display:swap;}`}</style>
+      )}
+      {/* ຫົວເອກະສານ 2 ຊັ້ນ ຄືແບບຟອມ:
+          ຊັ້ນເທິງ = ຫົວຈົດໝາຍສຳນັກງານໃຫຍ່ (ຊິດຊ້າຍ) → ເສັ້ນຄັ່ນ
+          ຊັ້ນລຸ່ມ = ໂລໂກ້ຄຽງຂ້າງຂໍ້ມູນຮ້ານ/ສາຂາ → ຊື່ເອກະສານກາງ */}
+      <div>
+        {settings.doc_header_top && (
+          <div
+            className={`${compact ? "pb-1.5 text-[10px]" : "pb-2 text-xs"} whitespace-pre-line border-b-2 border-black leading-tight`}
+          >
+            {settings.doc_header_top}
           </div>
         )}
-        <div className="mt-2 inline-block border-b-2 border-black px-6 text-lg font-bold">
-          {config.title}
+        <div
+          className={`flex items-center gap-4 ${logoRight ? "flex-row-reverse" : ""} ${settings.doc_header_top ? (compact ? "mt-1.5" : "mt-2.5") : ""}`}
+        >
+          {settings.shop_logo && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={settings.shop_logo}
+              alt="logo"
+              className={`shrink-0 object-contain ${compact ? "h-16 w-16" : "h-24 w-24"}`}
+            />
+          )}
+          <div className={`flex-1 ${alignCls(settings.doc_header_align)}`}>
+            <div
+              className={`${compact ? "text-lg" : "text-xl"} whitespace-pre-line font-bold leading-tight`}
+            >
+              {settings.shop_name || t.appName}
+            </div>
+            {settings.shop_address && (
+              <div className="whitespace-pre-line leading-tight">
+                {settings.shop_address}
+              </div>
+            )}
+            {settings.shop_phone && (
+              <div className="leading-tight">
+                {t.doc.phone}: {settings.shop_phone}
+              </div>
+            )}
+            {settings.shop_email && (
+              <div className="leading-tight">Email: {settings.shop_email}</div>
+            )}
+          </div>
+        </div>
+        <div className={`${alignCls(settings.doc_title_align)} ${compact ? "mt-1.5" : "mt-2.5"}`}>
+          <div
+            className={`${compact ? "text-base" : "text-lg"} inline-block border-b-2 border-black px-6 font-bold`}
+          >
+            {config.title}
+          </div>
         </div>
       </div>
 
       {/* ຂໍ້ມູນລູກຄ້າ / ເອກະສານ */}
-      <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-1">
+      <div
+        className={`${compact ? "mt-2 gap-y-0.5" : "mt-4 gap-y-1"} grid grid-cols-2 gap-x-8`}
+      >
         <div>
           {t.doc.buyer}:{" "}
           <b>{sale.customer?.name ?? sale.customerName ?? t.customer.walkIn}</b>
@@ -101,49 +224,61 @@ export function SaleDocument({
         </div>
         <div>
           {t.doc.address}:{" "}
-          {sale.shipAddress ?? sale.customer?.address ?? "................................"}
+          {sale.shipAddress ?? sale.customer?.address ?? BLANK}
         </div>
         <div>
           {t.doc.docNo}: <b>{sale.code}</b>
         </div>
         <div>
-          {t.doc.phone}:{" "}
-          {sale.shipPhone ?? sale.customer?.phone ?? "................................"}
+          {t.doc.phone}: {sale.shipPhone ?? sale.customer?.phone ?? BLANK}
         </div>
         <div>
           {t.doc.seller}: {sale.user.name}
         </div>
         <div>
-          {t.doc.transport}: {sale.transport ?? "................................"}
+          {t.doc.transport}: {sale.transport ?? BLANK}
         </div>
         <div>
           {t.doc.time}: {format(new Date(sale.createdAt), "HH:mm")}
         </div>
         <div>
-          {t.doc.vehicle}: {sale.vehicleNo ?? "................................"}
+          {t.doc.vehicle}: {sale.vehicleNo ?? BLANK}
         </div>
         <div>
           {t.sale.deliveryDate}:{" "}
           {sale.deliveryDate
             ? format(new Date(sale.deliveryDate), "dd/MM/yyyy")
-            : "................................"}
+            : BLANK}
         </div>
       </div>
 
       {/* ຕາຕະລາງສິນຄ້າ */}
-      <table className="mt-3 w-full border-collapse border border-black [&_td]:border [&_td]:border-black [&_td]:px-1.5 [&_td]:py-1 [&_th]:border [&_th]:border-black [&_th]:px-1.5 [&_th]:py-1">
+      {/* ພິມຫຼາຍໜ້າໄດ້: ຫົວຕາຕະລາງຊ້ຳທຸກໜ້າ (thead), ແຖວບໍ່ຖືກຕັດເຄິ່ງໜ້າ */}
+      <table
+        className={`${compact ? "mt-2" : "mt-3"} w-full border-collapse border border-black [&_td]:border [&_td]:border-black [&_td]:whitespace-nowrap [&_th]:border [&_th]:border-black [&_tr]:break-inside-avoid ${cellPad}`}
+      >
         <thead>
+          {/* ຄວາມກວ້າງຖັນ: ປັບຕາມວ່າມີຖັນລາຄາຫຼືບໍ່ (ໃບສົ່ງເຄື່ອງບໍ່ມີ → ແບ່ງບ່ອນໃຫ້ຖັນນ້ຳໜັກຫຼາຍຂຶ້ນ)
+              ໂໝດຫຍໍ້: ບີບຖັນຕົວເລກ ຍົກບ່ອນກວ້າງໃຫ້ຊື່ສິນຄ້າ → ຊື່ບໍ່ຫັກ 3 ແຖວ */}
           <tr className="text-center">
-            <th className="w-10">{t.doc.no}</th>
+            <th className={compact ? "w-8" : "w-10"}>{t.doc.no}</th>
             <th>{t.doc.product}</th>
-            <th className="w-20">{t.doc.unit}</th>
-            <th className="w-20">{t.doc.qty}</th>
-            <th className="w-24">{t.doc.weightPerUnit}</th>
-            <th className="w-24">{t.doc.weightTotal}</th>
+            <th className={config.showPrices ? (compact ? "w-12" : "w-20") : "w-20"}>
+              {t.doc.unit}
+            </th>
+            <th className={config.showPrices ? (compact ? "w-12" : "w-20") : "w-16"}>
+              {t.doc.qty}
+            </th>
+            <th className={config.showPrices ? (compact ? "w-16" : "w-24") : "w-28"}>
+              {t.doc.weightPerUnit}
+            </th>
+            <th className={config.showPrices ? (compact ? "w-16" : "w-24") : "w-28"}>
+              {t.doc.weightTotal}
+            </th>
             {config.showPrices && (
               <>
-                <th className="w-24">{t.doc.unitPrice}</th>
-                <th className="w-28">{t.doc.amount}</th>
+                <th className={compact ? "w-20" : "w-24"}>{t.doc.unitPrice}</th>
+                <th className={compact ? "w-24" : "w-28"}>{t.doc.amount}</th>
               </>
             )}
           </tr>
@@ -152,7 +287,9 @@ export function SaleDocument({
           {rows.map(({ item, weightPerSoldUnit, weightTotal }, i) => (
             <tr key={item.id}>
               <td className="text-center">{i + 1}</td>
-              <td>{item.product.name}</td>
+              <td className="whitespace-normal wrap-break-word">
+                {item.product.name}
+              </td>
               <td className="text-center">{item.unitName}</td>
               <td className="text-right">{formatQty(item.qty)}</td>
               <td className="text-right">
@@ -202,9 +339,13 @@ export function SaleDocument({
         </tbody>
       </table>
 
-      {/* ສ່ວນທ້າຍ: ຍອດເງິນ + ບັນຊີ */}
-      <div className="mt-3 grid grid-cols-2 gap-x-8">
-        <div className="space-y-1">
+      {/* ສ່ວນທ້າຍ: ຍອດເງິນ + ບັນຊີ — ສະຫຼັບຝັ່ງໄດ້ຕາມ doc_totals_pos, ບໍ່ຖືກຕັດເຄິ່ງໜ້າ */}
+      <div
+        className={`${compact ? "mt-2" : "mt-3"} grid grid-cols-2 gap-x-8 break-inside-avoid`}
+      >
+        <div
+          className={`space-y-1 ${settings.doc_totals_pos === "left" ? "order-2" : ""}`}
+        >
           {config.showBank && (
             <>
               <div>
@@ -212,16 +353,33 @@ export function SaleDocument({
                 {sale.paymentStatus === "PAID" ? t.doc.termCash : t.doc.termCredit}
               </div>
               {settings.bank_info && (
-                <div>
-                  <b>{t.doc.bankAccounts}:</b>
-                  <div className="whitespace-pre-line">{settings.bank_info}</div>
+                <div className="flex items-start gap-2">
+                  <div>
+                    <b>{t.doc.bankAccounts}:</b>
+                    <div className="whitespace-pre-line">{settings.bank_info}</div>
+                  </div>
+                  {settings.payment_qr && (
+                    <div className="shrink-0 text-center">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src="/api/qr"
+                        alt="QR"
+                        className={compact ? "h-16 w-16 object-contain" : "h-20 w-20 object-contain"}
+                      />
+                      <div className={compact ? "text-[9px]" : "text-[10px]"}>
+                        {t.doc.scanPay}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </>
           )}
         </div>
         {config.showPrices && (
-          <div className="space-y-0.5">
+          <div
+            className={`space-y-0.5 ${settings.doc_totals_pos === "left" ? "order-1" : ""}`}
+          >
             <div className="flex justify-between">
               <span>{t.doc.discount}</span>
               <span>{formatMoney(sale.discount)} ₭</span>
@@ -249,19 +407,43 @@ export function SaleDocument({
                   <span>{formatMoney(paid)} ₭</span>
                 </div>
                 <div className="flex justify-between font-bold">
-                  <span>{t.doc.outstanding}</span>
+                  <span>{t.doc.outstanding} (ກີບ)</span>
                   <span>{formatMoney(outstanding)} ₭</span>
                 </div>
+                {rates.THB > 0 && (
+                  <div className="flex justify-between font-bold">
+                    <span>{t.doc.outstanding} (ບາດ)</span>
+                    <span>{formatMoney(outstanding / rates.THB)} ฿</span>
+                  </div>
+                )}
+                {rates.USD > 0 && (
+                  <div className="flex justify-between font-bold">
+                    <span>{t.doc.outstanding} (ໂດລາ)</span>
+                    <span>{formatMoney(outstanding / rates.USD)} $</span>
+                  </div>
+                )}
               </>
             )}
           </div>
         )}
       </div>
 
-      {/* ໝາຍເຫດ */}
-      {settings.doc_remark && (
-        <div className="mt-3 whitespace-pre-line border border-black p-2 text-xs">
-          {t.note}: {settings.doc_remark}
+      {/* ໝາຍເຫດ — ຫົວຂໍ້ + ເງື່ອນໄຂແຍກຂໍ້ ໃຫ້ອ່ານງ່າຍ ບໍ່ຕິດກັນເປັນກ້ອນ */}
+      {remarkParas.length > 0 && (
+        <div
+          className={`${compact ? "mt-2 p-1.5 text-[10px]" : "mt-3 p-2.5 text-xs"} border border-black break-inside-avoid leading-relaxed`}
+        >
+          <div className={`mb-1 font-bold ${remarkAlign}`}>{t.note}</div>
+          <div className={compact ? "space-y-0.5" : "space-y-1"}>
+            {remarkParas.map((p, i) => (
+              <div key={i} className="flex gap-1.5">
+                {remarkParas.length > 1 && (
+                  <span className="shrink-0 font-medium">{i + 1}.</span>
+                )}
+                <span className={`flex-1 break-all ${remarkAlign}`}>{p}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {sale.note && (
@@ -270,23 +452,25 @@ export function SaleDocument({
         </div>
       )}
 
-      {/* ຊ່ອງເຊັນ */}
+      {/* ຊ່ອງເຊັນ — ຕາຕະລາງກອບຄົບ ຊ່ອງເທົ່າກັນ, ຍ້າຍໄປໜ້າໃໝ່ທັງກ້ອນ ຖ້າບ່ອນເຫຼືອບໍ່ພໍ */}
       <div
-        className={`mt-6 grid gap-4 text-xs ${config.showPaySignatures ? "grid-cols-5" : "grid-cols-3"}`}
+        className={`${compact ? "mt-3 text-[10px]" : "mt-6 text-xs"} grid break-inside-avoid divide-x divide-black border border-black ${config.showPaySignatures ? "grid-cols-5" : "grid-cols-3"}`}
       >
         {config.showPaySignatures && (
           <>
-            <SignBox label={t.doc.signPayer} />
-            <SignBox label={t.doc.signCashier} />
+            <SignBox label={t.doc.signPayer} compact={compact} />
+            <SignBox label={t.doc.signCashier} compact={compact} />
           </>
         )}
-        <SignBox label={t.doc.signDeliverer} lines={3} />
-        <SignBox label={t.doc.signReceiver} />
-        <div className="text-center">
-          <div className="font-medium underline">{t.doc.signApprover}</div>
-          <div className="mt-1 space-y-4 text-left">
-            <div>{t.doc.signWarehouse}..................</div>
-            <div>{t.doc.signChecker}..................</div>
+        <SignBox label={t.doc.signDeliverer} lines={3} compact={compact} />
+        <SignBox label={t.doc.signReceiver} compact={compact} />
+        <div className="flex flex-col">
+          <div className="border-b border-black py-0.5 text-center font-medium">
+            {t.doc.signApprover}
+          </div>
+          <div className={`px-1 text-left ${compact ? "space-y-1.5 py-1" : "space-y-3 py-2"}`}>
+            <div>{t.doc.signWarehouse}: ..................</div>
+            <div>{t.doc.signChecker}: ..................</div>
           </div>
         </div>
       </div>

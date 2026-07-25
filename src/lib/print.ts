@@ -1,7 +1,7 @@
 import { t } from "@/lib/i18n/lo";
 
 /** ຊະນິດເອກະສານພິມຈາກການຂາຍ — A4 ໃຊ້ layout ດຽວກັນ, receipt ເປັນໃບບິນຫຍໍ້ 80mm */
-export type DocType = "invoice" | "delivery" | "quote" | "receipt";
+export type DocType = "invoice" | "general" | "delivery" | "quote" | "receipt";
 
 export type DocConfig = {
   title: string;
@@ -10,11 +10,23 @@ export type DocConfig = {
   showPaySignatures: boolean; // ຊ່ອງເຊັນຜູ້ຊຳລະ/ຜູ້ຮັບເງິນ
 };
 
-export const DOC_TYPES: DocType[] = ["invoice", "delivery", "quote", "receipt"];
+export const DOC_TYPES: DocType[] = [
+  "invoice",
+  "general",
+  "delivery",
+  "quote",
+  "receipt",
+];
 
 export const DOC_CONFIG: Record<DocType, DocConfig> = {
   invoice: {
     title: t.doc.invoice,
+    showPrices: true,
+    showBank: true,
+    showPaySignatures: true,
+  },
+  general: {
+    title: t.doc.general,
     showPrices: true,
     showBank: true,
     showPaySignatures: true,
