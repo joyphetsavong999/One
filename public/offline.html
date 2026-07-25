@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="lo">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ອອບໄລນ໌ — ຮ້ານເຫຼັກ</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1.25rem;
+        padding: 2rem;
+        text-align: center;
+        font-family: "Phetsarath OT", "Noto Sans Lao", system-ui, sans-serif;
+        color: #171717;
+        background: #f7f7f7;
+      }
+      .card {
+        max-width: 22rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1rem;
+      }
+      .icon {
+        width: 84px;
+        height: 84px;
+        border-radius: 9999px;
+        background: #dcfce7;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 40px;
+      }
+      h1 { font-size: 1.35rem; margin: 0; }
+      p { margin: 0; color: #525252; line-height: 1.6; }
+      button {
+        margin-top: 0.5rem;
+        border: 0;
+        border-radius: 0.6rem;
+        padding: 0.7rem 1.6rem;
+        font: inherit;
+        font-weight: 600;
+        color: #fff;
+        background: #16a34a;
+        cursor: pointer;
+      }
+      button:active { background: #15803d; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #0a0a0a; color: #ededed; }
+        .icon { background: #14321f; }
+        p { color: #a3a3a3; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="icon">📡</div>
+      <h1>ຂາດການເຊື່ອມຕໍ່ອິນເຕີເນັດ</h1>
+      <p>
+        ບໍ່ສາມາດໂຫຼດໜ້ານີ້ໄດ້ຕອນນີ້ ເພາະບໍ່ມີສັນຍານອິນເຕີເນັດ.
+        ກະລຸນາກວດເບິ່ງການເຊື່ອມຕໍ່ ແລ້ວລອງໃໝ່ອີກຄັ້ງ.
+      </p>
+      <button onclick="location.reload()">ລອງໃໝ່</button>
+    </div>
+  </body>
+</html>

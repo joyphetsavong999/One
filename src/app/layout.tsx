@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_Lao } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
+import { SwRegister } from "@/components/sw-register";
 import { ThemeProvider } from "@/components/theme-provider";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getLang } from "@/lib/i18n/server";
@@ -52,6 +53,7 @@ export default async function RootLayout({
         <ThemeProvider>
           <I18nProvider lang={lang}>
             {children}
+            <SwRegister />
             <Toaster position="top-center" richColors />
           </I18nProvider>
         </ThemeProvider>

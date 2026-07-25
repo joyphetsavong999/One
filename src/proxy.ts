@@ -38,5 +38,5 @@ export default auth((req) => {
 });
 
 export const config = {
-  matcher: ["/((?!api/auth|api/logo|_next/static|_next/image|favicon.ico|manifest.webmanifest|icons).*)"],
+  matcher: ["/((?!api/auth|api/logo|_next/static|_next/image|favicon.ico|manifest.webmanifest|icons|sw.js|offline.html).*)"],
 };
