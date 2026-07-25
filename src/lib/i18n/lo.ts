@@ -1,4 +1,4 @@
-// ຂໍ້ຄວາມ UI ພາສາລາວ — ຮວມໄວ້ບ່ອນດຽວ ເຜື່ອເພີ່ມພາສາອື่นໃນອະນາຄົດ
+// ຂໍ້ຄວາມ UI ພາສາລາວ — ພາສາຫຼັກ ແລະ ເປັນແມ່ແບບ type ຂອງທຸກພາສາ (en.ts, zh.ts)
 export const t = {
   // ທົ່ວໄປ
   appName: "ຮ້ານຂາຍເຫຼັກ",
@@ -41,6 +41,10 @@ export const t = {
 
   // ເມນູ
   menu: {
+    groupMain: "ເມນູຫຼັກ",
+    groupStock: "ສິນຄ້າ & ສະຕັອກ",
+    groupPartners: "ລູກຄ້າ & ຄູ່ຄ້າ",
+    groupSystem: "ຈັດການລະບົບ",
     dashboard: "ພາບລວມ",
     pos: "ໜ້າຂາຍ",
     products: "ສິນຄ້າ",
@@ -146,7 +150,7 @@ export const t = {
     subtotal: "ຮວມຍ່ອຍ",
     discount: "ສ່ວນຫຼຸດ",
     grandTotal: "ຍອດລວມ",
-    pay: "ຊຳລະເງິນ",
+    pay: "ຢືນຢັນກະຕ່າ",
     payment: "ການຊຳລະ",
     cash: "ເງິນສົດ",
     transfer: "ເງິນໂອນ",
@@ -258,17 +262,46 @@ export const t = {
   setting: {
     title: "ຕັ້ງຄ່າ",
     shopName: "ຊື່ຮ້ານ",
+    shopNameHint: "ພິມໄດ້ຫຼາຍແຖວ — ເຊັ່ນ ຊື່ພາສາລາວ ຂຶ້ນແຖວໃໝ່ຕາມດ້ວຍພາສາອື່ນ",
     shopAddress: "ທີ່ຢູ່ຮ້ານ",
     shopPhone: "ເບີໂທຮ້ານ",
+    shopEmail: "ອີເມວຮ້ານ",
+    headerTop: "ຫົວຈົດໝາຍຊັ້ນເທິງ (ສຳນັກງານໃຫຍ່)",
+    headerTopHint: "ພິມໄດ້ຫຼາຍແຖວ ຊິດຊ້າຍເໜືອເສັ້ນຄັ່ນ — ເຊັ່ນ ຊື່ບໍລິສັດ, Head Office, Factory",
     rateThb: "ເຣດເງິນບາດ (1 THB = ? LAK)",
     rateUsd: "ເຣດໂດລາ (1 USD = ? LAK)",
     bankInfo: "ບັນຊີທະນາຄານ (ພິມທ້າຍບິນ)",
     docRemark: "ໝາຍເຫດທ້າຍບິນ (ເງື່ອນໄຂຮັບປ່ຽນ/ຄືນສິນຄ້າ)",
+    logo: "ໂລໂກ້ຮ້ານ",
+    logoHint: "ຮູບ PNG/JPG ບໍ່ເກີນ 500KB — ພິມຫົວບິນ ແລະ ສະແດງໃນແອັບ",
+    qr: "QR ຈ່າຍເງິນ",
+    qrHint: "ຮູບ PNG/JPG ບໍ່ເກີນ 500KB — ພິມຄູ່ບັນຊີທະນາຄານທ້າຍບິນ",
+    headerAlign: "ຈັດວາງຫົວເອກະສານ (ຊື່ຮ້ານ/ທີ່ຢູ່)",
+    alignLeft: "ຊິດຊ້າຍ",
+    alignCenter: "ກາງ",
+    alignRight: "ຊິດຂວາ",
+    docStyle: "ຮູບແບບເອກະສານ (ບິນ/ໃບສະເໜີລາຄາ)",
+    font: "ຟອນ",
+    fontPhetsarath: "Phetsarath OT (ຟອນທາງການ)",
+    fontSans: "Noto Sans Lao (ບໍ່ມີຫົວ)",
+    fontLooped: "Noto Sans Lao Looped (ມີຫົວ)",
+    fontSerif: "Noto Serif Lao (ມີຕີນ)",
+    fontCustom: "ຟອນອັບໂຫຼດເອງ",
+    fontCustomHint: "ໄຟລ໌ .ttf .otf .woff .woff2 ບໍ່ເກີນ 2MB — ເຊັ່ນ Phetsarath OT, Saysettha OT",
+    fontSize: "ຂະໜາດຕົວອັກສອນ",
+    sizeSmall: "ນ້ອຍ",
+    sizeNormal: "ປົກກະຕິ",
+    sizeLarge: "ໃຫຍ່",
+    logoPos: "ຕຳແໜ່ງໂລໂກ້",
+    titleAlign: "ຈັດວາງຊື່ເອກະສານ",
+    totalsPos: "ຕຳແໜ່ງຍອດເງິນ",
+    footerAlign: "ຈັດວາງໝາຍເຫດທ້າຍບິນ",
   },
 
   // ເອກະສານພິມ
   doc: {
     invoice: "ບິນຂາຍ",
+    general: "ບິນຂາຍທົ່ວໄປ",
     delivery: "ໃບສົ່ງເຄື່ອງ",
     quote: "ໃບສະເໜີລາຄາ",
     receipt: "ໃບບິນຫຍໍ້ 80mm",
@@ -298,6 +331,7 @@ export const t = {
     termCash: "ເງິນສົດ",
     termCredit: "ຕິດໜີ້",
     bankAccounts: "ຊື່ບັນຊີ",
+    scanPay: "ສະແກນຈ່າຍ",
     signPayer: "ຜູ້ຊຳລະເງິນ",
     signCashier: "ຜູ້ຮັບເງິນ",
     signDeliverer: "ຜູ້ສົ່ງສິນຄ້າ",
@@ -305,5 +339,8 @@ export const t = {
     signApprover: "ຜູ້ອະນຸມັດປ່ອຍສິນຄ້າ",
     signWarehouse: "ນາຍສາງ",
     signChecker: "ຜູ້ກວດມີນ/ຂະໜາດ",
+    fitOnePage: "ຫຍໍ້ໃຫ້ພໍໜ້າດຽວ",
   },
-} as const;
+};
+
+export type Dict = typeof t;
