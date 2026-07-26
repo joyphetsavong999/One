@@ -3,6 +3,11 @@ import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import authConfig from "@/auth.config";
+import {
+  isLoginLocked,
+  recordLoginFail,
+  recordLoginSuccess,
+} from "@/lib/login-rate-limit";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -17,12 +22,23 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const password = credentials?.password as string | undefined;
         if (!username || !password) return null;
 
+        // ກັນເດົາລະຫັດຜ່ານ: ຖ້າຜິດຫຼາຍຄັ້ງ → ລັອກຊົ່ວຄາວ
+        const key = username.toLowerCase();
+        if (isLoginLocked(key)) return null;
+
         const user = await prisma.user.findUnique({ where: { username } });
-        if (!user || !user.isActive) return null;
+        if (!user || !user.isActive) {
+          recordLoginFail(key);
+          return null;
+        }
 
         const ok = await bcrypt.compare(password, user.passwordHash);
-        if (!ok) return null;
+        if (!ok) {
+          recordLoginFail(key);
+          return null;
+        }
 
+        recordLoginSuccess(key);
         return {
           id: user.id,
           name: user.name,
