@@ -133,6 +133,13 @@ export type InitialQuote = {
   cart: CartLine[];
 };
 
+/** ຈຳນວນຂອງລາຍການເປັນຫົວໜ່ວຍຖານ (ໄວ້ທຽບກັບສະຕັອກ) */
+function baseQtyOf(line: CartLine, p: PosProduct): number {
+  if (line.unitId === p.baseUnitId) return Number(line.qty || 0);
+  const pu = p.units.find((u) => u.unitId === line.unitId);
+  return Number(line.qty || 0) * Number(pu?.factor ?? 1);
+}
+
 export function PosClient({
   products,
   categories,
@@ -280,6 +287,12 @@ export function PosClient({
 
   function openPay() {
     if (cart.length === 0) return toast.error(t.sale.empty);
+    // ເຕືອນ (ບໍ່ບລັອກ) ຖ້າມີລາຍການຂາຍເກີນສະຕັອກ
+    const overCount = cart.filter((l) => {
+      const p = products.find((x) => x.id === l.productId);
+      return p && baseQtyOf(l, p) > Number(p.stockQty);
+    }).length;
+    if (overCount > 0) toast.warning(`${t.sale.stockWarnTitle} (${overCount})`);
     setPayLines([NEW_PAY_LINE]);
     setPayOpen(true);
   }
@@ -445,7 +458,12 @@ export function PosClient({
                 {t.sale.empty}
               </div>
             )}
-            {cart.map((l, i) => (
+            {cart.map((l, i) => {
+              // ເຕືອນເມື່ອຈຳນວນຂາຍ > ສະຕັອກຄົງເຫຼືອ (ຍັງຂາຍໄດ້ — ສະຕັອກຈະຕິດລົບ)
+              const prod = products.find((x) => x.id === l.productId);
+              const overStock =
+                !!prod && baseQtyOf(l, prod) > Number(prod.stockQty);
+              return (
               <div key={`${l.productId}-${l.unitId}`} className="rounded-lg border p-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="text-sm font-medium">{l.name}</div>
@@ -504,8 +522,15 @@ export function PosClient({
                 <div className="mt-1 text-right text-sm font-medium">
                   {formatMoney(Number(l.qty || 0) * Number(l.unitPrice || 0))} ₭
                 </div>
+                {overStock && prod && (
+                  <div className="mt-1 text-right text-xs font-medium text-amber-600 dark:text-amber-500">
+                    ⚠️ {t.sale.stockNotEnough} {formatQty(prod.stockQty)}{" "}
+                    {prod.baseUnit.name}
+                  </div>
+                )}
               </div>
-            ))}
+              );
+            })}
           </div>
           <Separator />
           <div className="space-y-1.5 text-sm">

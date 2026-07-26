@@ -154,6 +154,8 @@ export const zh: Dict = {
     cancelBill: "作废单据",
     empty: "购物车还没有商品",
     scanOrSearch: "搜索商品 / 扫描条码",
+    stockNotEnough: "库存不足 — 仅剩",
+    stockWarnTitle: "有商品超出库存 — 库存将变为负数",
     shippingInfo: "配送信息",
     paid: "已付款",
     partial: "部分付款",
