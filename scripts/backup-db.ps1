@@ -42,6 +42,31 @@ try {
     Sort-Object Name -Descending |
     Select-Object -Skip $keep |
     Remove-Item -Force
+
+  # ── สำเนาออกนอกเครื่อง (USB) อัตโนมัติ ──
+  # C: กับ D: อยู่ SSD ลูกเดียวกัน → ต้องก๊อปใส่ USB จึงกันข้อมูลหายถาวรได้จริง
+  # เสียบ USB ตัวไหนก็ได้ สคริปต์จะหาเอง; ไม่มี USB ก็ข้าม (ไม่ทำให้ backup หลักล้ม)
+  try {
+    $usbList = Get-Volume | Where-Object { $_.DriveType -eq 'Removable' -and $_.DriveLetter }
+    if (-not $usbList) {
+      Write-Log "WARN no USB drive found - offsite copy skipped"
+    }
+    else {
+      foreach ($v in $usbList) {
+        $offDir = "$($v.DriveLetter):\SteelShopBackups"
+        if (-not (Test-Path $offDir)) { New-Item -ItemType Directory -Path $offDir | Out-Null }
+        Copy-Item $outFile -Destination $offDir -Force
+        Get-ChildItem $offDir -Filter "steelshop-*.dump" |
+          Sort-Object Name -Descending |
+          Select-Object -Skip $keep |
+          Remove-Item -Force -ErrorAction SilentlyContinue
+        Write-Log "OFFSITE copied to $offDir"
+      }
+    }
+  }
+  catch {
+    Write-Log "WARN offsite copy failed: $($_.Exception.Message)"
+  }
 }
 catch {
   # เก็บกวาดไฟล์ค้าง + บันทึกเหตุล้มเหลวไว้ตรวจย้อนหลัง
