@@ -23,6 +23,13 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { createSale, type SaleInput } from "@/actions/sales";
 import { CURRENCIES, formatMoney, formatQty, type CurrencyCode } from "@/lib/currency";
+import {
+  computeChange,
+  computeReceivedLak,
+  computeShortfall,
+  computeSubtotal,
+  computeTotal,
+} from "@/lib/sale-calc";
 import { useT } from "@/lib/i18n/client";
 
 type Tier = "RETAIL" | "WHOLESALE_CASH" | "WHOLESALE_CREDIT" | "PROJECT";
@@ -207,17 +214,11 @@ export function PosClient({
     return list;
   }, [products, query, categoryId, hotIds]);
 
-  const subtotal = cart.reduce(
-    (sum, l) => sum + Number(l.qty || 0) * Number(l.unitPrice || 0),
-    0
-  );
-  const total = Math.max(subtotal - Number(discount || 0), 0);
-
-  const lineToLak = (l: PayLine) =>
-    Number(l.amount || 0) * (l.currency === "LAK" ? 1 : rates[l.currency]);
-  const receivedLak = payLines.reduce((sum, l) => sum + lineToLak(l), 0);
-  const change = Math.max(receivedLak - total, 0);
-  const shortfall = Math.max(total - receivedLak, 0);
+  const subtotal = computeSubtotal(cart);
+  const total = computeTotal(subtotal, discount);
+  const receivedLak = computeReceivedLak(payLines, rates);
+  const change = computeChange(receivedLak, total);
+  const shortfall = computeShortfall(receivedLak, total);
 
   function addToCart(p: PosProduct, unitId?: string) {
     const unitOptions = [
