@@ -47,6 +47,7 @@ type PosProduct = {
   priceWsCredit: string | null;
   priceProject: string | null;
   stockQty: string;
+  weightPerUnit: string | null;
   units: {
     unitId: string;
     factor: string;
@@ -219,6 +220,11 @@ export function PosClient({
   const receivedLak = computeReceivedLak(payLines, rates);
   const change = computeChange(receivedLak, total);
   const shortfall = computeShortfall(receivedLak, total);
+  // ນ້ຳໜັກລວມທັງກະຕ່າ (ຄິດຈາກ ນ້ຳໜັກ/ຫົວໜ່ວຍຖານ × ຈຳນວນຖານ)
+  const totalWeight = cart.reduce((sum, l) => {
+    const p = products.find((x) => x.id === l.productId);
+    return sum + (p?.weightPerUnit ? baseQtyOf(l, p) * Number(p.weightPerUnit) : 0);
+  }, 0);
 
   function addToCart(p: PosProduct, unitId?: string) {
     const unitOptions = [
@@ -464,6 +470,10 @@ export function PosClient({
               const prod = products.find((x) => x.id === l.productId);
               const overStock =
                 !!prod && baseQtyOf(l, prod) > Number(prod.stockQty);
+              const lineWeight =
+                prod?.weightPerUnit
+                  ? baseQtyOf(l, prod) * Number(prod.weightPerUnit)
+                  : 0;
               return (
               <div key={`${l.productId}-${l.unitId}`} className="rounded-lg border p-2">
                 <div className="flex items-start justify-between gap-2">
@@ -479,49 +489,69 @@ export function PosClient({
                     <Trash2 className="size-3.5 text-destructive" />
                   </Button>
                 </div>
-                <div className="mt-1 grid grid-cols-3 gap-1.5">
-                  <Select
-                    value={l.unitId}
-                    onValueChange={(v) => {
-                      const u = l.unitOptions.find((x) => x.unitId === v);
-                      if (u)
-                        setLine(i, {
-                          unitId: u.unitId,
-                          unitName: u.name,
-                          unitPrice: u.sellPrice,
-                        });
-                    }}
-                  >
-                    <SelectTrigger size="sm" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {l.unitOptions.map((u) => (
-                        <SelectItem key={u.unitId} value={u.unitId}>
-                          {u.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Input
-                    type="number"
-                    min={0}
-                    step="any"
-                    className="h-8"
-                    value={l.qty}
-                    onChange={(e) => setLine(i, { qty: e.target.value })}
-                  />
-                  <Input
-                    type="number"
-                    min={0}
-                    step="any"
-                    className="h-8"
-                    value={l.unitPrice}
-                    onChange={(e) => setLine(i, { unitPrice: e.target.value })}
-                  />
+                {l.unitOptions.length > 1 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {l.unitOptions.map((u) => (
+                      <button
+                        key={u.unitId}
+                        type="button"
+                        onClick={() =>
+                          setLine(i, {
+                            unitId: u.unitId,
+                            unitName: u.name,
+                            unitPrice: u.sellPrice,
+                          })
+                        }
+                        className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${
+                          u.unitId === l.unitId
+                            ? "border-transparent bg-primary/10 font-medium text-primary"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {u.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                  <div className="space-y-0.5">
+                    <span className="text-[11px] text-muted-foreground">
+                      {t.sale.qty} ({l.unitName})
+                    </span>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="any"
+                      className="h-8"
+                      value={l.qty}
+                      onChange={(e) => setLine(i, { qty: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[11px] text-muted-foreground">
+                      {t.sale.unitPrice}
+                    </span>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="any"
+                      className="h-8"
+                      value={l.unitPrice}
+                      onChange={(e) => setLine(i, { unitPrice: e.target.value })}
+                    />
+                  </div>
                 </div>
-                <div className="mt-1 text-right text-sm font-medium">
-                  {formatMoney(Number(l.qty || 0) * Number(l.unitPrice || 0))} ₭
+                <div className="mt-1 flex items-center justify-between">
+                  {lineWeight > 0 ? (
+                    <span className="text-xs text-muted-foreground">
+                      {formatQty(lineWeight)} ກກ.
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+                  <span className="text-sm font-medium">
+                    {formatMoney(Number(l.qty || 0) * Number(l.unitPrice || 0))} ₭
+                  </span>
                 </div>
                 {overStock && prod && (
                   <div className="mt-1 text-right text-xs font-medium text-amber-600 dark:text-amber-500">
@@ -539,6 +569,12 @@ export function PosClient({
               <span className="text-muted-foreground">{t.sale.subtotal}</span>
               <span>{formatMoney(subtotal)} ₭</span>
             </div>
+            {totalWeight > 0 && (
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">{t.doc.weightTotal}</span>
+                <span>{formatQty(totalWeight)} ກກ.</span>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">{t.sale.discount}</span>
               <Input
