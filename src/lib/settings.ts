@@ -6,6 +6,8 @@ export type ShopSettings = {
   shop_phone: string;
   shop_email: string; // ອີເມວຮ້ານ — ພິມໃນຫົວເອກະສານ
   doc_header_top: string; // ຫົວຈົດໝາຍຊັ້ນເທິງ (ສຳນັກງານໃຫຍ່) — ພິມເໜືອເສັ້ນຄັ່ນ, ຫຼາຍແຖວ
+  doc_addr2: string; // ທີ່ຢູ່ສາຂາ 2 — ພິມແທນທີ່ຢູ່ຫຼັກ ເມື່ອເລືອກຫົວສາຂາ 2
+  doc_phone2: string; // ເບີໂທສາຂາ 2
   rate_THB: string;
   rate_USD: string;
   bank_info: string; // ບັນຊີທະນາຄານ — ພິມທ້າຍບິນ (ແຍກແຖວດ້ວຍຂຶ້ນແຖວໃໝ່)
@@ -29,6 +31,8 @@ const DEFAULTS: ShopSettings = {
   shop_phone: "",
   shop_email: "",
   doc_header_top: "",
+  doc_addr2: "",
+  doc_phone2: "",
   rate_THB: "0",
   rate_USD: "0",
   bank_info: "",

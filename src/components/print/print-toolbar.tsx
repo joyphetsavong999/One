@@ -7,28 +7,45 @@ import { Button } from "@/components/ui/button";
 import { DOC_CONFIG, DOC_TYPES, type DocType } from "@/lib/print";
 import { t } from "@/lib/i18n/lo";
 
+const CURRENCIES: { code: string; label: string }[] = [
+  { code: "LAK", label: "ກີບ" },
+  { code: "THB", label: "ບາດ" },
+  { code: "USD", label: "ໂດລາ" },
+];
+
 /** ແຖບເຄື່ອງມືເທິງໜ້າພິມ — ຈະບໍ່ຖືກພິມອອກ (print:hidden) */
 export function PrintToolbar({
   basePath,
   active,
   types = DOC_TYPES,
   autoCompact = false,
+  showCurrency = false,
+  hasBranch2 = false,
 }: {
   basePath: string; // ເຊັ່ນ /sales/xxx/print
   active: DocType;
   types?: DocType[];
   /** ຄ່າອັດຕະໂນມັດເມື່ອບໍ່ໄດ້ກົດປຸ່ມ (ລາຍການ >12 ແຖວ) — ໃຫ້ປຸ່ມສະແດງສະຖານະຖືກຕ້ອງ */
   autoCompact?: boolean;
+  /** ສະແດງປຸ່ມເລືອກສະກຸນເງິນ (ກີບ/ບາດ/ໂດລາ) */
+  showCurrency?: boolean;
+  /** ມີທີ່ຢູ່ສາຂາ 2 ໃນຕັ້ງຄ່າ → ສະແດງປຸ່ມສະຫຼັບຫົວສາຂາ */
+  hasBranch2?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const compactParam = searchParams.get("compact");
   const compactOn = compactParam !== null ? compactParam === "1" : autoCompact;
+  const curOn = searchParams.get("cur") || "LAK";
+  const branchOn = searchParams.get("branch") === "2";
 
-  const linkFor = (type: DocType, compact?: string | null) => {
-    const sp = new URLSearchParams();
-    sp.set("type", type);
-    if (compact != null) sp.set("compact", compact);
+  // ສ້າງ URL ໃໝ່ໂດຍຮັກສາ param ເດີມໄວ້ ແລ້ວທັບສະເພາະທີ່ສົ່ງມາ (null = ລົບ)
+  const withParams = (over: Record<string, string | null>) => {
+    const sp = new URLSearchParams(searchParams.toString());
+    for (const [k, v] of Object.entries(over)) {
+      if (v === null) sp.delete(k);
+      else sp.set(k, v);
+    }
     return `${basePath}?${sp.toString()}`;
   };
 
@@ -46,12 +63,11 @@ export function PrintToolbar({
             size="sm"
             variant={type === active ? "default" : "outline"}
           >
-            <Link href={linkFor(type, compactParam)}>
-              {DOC_CONFIG[type].title}
-            </Link>
+            <Link href={withParams({ type })}>{DOC_CONFIG[type].title}</Link>
           </Button>
         ))}
       </div>
+
       {active !== "receipt" && (
         <Button
           asChild
@@ -59,12 +75,38 @@ export function PrintToolbar({
           variant={compactOn ? "default" : "outline"}
           title={t.doc.fitOnePage}
         >
-          <Link href={linkFor(active, compactOn ? "0" : "1")}>
+          <Link href={withParams({ compact: compactOn ? "0" : "1" })}>
             <Minimize2 className="size-4" />
             {t.doc.fitOnePage}
           </Link>
         </Button>
       )}
+
+      {showCurrency && active !== "receipt" && (
+        <div className="flex gap-1">
+          {CURRENCIES.map((c) => (
+            <Button
+              key={c.code}
+              asChild
+              size="sm"
+              variant={curOn === c.code ? "default" : "outline"}
+            >
+              <Link href={withParams({ cur: c.code === "LAK" ? null : c.code })}>
+                {c.label}
+              </Link>
+            </Button>
+          ))}
+        </div>
+      )}
+
+      {hasBranch2 && active !== "receipt" && (
+        <Button asChild size="sm" variant={branchOn ? "default" : "outline"}>
+          <Link href={withParams({ branch: branchOn ? null : "2" })}>
+            {branchOn ? "ສາຂາ 2" : "ຫົວຫຼັກ"}
+          </Link>
+        </Button>
+      )}
+
       <Button size="sm" className="ml-auto" onClick={() => window.print()}>
         <Printer className="size-4" />
         {t.print}

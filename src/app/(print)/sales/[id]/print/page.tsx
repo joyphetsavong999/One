@@ -16,14 +16,21 @@ export default async function SalePrintPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ type?: string; compact?: string }>;
+  searchParams: Promise<{
+    type?: string;
+    compact?: string;
+    cur?: string;
+    branch?: string;
+  }>;
 }) {
   const { id } = await params;
-  const { type, compact } = await searchParams;
+  const { type, compact, cur, branch } = await searchParams;
   const docType: DocType = isDocType(type) ? type : "invoice";
   // ປຸ່ມ "ຫຍໍ້ໃຫ້ພໍໜ້າດຽວ": 1=ບັງຄັບຫຍໍ້, 0=ບັງຄັບປົກກະຕິ, ບໍ່ມີ=ອັດຕະໂນມັດ
   const compactOverride =
     compact === "1" ? true : compact === "0" ? false : undefined;
+  const currency = cur === "THB" || cur === "USD" ? cur : "LAK";
+  const branchSel = branch === "2" ? "2" : "1";
 
   const [sale, settings, rates] = await Promise.all([
     prisma.sale.findUnique({
@@ -49,6 +56,8 @@ export default async function SalePrintPage({
         basePath={`/sales/${id}/print`}
         active={docType}
         autoCompact={sale.items.length > 12}
+        showCurrency
+        hasBranch2={!!settings.doc_addr2}
       />
       <div className="py-6 print:py-0">
         {docType === "receipt" ? (
@@ -63,6 +72,8 @@ export default async function SalePrintPage({
               rates={rates}
               config={DOC_CONFIG[docType]}
               compact={compactOverride}
+              currency={currency}
+              branch={branchSel}
             />
           </div>
         )}

@@ -14,12 +14,14 @@ export default async function QuotePrintPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ compact?: string }>;
+  searchParams: Promise<{ compact?: string; cur?: string; branch?: string }>;
 }) {
   const { id } = await params;
-  const { compact } = await searchParams;
+  const { compact, cur, branch } = await searchParams;
   const compactOverride =
     compact === "1" ? true : compact === "0" ? false : undefined;
+  const currency = cur === "THB" || cur === "USD" ? cur : "LAK";
+  const branchSel = branch === "2" ? "2" : "1";
   const [quote, settings, rates] = await Promise.all([
     prisma.quotation.findUnique({
       where: { id },
@@ -93,6 +95,8 @@ export default async function QuotePrintPage({
         active="quote"
         types={["quote"]}
         autoCompact={quote.items.length > 12}
+        showCurrency
+        hasBranch2={!!settings.doc_addr2}
       />
       <div className="py-6 print:py-0">
         <div className="mx-auto max-w-[210mm] shadow print:shadow-none">
@@ -102,6 +106,8 @@ export default async function QuotePrintPage({
             rates={rates}
             config={DOC_CONFIG.quote}
             compact={compactOverride}
+            currency={currency}
+            branch={branchSel}
           />
         </div>
       </div>

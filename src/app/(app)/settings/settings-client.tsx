@@ -188,6 +188,21 @@ export function SettingsClient({
             </p>
           </div>
           <div className="space-y-1.5">
+            <Label>{t.setting.addr2}</Label>
+            <Input
+              value={form.doc_addr2}
+              onChange={(e) => setForm({ ...form, doc_addr2: e.target.value })}
+            />
+            <p className="text-xs text-muted-foreground">{t.setting.addr2Hint}</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label>{t.setting.phone2}</Label>
+            <Input
+              value={form.doc_phone2}
+              onChange={(e) => setForm({ ...form, doc_phone2: e.target.value })}
+            />
+          </div>
+          <div className="space-y-1.5">
             <Label>{t.setting.logo}</Label>
             <div className="flex items-start gap-3">
               {logoShown ? (

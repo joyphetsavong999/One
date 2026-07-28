@@ -11,6 +11,8 @@ const settingsSchema = z.object({
   shop_phone: z.string().trim(),
   shop_email: z.string().trim(),
   doc_header_top: z.string().trim(),
+  doc_addr2: z.string().trim(),
+  doc_phone2: z.string().trim(),
   rate_THB: z.coerce.number().min(0),
   rate_USD: z.coerce.number().min(0),
   bank_info: z.string().trim(),
@@ -32,6 +34,8 @@ export type SettingsInput = {
   shop_phone: string;
   shop_email: string;
   doc_header_top: string;
+  doc_addr2: string;
+  doc_phone2: string;
   rate_THB: string | number;
   rate_USD: string | number;
   bank_info: string;

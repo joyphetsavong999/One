@@ -81,6 +81,8 @@ export function SaleDocument({
   rates,
   config,
   compact: compactProp,
+  currency = "LAK",
+  branch = "1",
 }: {
   sale: PrintSale;
   settings: ShopSettings;
@@ -88,6 +90,10 @@ export function SaleDocument({
   config: DocConfig;
   /** ບັງຄັບໂໝດຫຍໍ້: true/false ຈາກປຸ່ມໃນ toolbar, undefined = ອັດຕະໂນມັດ (>12 ແຖວ) */
   compact?: boolean;
+  /** ສະກຸນເງິນຫຼັກທີ່ສະແດງເທິງບິນ */
+  currency?: "LAK" | "THB" | "USD";
+  /** ຫົວສາຂາ: "1" = ຫຼັກ, "2" = ສາຂາ 2 (doc_addr2/doc_phone2) */
+  branch?: "1" | "2";
 }) {
   // ນ້ຳໜັກ: weightPerUnit ເປັນ ກກ./ຫົວໜ່ວຍຖານ → ຄິດຕໍ່ຫົວໜ່ວຍທີ່ຂາຍ + ລວມ
   const rows = sale.items.map((item) => {
@@ -105,6 +111,25 @@ export function SaleDocument({
   const paid = Number(sale.paidAmount);
   const outstanding = total - paid;
   const minRows = 10; // ໃຫ້ຕາຕະລາງສູງຄົງທີ່ຄືແບບຟອມ
+
+  // ສະກຸນເງິນຫຼັກຂອງບິນ: ແປງຄ່າຈາກກີບ ຕາມເຣດ
+  const curRate =
+    currency === "THB" ? rates.THB : currency === "USD" ? rates.USD : 1;
+  const curSym = currency === "THB" ? "฿" : currency === "USD" ? "$" : "₭";
+  const curLabel =
+    currency === "THB" ? "ບາດ" : currency === "USD" ? "ໂດລາ" : "ກີບ";
+  const curMoney = (kip: number | string) =>
+    formatMoney(curRate > 0 ? Number(kip) / curRate : Number(kip));
+  const amountHdr =
+    currency === "LAK"
+      ? t.doc.amount
+      : `${t.doc.amount.replace(/\s*[（(][^）)]*[）)]/, "")} (${curLabel})`;
+
+  // ຫົວສາຂາ: ໃຊ້ທີ່ຢູ່/ເບີສາຂາ 2 ຖ້າເລືອກ ແລະ ມີຄ່າ, ບໍ່ດັ່ງນັ້ນໃຊ້ຫຼັກ
+  const brAddr =
+    branch === "2" && settings.doc_addr2 ? settings.doc_addr2 : settings.shop_address;
+  const brPhone =
+    branch === "2" && settings.doc_phone2 ? settings.doc_phone2 : settings.shop_phone;
 
   // ໝາຍເຫດທ້າຍບິນ: ຕັດເປັນຂໍ້ຕາມແຖວຫວ່າງ ຫຼື ຕາມເລກຂໍ້ "1." "2." ທີ່ພິມມາ,
   // reflow ຂໍ້ຄວາມທີ່ຖືກຕັດຫຼາຍແຖວໃນຂໍ້ດຽວກັນໃຫ້ໄຫຼເຕັມແຖວເອງ (ບໍ່ໃຫ້ເກີດຊ່ອງຫວ່າງແປກ),
@@ -187,14 +212,12 @@ export function SaleDocument({
             >
               {settings.shop_name || t.appName}
             </div>
-            {settings.shop_address && (
-              <div className="whitespace-pre-line leading-tight">
-                {settings.shop_address}
-              </div>
+            {brAddr && (
+              <div className="whitespace-pre-line leading-tight">{brAddr}</div>
             )}
-            {settings.shop_phone && (
+            {brPhone && (
               <div className="leading-tight">
-                {t.doc.phone}: {settings.shop_phone}
+                {t.doc.phone}: {brPhone}
               </div>
             )}
             {settings.shop_email && (
@@ -278,7 +301,7 @@ export function SaleDocument({
             {config.showPrices && (
               <>
                 <th className={compact ? "w-20" : "w-24"}>{t.doc.unitPrice}</th>
-                <th className={compact ? "w-24" : "w-28"}>{t.doc.amount}</th>
+                <th className={compact ? "w-24" : "w-28"}>{amountHdr}</th>
               </>
             )}
           </tr>
@@ -300,8 +323,8 @@ export function SaleDocument({
               </td>
               {config.showPrices && (
                 <>
-                  <td className="text-right">{formatMoney(item.unitPrice)}</td>
-                  <td className="text-right">{formatMoney(item.total)}</td>
+                  <td className="text-right">{curMoney(item.unitPrice)}</td>
+                  <td className="text-right">{curMoney(item.total)}</td>
                 </>
               )}
             </tr>
@@ -332,7 +355,7 @@ export function SaleDocument({
             {config.showPrices && (
               <>
                 <td />
-                <td className="text-right">{formatMoney(sale.subtotal)}</td>
+                <td className="text-right">{curMoney(sale.subtotal)}</td>
               </>
             )}
           </tr>
@@ -382,19 +405,25 @@ export function SaleDocument({
           >
             <div className="flex justify-between">
               <span>{t.doc.discount}</span>
-              <span>{formatMoney(sale.discount)} ₭</span>
+              <span>{curMoney(sale.discount)} {curSym}</span>
             </div>
             <div className="flex justify-between border-b border-black font-bold">
-              <span>{t.doc.netTotal} (ກີບ)</span>
-              <span>{formatMoney(total)} ₭</span>
+              <span>{t.doc.netTotal} ({curLabel})</span>
+              <span>{curMoney(total)} {curSym}</span>
             </div>
-            {rates.THB > 0 && (
+            {currency !== "LAK" && (
+              <div className="flex justify-between">
+                <span>{t.doc.netTotal} (ກີບ)</span>
+                <span>{formatMoney(total)} ₭</span>
+              </div>
+            )}
+            {currency !== "THB" && rates.THB > 0 && (
               <div className="flex justify-between">
                 <span>{t.doc.netTotal} (ບາດ)</span>
                 <span>{formatMoney(total / rates.THB)} ฿</span>
               </div>
             )}
-            {rates.USD > 0 && (
+            {currency !== "USD" && rates.USD > 0 && (
               <div className="flex justify-between">
                 <span>{t.doc.netTotal} (ໂດລາ)</span>
                 <span>{formatMoney(total / rates.USD)} $</span>
@@ -404,19 +433,19 @@ export function SaleDocument({
               <>
                 <div className="flex justify-between">
                   <span>{t.doc.paid}</span>
-                  <span>{formatMoney(paid)} ₭</span>
+                  <span>{curMoney(paid)} {curSym}</span>
                 </div>
                 <div className="flex justify-between font-bold">
-                  <span>{t.doc.outstanding} (ກີບ)</span>
-                  <span>{formatMoney(outstanding)} ₭</span>
+                  <span>{t.doc.outstanding} ({curLabel})</span>
+                  <span>{curMoney(outstanding)} {curSym}</span>
                 </div>
-                {rates.THB > 0 && (
+                {currency !== "THB" && rates.THB > 0 && (
                   <div className="flex justify-between font-bold">
                     <span>{t.doc.outstanding} (ບາດ)</span>
                     <span>{formatMoney(outstanding / rates.THB)} ฿</span>
                   </div>
                 )}
-                {rates.USD > 0 && (
+                {currency !== "USD" && rates.USD > 0 && (
                   <div className="flex justify-between font-bold">
                     <span>{t.doc.outstanding} (ໂດລາ)</span>
                     <span>{formatMoney(outstanding / rates.USD)} $</span>
