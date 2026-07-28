@@ -76,6 +76,7 @@ export const en: Dict = {
     category: "Category",
     baseUnit: "Base unit",
     weightPerUnit: "Weight/unit (kg)",
+    image: "Product image",
     costPrice: "Cost price",
     sellPrice: "Sell price",
     stockQty: "Stock",

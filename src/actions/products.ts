@@ -23,6 +23,7 @@ const productSchema = z.object({
   sellPrice: z.coerce.number().min(0).default(0),
   minStock: z.coerce.number().min(0).default(0),
   isActive: z.boolean().default(true),
+  image: z.string().trim().max(700000).optional(), // data URL (base64, ຫຍໍ້ແລ້ວ)
   units: z.array(productUnitSchema).default([]),
 });
 
@@ -38,6 +39,7 @@ export type ProductInput = {
   sellPrice?: number | string;
   minStock?: number | string;
   isActive?: boolean;
+  image?: string;
   units: {
     unitId: string;
     factor: number | string;
@@ -55,6 +57,7 @@ export async function saveProduct(input: ProductInput): Promise<ActionResult> {
     ...p,
     barcode: p.barcode || null,
     weightPerUnit: p.weightPerUnit ?? null,
+    image: p.image || null,
   };
   // หน่วยขายเพิ่มต้องไม่ซ้ำกันเองและไม่ซ้ำหน่วยฐาน
   const unitIds = units.map((u) => u.unitId);

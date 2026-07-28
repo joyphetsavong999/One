@@ -48,6 +48,7 @@ type PosProduct = {
   priceProject: string | null;
   stockQty: string;
   weightPerUnit: string | null;
+  image: string | null;
   units: {
     unitId: string;
     factor: string;
@@ -434,6 +435,14 @@ export function PosClient({
               onClick={() => addToCart(p)}
               className="rounded-lg border bg-card p-3 text-left transition-colors hover:bg-accent"
             >
+              {p.image && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={p.image}
+                  alt=""
+                  className="mb-1.5 h-20 w-full rounded object-cover"
+                />
+              )}
               <div className="line-clamp-2 text-sm font-medium">{p.name}</div>
               <div className="mt-1 text-xs text-muted-foreground">
                 {formatQty(p.stockQty)} {p.baseUnit.name}

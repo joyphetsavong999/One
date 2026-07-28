@@ -76,6 +76,7 @@ export const zh: Dict = {
     category: "分类",
     baseUnit: "基本单位",
     weightPerUnit: "单位重量（kg）",
+    image: "商品图片",
     costPrice: "成本价",
     sellPrice: "售价",
     stockQty: "库存",

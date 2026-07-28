@@ -79,6 +79,7 @@ export const t = {
     category: "ໝວດສິນຄ້າ",
     baseUnit: "ຫົວໜ່ວຍຖານ",
     weightPerUnit: "ນ້ຳໜັກ/ຫົວໜ່ວຍ (ກກ.)",
+    image: "ຮູບສິນຄ້າ",
     costPrice: "ຕົ້ນທຶນ",
     sellPrice: "ລາຄາຂາຍ",
     stockQty: "ສະຕັອກ",

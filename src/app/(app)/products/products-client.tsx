@@ -56,6 +56,7 @@ export type ProductRow = {
   stockQty: string;
   minStock: string;
   isActive: boolean;
+  image: string | null;
   category: { name: string };
   baseUnit: { name: string };
   units: {
@@ -86,6 +87,7 @@ type ProductForm = {
   sellPrice: string;
   minStock: string;
   isActive: boolean;
+  image: string;
   units: UnitRowForm[];
 };
 
@@ -100,8 +102,35 @@ const EMPTY_FORM: ProductForm = {
   sellPrice: "0",
   minStock: "0",
   isActive: true,
+  image: "",
   units: [],
 };
+
+/** ຫຍໍ້ຮູບຝັ່ງ client (canvas) → data URL ຂະໜາດນ້ອຍ ກ່ອນສົ່ງເກັບ */
+function resizeImage(file: File, max: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      URL.revokeObjectURL(url);
+      if (!ctx) return reject(new Error("no ctx"));
+      ctx.drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL("image/jpeg", 0.8));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("bad image"));
+    };
+    img.src = url;
+  });
+}
 
 export function ProductsClient({
   products,
@@ -152,6 +181,7 @@ export function ProductsClient({
       sellPrice: p.sellPrice,
       minStock: p.minStock,
       isActive: p.isActive,
+      image: p.image ?? "",
       units: p.units.map((u) => ({
         unitId: u.unitId,
         factor: u.factor,
@@ -422,6 +452,55 @@ export function ProductsClient({
                   value={form.minStock}
                   onChange={(e) => setForm({ ...form, minStock: e.target.value })}
                 />
+              </div>
+            </div>
+
+            {/* ຮູບສິນຄ້າ — ຫຍໍ້ຝັ່ງ client ກ່ອນເກັບ */}
+            <div className="space-y-1.5">
+              <Label>{t.product.image}</Label>
+              <div className="flex items-center gap-3">
+                {form.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={form.image}
+                    alt=""
+                    className="size-16 rounded-md border object-cover"
+                  />
+                ) : (
+                  <div className="flex size-16 items-center justify-center rounded-md border text-[10px] text-muted-foreground">
+                    {t.product.image}
+                  </div>
+                )}
+                <div className="flex flex-col gap-1.5">
+                  <Input
+                    type="file"
+                    accept="image/*"
+                    className="h-8 text-xs"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        try {
+                          const d = await resizeImage(f, 256);
+                          setForm((s) => ({ ...s, image: d }));
+                        } catch {
+                          toast.error(t.saveError);
+                        }
+                      }
+                      e.target.value = "";
+                    }}
+                  />
+                  {form.image && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      className="w-fit text-destructive"
+                      onClick={() => setForm((s) => ({ ...s, image: "" }))}
+                    >
+                      {t.delete}
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
 
