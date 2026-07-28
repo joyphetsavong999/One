@@ -13,6 +13,7 @@ const itemSchema = z.object({
   unitId: z.string().min(1),
   qty: z.coerce.number().positive(),
   unitPrice: z.coerce.number().min(0),
+  weightActual: z.coerce.number().min(0).optional(), // ນ້ຳໜັກຊັ່ງຈິງ (ບໍ່ໃສ່ = ຄິດເອງ)
 });
 
 const shippingSchema = z.object({
@@ -72,6 +73,7 @@ export type SaleInput = SaleShippingInput & {
     unitId: string;
     qty: number | string;
     unitPrice: number | string; // ລາຄາ/ຫົວໜ່ວຍທີ່ເລືອກ (LAK)
+    weightActual?: number | string;
   }[];
   payments: SalePaymentLine[];
 };
@@ -118,6 +120,7 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
     unitPrice: number;
     costBase: number;
     total: number;
+    weightActual: number | null;
   }[] = [];
   for (const item of items) {
     const product = products.find((p) => p.id === item.productId);
@@ -138,6 +141,7 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
       unitPrice: item.unitPrice,
       costBase: Number(product.costPrice),
       total: item.qty * item.unitPrice,
+      weightActual: item.weightActual ? item.weightActual : null,
     });
   }
 
@@ -238,6 +242,10 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
               unitPrice: new Prisma.Decimal(r.unitPrice.toFixed(2)),
               costBase: new Prisma.Decimal(r.costBase.toFixed(2)),
               total: new Prisma.Decimal(r.total.toFixed(2)),
+              weightActual:
+                r.weightActual != null
+                  ? new Prisma.Decimal(r.weightActual.toFixed(4))
+                  : null,
             })),
           },
         },

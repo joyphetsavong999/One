@@ -28,6 +28,7 @@ export type PrintSale = {
     qtyBase: string;
     unitPrice: string;
     total: string;
+    weightActual?: string | null; // ນ້ຳໜັກຊັ່ງຈິງ (ຖ້າມີ → ໃຊ້ແທນນ້ຳໜັກຄິດ)
     product: { name: string; weightPerUnit: string | null };
   }[];
 };
@@ -102,8 +103,15 @@ export function SaleDocument({
       : null;
     const qty = Number(item.qty);
     const qtyBase = Number(item.qtyBase);
-    const weightPerSoldUnit = w !== null && qty > 0 ? (w * qtyBase) / qty : null;
-    const weightTotal = w !== null ? w * qtyBase : null;
+    // ນ້ຳໜັກຊັ່ງຈິງ (ຖ້າມີ) ໃຊ້ແທນ; ບໍ່ດັ່ງນັ້ນຄິດຈາກ ນ້ຳໜັກ/ຫົວໜ່ວຍ
+    const weightTotal =
+      item.weightActual != null && item.weightActual !== ""
+        ? Number(item.weightActual)
+        : w !== null
+          ? w * qtyBase
+          : null;
+    const weightPerSoldUnit =
+      weightTotal !== null && qty > 0 ? weightTotal / qty : null;
     return { item, weightPerSoldUnit, weightTotal };
   });
   const totalWeight = rows.reduce((sum, r) => sum + (r.weightTotal ?? 0), 0);

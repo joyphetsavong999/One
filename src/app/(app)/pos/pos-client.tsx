@@ -118,6 +118,7 @@ type CartLine = {
   unitOptions: { unitId: string; name: string; sellPrice: string }[];
   qty: string;
   unitPrice: string;
+  weightActual?: string; // ນ້ຳໜັກຊັ່ງຈິງ (ວ່າງ = ຄິດເອງ)
 };
 
 type PayLine = {
@@ -223,7 +224,8 @@ export function PosClient({
   // ນ້ຳໜັກລວມທັງກະຕ່າ (ຄິດຈາກ ນ້ຳໜັກ/ຫົວໜ່ວຍຖານ × ຈຳນວນຖານ)
   const totalWeight = cart.reduce((sum, l) => {
     const p = products.find((x) => x.id === l.productId);
-    return sum + (p?.weightPerUnit ? baseQtyOf(l, p) * Number(p.weightPerUnit) : 0);
+    const theo = p?.weightPerUnit ? baseQtyOf(l, p) * Number(p.weightPerUnit) : 0;
+    return sum + (l.weightActual ? Number(l.weightActual) : theo);
   }, 0);
 
   function addToCart(p: PosProduct, unitId?: string) {
@@ -348,6 +350,7 @@ export function PosClient({
         unitId: l.unitId,
         qty: l.qty,
         unitPrice: l.unitPrice,
+        weightActual: l.weightActual || undefined,
       })),
       payments: payLines
         .filter((l) => Number(l.amount) > 0)
@@ -541,15 +544,20 @@ export function PosClient({
                     />
                   </div>
                 </div>
-                <div className="mt-1 flex items-center justify-between">
-                  {lineWeight > 0 ? (
-                    <span className="text-xs text-muted-foreground">
-                      {formatQty(lineWeight)} ກກ.
-                    </span>
-                  ) : (
-                    <span />
-                  )}
-                  <span className="text-sm font-medium">
+                <div className="mt-1.5 flex items-center gap-2">
+                  <span className="text-[11px] text-muted-foreground">
+                    ນ້ຳໜັກ (ກກ.)
+                  </span>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="any"
+                    className="h-7 w-24 text-right text-xs"
+                    placeholder={lineWeight > 0 ? formatQty(lineWeight) : "—"}
+                    value={l.weightActual ?? ""}
+                    onChange={(e) => setLine(i, { weightActual: e.target.value })}
+                  />
+                  <span className="ml-auto text-sm font-medium">
                     {formatMoney(Number(l.qty || 0) * Number(l.unitPrice || 0))} ₭
                   </span>
                 </div>

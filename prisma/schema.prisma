@@ -92,6 +92,8 @@ model Product {
   stockQty Decimal @default(0) @db.Decimal(16, 4) // ສະຕັອກປັດຈຸບັນ (ຫົວໜ່ວຍຖານ) — cache ຈາກ ledger
   minStock Decimal @default(0) @db.Decimal(16, 4) // ຈຸດສັ່ງຊື້
 
+  image String? // ຮູບສິນຄ້າ — data URL (base64, ຫຍໍ້ຂະໜາດ), ໃຊ້ໃນ POS/ລາຍການ
+
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -285,6 +287,7 @@ model SaleItem {
   unitPrice   Decimal @db.Decimal(16, 2) // ລາຄາຂາຍຈິງ ณ ວັນຂາຍ
   costBase  Decimal @db.Decimal(16, 2) // ຕົ້ນທຶນສະເລ່ຍ/ຫົວໜ່ວຍຖານ ณ ວັນຂາຍ
   total     Decimal @db.Decimal(16, 2)
+  weightActual Decimal? @db.Decimal(16, 4) // ນ້ຳໜັກຊັ່ງຈິງ (ຖ້າໃສ່ → ໃຊ້ແທນນ້ຳໜັກຄິດເທິງບິນ)
 
   sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
   product Product @relation(fields: [productId], references: [id])
