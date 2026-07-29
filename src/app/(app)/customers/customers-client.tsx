@@ -39,6 +39,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { saveCustomer, deleteCustomer } from "@/actions/customers";
+import { enterAdvance } from "@/lib/enter-advance";
 import { formatMoney } from "@/lib/currency";
 import { useT } from "@/lib/i18n/client";
 
@@ -215,6 +216,7 @@ export function CustomersClient({
               e.preventDefault();
               submit();
             }}
+            onKeyDown={enterAdvance}
             className="space-y-3"
           >
             <div className="space-y-1.5">

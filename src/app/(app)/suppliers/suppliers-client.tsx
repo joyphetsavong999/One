@@ -31,6 +31,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { saveSupplier, deleteSupplier } from "@/actions/suppliers";
+import { enterAdvance } from "@/lib/enter-advance";
 import { useT } from "@/lib/i18n/client";
 
 type SupplierRow = {
@@ -172,6 +173,7 @@ export function SuppliersClient({ suppliers }: { suppliers: SupplierRow[] }) {
               e.preventDefault();
               submit();
             }}
+            onKeyDown={enterAdvance}
             className="space-y-3"
           >
             <div className="space-y-1.5">

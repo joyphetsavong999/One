@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
+import { enterAdvance } from "@/lib/enter-advance";
 import {
   Table,
   TableBody,
@@ -137,6 +138,7 @@ export function SimpleNameCrud({
               e.preventDefault();
               submit();
             }}
+            onKeyDown={enterAdvance}
             className="space-y-4"
           >
             <Input

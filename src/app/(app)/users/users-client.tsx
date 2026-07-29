@@ -39,6 +39,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { saveUser, deleteUser } from "@/actions/users";
+import { enterAdvance } from "@/lib/enter-advance";
 import { useT } from "@/lib/i18n/client";
 import type { AppRole } from "@/types/next-auth";
 
@@ -176,6 +177,7 @@ export function UsersClient({ users }: { users: UserRow[] }) {
               e.preventDefault();
               submit();
             }}
+            onKeyDown={enterAdvance}
             className="space-y-3"
           >
             <div className="grid gap-3 sm:grid-cols-2">

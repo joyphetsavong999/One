@@ -38,6 +38,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { saveExpense, deleteExpense, type ExpenseInput } from "@/actions/expenses";
+import { enterAdvance } from "@/lib/enter-advance";
 import { formatMoney } from "@/lib/currency";
 import { useT } from "@/lib/i18n/client";
 
@@ -183,6 +184,7 @@ export function ExpensesClient({ expenses }: { expenses: ExpenseRow[] }) {
               e.preventDefault();
               submit();
             }}
+            onKeyDown={enterAdvance}
             className="space-y-3"
           >
             <div className="grid gap-3 sm:grid-cols-2">

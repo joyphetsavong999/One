@@ -38,6 +38,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { saveProduct, deleteProduct, type ProductInput } from "@/actions/products";
+import { enterAdvance } from "@/lib/enter-advance";
 import { formatMoney, formatQty } from "@/lib/currency";
 import { useT } from "@/lib/i18n/client";
 
@@ -345,6 +346,7 @@ export function ProductsClient({
               e.preventDefault();
               submit();
             }}
+            onKeyDown={enterAdvance}
             className="space-y-3"
           >
             <div className="grid gap-3 sm:grid-cols-2">
