@@ -166,6 +166,7 @@ export const t = {
     scanOrSearch: "ຄົ້ນຫາສິນຄ້າ / ສະແກນບາໂຄດ",
     stockNotEnough: "ຂອງບໍ່ພໍ — ເຫຼືອ",
     stockWarnTitle: "ມີລາຍການຂາຍເກີນສະຕັອກ — ສະຕັອກຈະຕິດລົບ",
+    outOfStock: "ສິນຄ້າໝົດ ຂາຍບໍ່ໄດ້",
     shippingInfo: "ຂໍ້ມູນຈັດສົ່ງ",
     paid: "ຈ່າຍແລ້ວ",
     partial: "ຈ່າຍບາງສ່ວນ",

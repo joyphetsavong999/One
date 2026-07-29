@@ -125,6 +125,10 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
   for (const item of items) {
     const product = products.find((p) => p.id === item.productId);
     if (!product) return { ok: false, error: "ບໍ່ພົບສິນຄ້າ" };
+    // ຂອງໝົດ (ສະຕັອກ ≤ 0) → ຂາຍບໍ່ໄດ້
+    if (Number(product.stockQty) <= 0) {
+      return { ok: false, error: `ສິນຄ້າໝົດ ຂາຍບໍ່ໄດ້: ${product.name}` };
+    }
     let factor = 1;
     let unitName = product.baseUnit.name;
     if (item.unitId !== product.baseUnitId) {

@@ -158,6 +158,7 @@ export const zh: Dict = {
     scanOrSearch: "搜索商品 / 扫描条码",
     stockNotEnough: "库存不足 — 仅剩",
     stockWarnTitle: "有商品超出库存 — 库存将变为负数",
+    outOfStock: "缺货 — 无法销售",
     shippingInfo: "配送信息",
     paid: "已付款",
     partial: "部分付款",

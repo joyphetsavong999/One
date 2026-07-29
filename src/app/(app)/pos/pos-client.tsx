@@ -230,6 +230,11 @@ export function PosClient({
   }, 0);
 
   function addToCart(p: PosProduct, unitId?: string) {
+    // ຂອງໝົດ (ສະຕັອກ ≤ 0) → ຂາຍບໍ່ໄດ້
+    if (Number(p.stockQty) <= 0) {
+      toast.error(`${t.sale.outOfStock}: ${p.name}`);
+      return;
+    }
     const unitOptions = [
       {
         unitId: p.baseUnitId,
@@ -297,6 +302,12 @@ export function PosClient({
 
   function openPay() {
     if (cart.length === 0) return toast.error(t.sale.empty);
+    // ບລັອກ: ມີສິນຄ້າໝົດ (ສະຕັອກ ≤ 0) ໃນກະຕ່າ → ຂາຍບໍ່ໄດ້
+    const oos = cart.find((l) => {
+      const p = products.find((x) => x.id === l.productId);
+      return p && Number(p.stockQty) <= 0;
+    });
+    if (oos) return toast.error(`${t.sale.outOfStock}: ${oos.name}`);
     // ເຕືອນ (ບໍ່ບລັອກ) ຖ້າມີລາຍການຂາຍເກີນສະຕັອກ
     const overCount = cart.filter((l) => {
       const p = products.find((x) => x.id === l.productId);
@@ -433,8 +444,15 @@ export function PosClient({
               key={p.id}
               type="button"
               onClick={() => addToCart(p)}
-              className="rounded-lg border bg-card p-3 text-left transition-colors hover:bg-accent"
+              className={`relative rounded-lg border bg-card p-3 text-left transition-colors hover:bg-accent ${
+                Number(p.stockQty) <= 0 ? "opacity-60" : ""
+              }`}
             >
+              {Number(p.stockQty) <= 0 && (
+                <span className="absolute right-1.5 top-1.5 rounded bg-destructive px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                  ໝົດ
+                </span>
+              )}
               {p.image && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -444,7 +462,13 @@ export function PosClient({
                 />
               )}
               <div className="line-clamp-2 text-sm font-medium">{p.name}</div>
-              <div className="mt-1 text-xs text-muted-foreground">
+              <div
+                className={`mt-1 text-xs ${
+                  Number(p.stockQty) <= 0
+                    ? "font-semibold text-destructive"
+                    : "text-muted-foreground"
+                }`}
+              >
                 {formatQty(p.stockQty)} {p.baseUnit.name}
               </div>
               <div className="mt-1 text-sm font-semibold">

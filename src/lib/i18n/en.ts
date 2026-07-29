@@ -158,6 +158,7 @@ export const en: Dict = {
     scanOrSearch: "Search product / scan barcode",
     stockNotEnough: "Low stock — only",
     stockWarnTitle: "Some items exceed stock — stock will go negative",
+    outOfStock: "Out of stock — cannot sell",
     shippingInfo: "Delivery info",
     paid: "Paid",
     partial: "Partially paid",
