@@ -41,13 +41,41 @@ function alignCls(v: string | undefined) {
 /** ຈຸດໄຂ່ປາ ສຳລັບຊ່ອງທີ່ຍັງບໍ່ມີຂໍ້ມູນ (ໃຫ້ຄວາມຍາວເທົ່າກັນທຸກຊ່ອງ) */
 const BLANK = "................................";
 
+/** ປ້າຍພາສາຈີນ ພິມຄູ່ກັບລາວ (ຟອມ SKY ສອງພາສາ ລາວ+ຈີນ) */
+const CN = {
+  buyer: "客户名",
+  address: "地址",
+  phone: "电话",
+  transport: "运输",
+  vehicle: "车号",
+  date: "日期",
+  docNo: "编号",
+  seller: "销售员",
+  deliveryDate: "送货日期",
+  product: "商品",
+  unit: "单位",
+  qty: "数量",
+  weightPerUnit: "单重/公斤",
+  weightTotal: "总重/公斤",
+  unitPrice: "单价",
+  amount: "总价",
+  grandTotal: "合计",
+  signPayer: "付款",
+  signCashier: "收款人员",
+  signDeliverer: "送货员",
+  signReceiver: "收货员",
+  signApprover: "批准人",
+};
+
 /** ຊ່ອງເຊັນແບບຕາຕະລາງ: ຫົວຊ່ອງມີເສັ້ນຄັ່ນ, ເສັ້ນເຊັນ+ວັນທີຢູ່ລະດັບດຽວກັນທຸກຊ່ອງ */
 function SignBox({
   label,
+  labelCn,
   lines = 1,
   compact = false,
 }: {
   label: string;
+  labelCn?: string;
   lines?: number;
   compact?: boolean;
 }) {
@@ -55,6 +83,7 @@ function SignBox({
     <div className="flex flex-col">
       <div className="border-b border-black py-0.5 text-center font-medium">
         {label}
+        {labelCn && <span className="ml-1 text-[9px] font-normal">{labelCn}</span>}
       </div>
       {lines === 1 ? (
         <div className={`flex flex-1 flex-col justify-end px-1 text-center ${compact ? "py-1" : "py-2"}`}>
@@ -237,7 +266,7 @@ export function SaleDocument({
           <div
             className={`${compact ? "text-base" : "text-lg"} inline-block border-b-2 border-black px-6 font-bold`}
           >
-            {config.title}
+            {config.title} {config.titleCn}
           </div>
         </div>
       </div>
@@ -247,36 +276,36 @@ export function SaleDocument({
         className={`${compact ? "mt-2 gap-y-0.5" : "mt-4 gap-y-1"} grid grid-cols-2 gap-x-8`}
       >
         <div>
-          {t.doc.buyer}:{" "}
+          {CN.buyer} {t.doc.buyer}:{" "}
           <b>{sale.customer?.name ?? sale.customerName ?? t.customer.walkIn}</b>
         </div>
         <div>
-          {t.date}: {format(new Date(sale.createdAt), "dd/MM/yyyy")}
+          {CN.date} {t.date}: {format(new Date(sale.createdAt), "dd/MM/yyyy")}
         </div>
         <div>
-          {t.doc.address}:{" "}
+          {CN.address} {t.doc.address}:{" "}
           {sale.shipAddress ?? sale.customer?.address ?? BLANK}
         </div>
         <div>
-          {t.doc.docNo}: <b>{sale.code}</b>
+          {CN.docNo} {t.doc.docNo}: <b>{sale.code}</b>
         </div>
         <div>
-          {t.doc.phone}: {sale.shipPhone ?? sale.customer?.phone ?? BLANK}
+          {CN.phone} {t.doc.phone}: {sale.shipPhone ?? sale.customer?.phone ?? BLANK}
         </div>
         <div>
-          {t.doc.seller}: {sale.user.name}
+          {CN.seller} {t.doc.seller}: {sale.user.name}
         </div>
         <div>
-          {t.doc.transport}: {sale.transport ?? BLANK}
+          {CN.transport} {t.doc.transport}: {sale.transport ?? BLANK}
         </div>
         <div>
-          {t.doc.time}: {format(new Date(sale.createdAt), "HH:mm")}
+          时间 {t.doc.time}: {format(new Date(sale.createdAt), "HH:mm")}
         </div>
         <div>
-          {t.doc.vehicle}: {sale.vehicleNo ?? BLANK}
+          {CN.vehicle} {t.doc.vehicle}: {sale.vehicleNo ?? BLANK}
         </div>
         <div>
-          {t.sale.deliveryDate}:{" "}
+          {CN.deliveryDate} {t.sale.deliveryDate}:{" "}
           {sale.deliveryDate
             ? format(new Date(sale.deliveryDate), "dd/MM/yyyy")
             : BLANK}
@@ -293,23 +322,50 @@ export function SaleDocument({
               ໂໝດຫຍໍ້: ບີບຖັນຕົວເລກ ຍົກບ່ອນກວ້າງໃຫ້ຊື່ສິນຄ້າ → ຊື່ບໍ່ຫັກ 3 ແຖວ */}
           <tr className="text-center">
             <th className={compact ? "w-8" : "w-10"}>{t.doc.no}</th>
-            <th>{t.doc.product}</th>
+            <th>
+              {t.doc.product}
+              <div className="text-[9px] font-normal leading-none opacity-70">
+                {CN.product}
+              </div>
+            </th>
             <th className={config.showPrices ? (compact ? "w-12" : "w-20") : "w-20"}>
               {t.doc.unit}
+              <div className="text-[9px] font-normal leading-none opacity-70">
+                {CN.unit}
+              </div>
             </th>
             <th className={config.showPrices ? (compact ? "w-12" : "w-20") : "w-16"}>
               {t.doc.qty}
+              <div className="text-[9px] font-normal leading-none opacity-70">
+                {CN.qty}
+              </div>
             </th>
             <th className={config.showPrices ? (compact ? "w-16" : "w-24") : "w-28"}>
               {t.doc.weightPerUnit}
+              <div className="text-[9px] font-normal leading-none opacity-70">
+                {CN.weightPerUnit}
+              </div>
             </th>
             <th className={config.showPrices ? (compact ? "w-16" : "w-24") : "w-28"}>
               {t.doc.weightTotal}
+              <div className="text-[9px] font-normal leading-none opacity-70">
+                {CN.weightTotal}
+              </div>
             </th>
             {config.showPrices && (
               <>
-                <th className={compact ? "w-20" : "w-24"}>{t.doc.unitPrice}</th>
-                <th className={compact ? "w-24" : "w-28"}>{amountHdr}</th>
+                <th className={compact ? "w-20" : "w-24"}>
+                  {t.doc.unitPrice}
+                  <div className="text-[9px] font-normal leading-none opacity-70">
+                    {CN.unitPrice}
+                  </div>
+                </th>
+                <th className={compact ? "w-24" : "w-28"}>
+                  {amountHdr}
+                  <div className="text-[9px] font-normal leading-none opacity-70">
+                    {CN.amount}
+                  </div>
+                </th>
               </>
             )}
           </tr>
@@ -355,7 +411,7 @@ export function SaleDocument({
           ))}
           <tr className="font-bold">
             <td colSpan={5} className="text-center">
-              {t.doc.grandTotal}
+              {t.doc.grandTotal} {CN.grandTotal}
             </td>
             <td className="text-right">
               {totalWeight > 0 ? formatQty(totalWeight) : "-"}
@@ -495,15 +551,16 @@ export function SaleDocument({
       >
         {config.showPaySignatures && (
           <>
-            <SignBox label={t.doc.signPayer} compact={compact} />
-            <SignBox label={t.doc.signCashier} compact={compact} />
+            <SignBox label={t.doc.signPayer} labelCn={CN.signPayer} compact={compact} />
+            <SignBox label={t.doc.signCashier} labelCn={CN.signCashier} compact={compact} />
           </>
         )}
-        <SignBox label={t.doc.signDeliverer} lines={3} compact={compact} />
-        <SignBox label={t.doc.signReceiver} compact={compact} />
+        <SignBox label={t.doc.signDeliverer} labelCn={CN.signDeliverer} lines={3} compact={compact} />
+        <SignBox label={t.doc.signReceiver} labelCn={CN.signReceiver} compact={compact} />
         <div className="flex flex-col">
           <div className="border-b border-black py-0.5 text-center font-medium">
             {t.doc.signApprover}
+            <span className="ml-1 text-[9px] font-normal">{CN.signApprover}</span>
           </div>
           <div className={`px-1 text-left ${compact ? "space-y-1.5 py-1" : "space-y-3 py-2"}`}>
             <div>{t.doc.signWarehouse}: ..................</div>
