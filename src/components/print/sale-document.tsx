@@ -114,6 +114,7 @@ export function SaleDocument({
   compact: compactProp,
   currency = "LAK",
   branch = "1",
+  fontSize,
 }: {
   sale: PrintSale;
   settings: ShopSettings;
@@ -125,6 +126,8 @@ export function SaleDocument({
   currency?: "LAK" | "THB" | "USD";
   /** ຫົວສາຂາ: "1" = ຫຼັກ, "2" = ສາຂາ 2 (doc_addr2/doc_phone2) */
   branch?: "1" | "2";
+  /** ປັບຂະໜາດຟອນເອກະສານຈາກແຖບພິມ (ທັບ doc_font_size ຊົ່ວຄາວ) */
+  fontSize?: "xs" | "sm" | "md" | "lg" | "xl";
 }) {
   // ນ້ຳໜັກ: weightPerUnit ເປັນ ກກ./ຫົວໜ່ວຍຖານ → ຄິດຕໍ່ຫົວໜ່ວຍທີ່ຂາຍ + ລວມ
   const rows = sale.items.map((item) => {
@@ -206,13 +209,19 @@ export function SaleDocument({
           : "[font-family:var(--font-phetsarath),sans-serif]";
   // ລາຍການຫຼາຍກວ່າ 12 ແຖວ → ຫຍໍ້ອັດຕະໂນມັດ ໃຫ້ຈົບໃນໜ້າດຽວ (ຮອດ ~30 ແຖວ)
   const compact = compactProp ?? rows.length > 12;
-  const sizeCls = compact
-    ? "text-[11px] leading-snug"
-    : settings.doc_font_size === "sm"
-      ? "text-xs"
-      : settings.doc_font_size === "lg"
-        ? "text-base"
-        : "text-sm";
+  // ຂະໜາດຟອນ: ປຸ່ມ A−/A+ (fontSize) ທັບກ່ອນ, ບໍ່ດັ່ງນັ້ນໃຊ້ compact/ຕັ້ງຄ່າ
+  const SIZE_MAP: Record<string, string> = {
+    xs: "text-[11px] leading-snug",
+    sm: "text-xs",
+    md: "text-sm",
+    lg: "text-base",
+    xl: "text-lg",
+  };
+  const sizeCls = fontSize
+    ? SIZE_MAP[fontSize]
+    : compact
+      ? "text-[11px] leading-snug"
+      : SIZE_MAP[settings.doc_font_size] ?? "text-sm";
   const cellPad = compact
     ? "[&_td]:px-1 [&_td]:py-0.5 [&_th]:px-1 [&_th]:py-0.5 [&_td]:leading-tight"
     : "[&_td]:px-1.5 [&_td]:py-1 [&_th]:px-1.5 [&_th]:py-1";

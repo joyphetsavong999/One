@@ -14,14 +14,23 @@ export default async function QuotePrintPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ compact?: string; cur?: string; branch?: string }>;
+  searchParams: Promise<{
+    compact?: string;
+    cur?: string;
+    branch?: string;
+    fs?: string;
+  }>;
 }) {
   const { id } = await params;
-  const { compact, cur, branch } = await searchParams;
+  const { compact, cur, branch, fs } = await searchParams;
   const compactOverride =
     compact === "1" ? true : compact === "0" ? false : undefined;
   const currency = cur === "THB" || cur === "USD" ? cur : "LAK";
   const branchSel = branch === "2" ? "2" : "1";
+  const FONT_SIZES = ["xs", "sm", "md", "lg", "xl"] as const;
+  const fontSize = (FONT_SIZES as readonly string[]).includes(fs ?? "")
+    ? (fs as (typeof FONT_SIZES)[number])
+    : undefined;
   const [quote, settings, rates] = await Promise.all([
     prisma.quotation.findUnique({
       where: { id },
@@ -99,6 +108,8 @@ export default async function QuotePrintPage({
         autoCompact={quote.items.length > 12}
         showCurrency
         hasBranch2={!!settings.doc_addr2}
+        showFontSize
+        defaultFontSize={settings.doc_font_size}
       />
       <div className="py-6 print:py-0">
         <div className="mx-auto max-w-[210mm] shadow print:shadow-none">
@@ -110,6 +121,7 @@ export default async function QuotePrintPage({
             compact={compactOverride}
             currency={currency}
             branch={branchSel}
+            fontSize={fontSize}
           />
         </div>
       </div>

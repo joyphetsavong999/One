@@ -21,6 +21,8 @@ export function PrintToolbar({
   autoCompact = false,
   showCurrency = false,
   hasBranch2 = false,
+  showFontSize = false,
+  defaultFontSize = "md",
 }: {
   basePath: string; // ເຊັ່ນ /sales/xxx/print
   active: DocType;
@@ -31,6 +33,10 @@ export function PrintToolbar({
   showCurrency?: boolean;
   /** ມີທີ່ຢູ່ສາຂາ 2 ໃນຕັ້ງຄ່າ → ສະແດງປຸ່ມສະຫຼັບຫົວສາຂາ */
   hasBranch2?: boolean;
+  /** ສະແດງປຸ່ມ A− / A+ ປັບຂະໜາດຟອນເອກະສານ */
+  showFontSize?: boolean;
+  /** ຂະໜາດຟອນເລີ່ມຕົ້ນ (doc_font_size) ເມື່ອຍັງບໍ່ໄດ້ກົດ A−/A+ */
+  defaultFontSize?: string;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -38,6 +44,11 @@ export function PrintToolbar({
   const compactOn = compactParam !== null ? compactParam === "1" : autoCompact;
   const curOn = searchParams.get("cur") || "LAK";
   const branchOn = searchParams.get("branch") === "2";
+  const FONT_LEVELS = ["xs", "sm", "md", "lg", "xl"];
+  const fsIdx = Math.max(
+    0,
+    FONT_LEVELS.indexOf(searchParams.get("fs") ?? defaultFontSize)
+  );
 
   // ສ້າງ URL ໃໝ່ໂດຍຮັກສາ param ເດີມໄວ້ ແລ້ວທັບສະເພາະທີ່ສົ່ງມາ (null = ລົບ)
   const withParams = (over: Record<string, string | null>) => {
@@ -105,6 +116,25 @@ export function PrintToolbar({
             {branchOn ? "ສາຂາ 2" : "ຫົວຫຼັກ"}
           </Link>
         </Button>
+      )}
+
+      {showFontSize && active !== "receipt" && (
+        <div className="flex gap-1" title="ຂະໜາດຟອນເອກະສານ">
+          <Button asChild size="sm" variant="outline">
+            <Link href={withParams({ fs: FONT_LEVELS[Math.max(0, fsIdx - 1)] })}>
+              <span className="text-xs">ก</span>−
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link
+              href={withParams({
+                fs: FONT_LEVELS[Math.min(FONT_LEVELS.length - 1, fsIdx + 1)],
+              })}
+            >
+              <span className="text-base">ก</span>+
+            </Link>
+          </Button>
+        </div>
       )}
 
       <Button size="sm" className="ml-auto" onClick={() => window.print()}>
