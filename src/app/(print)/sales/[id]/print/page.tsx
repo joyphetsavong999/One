@@ -40,7 +40,7 @@ export default async function SalePrintPage({
         user: { select: { name: true } },
         items: {
           include: {
-            product: { select: { name: true, weightPerUnit: true } },
+            product: { select: { name: true, size: true, weightPerUnit: true } },
           },
         },
       },

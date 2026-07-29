@@ -29,7 +29,7 @@ export type PrintSale = {
     unitPrice: string;
     total: string;
     weightActual?: string | null; // ນ້ຳໜັກຊັ່ງຈິງ (ຖ້າມີ → ໃຊ້ແທນນ້ຳໜັກຄິດ)
-    product: { name: string; weightPerUnit: string | null };
+    product: { name: string; size?: string | null; weightPerUnit: string | null };
   }[];
 };
 
@@ -53,9 +53,10 @@ const CN = {
   seller: "销售员",
   deliveryDate: "送货日期",
   product: "商品",
-  unit: "单位",
-  qty: "数量",
-  weightPerUnit: "单重/公斤",
+  size: "尺寸",
+  bundles: "捆数",
+  pieces: "根数",
+  weightPerUnit: "根重/公斤",
   weightTotal: "总重/公斤",
   unitPrice: "单价",
   amount: "总价",
@@ -139,9 +140,12 @@ export function SaleDocument({
         : w !== null
           ? w * qtyBase
           : null;
-    const weightPerSoldUnit =
-      weightTotal !== null && qty > 0 ? weightTotal / qty : null;
-    return { item, weightPerSoldUnit, weightTotal };
+    // ນ້ຳໜັກ/ເສັ້ນ (ຕໍ່ຫົວໜ່ວຍຖານ): ຖ້າມີນ້ຳໜັກຈິງ → ສະເລ່ຍ, ບໍ່ດັ່ງນັ້ນ = w
+    const weightPerPiece =
+      weightTotal !== null && qtyBase > 0 ? weightTotal / qtyBase : w;
+    // ຈ/ນມັດ: ຂາຍເປັນຫົວໜ່ວຍລວມ (qtyBase ≠ qty) → ຈຳນວນມັດ; ຂາຍເປັນຫົວໜ່ວຍຖານ → ວ່າງ
+    const bundles = qtyBase !== qty ? qty : null;
+    return { item, weightPerPiece, weightTotal, bundles, pieces: qtyBase };
   });
   const totalWeight = rows.reduce((sum, r) => sum + (r.weightTotal ?? 0), 0);
   const total = Number(sale.total);
@@ -328,25 +332,31 @@ export function SaleDocument({
                 {CN.product}
               </div>
             </th>
-            <th className={config.showPrices ? (compact ? "w-12" : "w-20") : "w-20"}>
-              {t.doc.unit}
+            <th className={compact ? "w-14" : "w-20"}>
+              ຂະໜາດ
               <div className="text-[9px] font-normal leading-none opacity-70">
-                {CN.unit}
+                {CN.size}
               </div>
             </th>
-            <th className={config.showPrices ? (compact ? "w-12" : "w-20") : "w-16"}>
-              {t.doc.qty}
+            <th className={compact ? "w-10" : "w-14"}>
+              ຈ/ນມັດ
               <div className="text-[9px] font-normal leading-none opacity-70">
-                {CN.qty}
+                {CN.bundles}
               </div>
             </th>
-            <th className={config.showPrices ? (compact ? "w-16" : "w-24") : "w-28"}>
-              {t.doc.weightPerUnit}
+            <th className={compact ? "w-10" : "w-14"}>
+              ຈ/ນເສັ້ນ
+              <div className="text-[9px] font-normal leading-none opacity-70">
+                {CN.pieces}
+              </div>
+            </th>
+            <th className={compact ? "w-14" : "w-20"}>
+              ນ້ຳໜັກ/ເສັ້ນ
               <div className="text-[9px] font-normal leading-none opacity-70">
                 {CN.weightPerUnit}
               </div>
             </th>
-            <th className={config.showPrices ? (compact ? "w-16" : "w-24") : "w-28"}>
+            <th className={compact ? "w-16" : "w-24"}>
               {t.doc.weightTotal}
               <div className="text-[9px] font-normal leading-none opacity-70">
                 {CN.weightTotal}
@@ -371,23 +381,30 @@ export function SaleDocument({
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ item, weightPerSoldUnit, weightTotal }, i) => (
+          {rows.map(({ item, weightPerPiece, weightTotal, bundles, pieces }, i) => (
             <tr key={item.id}>
               <td className="text-center">{i + 1}</td>
               <td className="whitespace-normal wrap-break-word">
                 {item.product.name}
               </td>
-              <td className="text-center">{item.unitName}</td>
-              <td className="text-right">{formatQty(item.qty)}</td>
+              <td className="text-center">{item.product.size ?? ""}</td>
+              <td className="text-center">
+                {bundles !== null ? formatQty(bundles) : ""}
+              </td>
+              <td className="text-center">{formatQty(pieces)}</td>
               <td className="text-right">
-                {weightPerSoldUnit !== null ? formatQty(weightPerSoldUnit) : ""}
+                {weightPerPiece !== null ? formatQty(weightPerPiece) : ""}
               </td>
               <td className="text-right">
                 {weightTotal !== null ? formatQty(weightTotal) : ""}
               </td>
               {config.showPrices && (
                 <>
-                  <td className="text-right">{curMoney(item.unitPrice)}</td>
+                  <td className="text-right">
+                    {pieces > 0
+                      ? curMoney(Number(item.total) / pieces)
+                      : curMoney(item.unitPrice)}
+                  </td>
                   <td className="text-right">{curMoney(item.total)}</td>
                 </>
               )}
@@ -401,6 +418,7 @@ export function SaleDocument({
               <td />
               <td />
               <td />
+              <td />
               {config.showPrices && (
                 <>
                   <td />
@@ -410,7 +428,7 @@ export function SaleDocument({
             </tr>
           ))}
           <tr className="font-bold">
-            <td colSpan={5} className="text-center">
+            <td colSpan={6} className="text-center">
               {t.doc.grandTotal} {CN.grandTotal}
             </td>
             <td className="text-right">

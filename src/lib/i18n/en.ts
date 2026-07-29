@@ -73,6 +73,7 @@ export const en: Dict = {
     sku: "SKU",
     barcode: "Barcode",
     name: "Product name",
+    size: "Size",
     category: "Category",
     baseUnit: "Base unit",
     weightPerUnit: "Weight/unit (kg)",

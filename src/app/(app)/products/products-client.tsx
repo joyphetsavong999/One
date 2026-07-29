@@ -48,6 +48,7 @@ export type ProductRow = {
   sku: string;
   barcode: string | null;
   name: string;
+  size: string | null;
   categoryId: string;
   baseUnitId: string;
   weightPerUnit: string | null;
@@ -80,6 +81,7 @@ type ProductForm = {
   sku: string;
   barcode: string;
   name: string;
+  size: string;
   categoryId: string;
   baseUnitId: string;
   weightPerUnit: string;
@@ -95,6 +97,7 @@ const EMPTY_FORM: ProductForm = {
   sku: "",
   barcode: "",
   name: "",
+  size: "",
   categoryId: "",
   baseUnitId: "",
   weightPerUnit: "",
@@ -174,6 +177,7 @@ export function ProductsClient({
       sku: p.sku,
       barcode: p.barcode ?? "",
       name: p.name,
+      size: p.size ?? "",
       categoryId: p.categoryId,
       baseUnitId: p.baseUnitId,
       weightPerUnit: p.weightPerUnit ?? "",
@@ -360,13 +364,23 @@ export function ProductsClient({
                 />
               </div>
             </div>
-            <div className="space-y-1.5">
-              <Label>{t.product.name}</Label>
-              <Input
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                required
-              />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>{t.product.name}</Label>
+                <Input
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>{t.product.size}</Label>
+                <Input
+                  value={form.size}
+                  placeholder="12mm*10m"
+                  onChange={(e) => setForm({ ...form, size: e.target.value })}
+                />
+              </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">

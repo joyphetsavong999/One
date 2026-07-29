@@ -78,6 +78,7 @@ model Product {
   sku        String  @unique
   barcode    String? @unique
   name       String
+  size       String? // ຂະໜາດ (ພິມໃນຄໍລຳ ຂะໜาด尺寸) — ເຊັ່ນ 12mm*10m
   categoryId String
   baseUnitId String // ຫົວໜ່ວຍຖານທີ່ໃຊ້ເກັບສະຕັອກ
 

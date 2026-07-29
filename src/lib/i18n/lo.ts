@@ -76,6 +76,7 @@ export const t = {
     sku: "ລະຫັດສິນຄ້າ",
     barcode: "ບາໂຄດ",
     name: "ຊື່ສິນຄ້າ",
+    size: "ຂະໜາດ",
     category: "ໝວດສິນຄ້າ",
     baseUnit: "ຫົວໜ່ວຍຖານ",
     weightPerUnit: "ນ້ຳໜັກ/ຫົວໜ່ວຍ (ກກ.)",

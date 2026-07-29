@@ -73,6 +73,7 @@ export const zh: Dict = {
     sku: "商品编码",
     barcode: "条码",
     name: "商品名称",
+    size: "尺寸",
     category: "分类",
     baseUnit: "基本单位",
     weightPerUnit: "单位重量（kg）",

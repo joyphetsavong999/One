@@ -33,6 +33,7 @@ export default async function QuotePrintPage({
             product: {
               select: {
                 name: true,
+                size: true,
                 weightPerUnit: true,
                 baseUnitId: true,
                 units: { select: { unitId: true, factor: true } },
@@ -82,6 +83,7 @@ export default async function QuotePrintPage({
         total: it.total.toString(),
         product: {
           name: it.product.name,
+          size: it.product.size ?? null,
           weightPerUnit: it.product.weightPerUnit?.toString() ?? null,
         },
       };

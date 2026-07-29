@@ -16,6 +16,7 @@ const productSchema = z.object({
   sku: z.string().trim().min(1),
   barcode: z.string().trim().optional(),
   name: z.string().trim().min(1),
+  size: z.string().trim().optional(),
   categoryId: z.string().min(1),
   baseUnitId: z.string().min(1),
   weightPerUnit: z.coerce.number().min(0).optional(),
@@ -32,6 +33,7 @@ export type ProductInput = {
   sku: string;
   barcode?: string;
   name: string;
+  size?: string;
   categoryId: string;
   baseUnitId: string;
   weightPerUnit?: number | string;
@@ -56,6 +58,7 @@ export async function saveProduct(input: ProductInput): Promise<ActionResult> {
   const data = {
     ...p,
     barcode: p.barcode || null,
+    size: p.size || null,
     weightPerUnit: p.weightPerUnit ?? null,
     image: p.image || null,
   };
