@@ -74,6 +74,8 @@ export const zh: Dict = {
     barcode: "条码",
     name: "商品名称",
     size: "尺寸",
+    description: "详情 / 用途",
+    descriptionHint: "例如：用于结构、柱子、浇筑工程…",
     category: "分类",
     baseUnit: "基本单位",
     weightPerUnit: "单位重量（kg）",

@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -50,6 +51,7 @@ export type ProductRow = {
   barcode: string | null;
   name: string;
   size: string | null;
+  description: string | null;
   categoryId: string;
   baseUnitId: string;
   weightPerUnit: string | null;
@@ -83,6 +85,7 @@ type ProductForm = {
   barcode: string;
   name: string;
   size: string;
+  description: string;
   categoryId: string;
   baseUnitId: string;
   weightPerUnit: string;
@@ -99,6 +102,7 @@ const EMPTY_FORM: ProductForm = {
   barcode: "",
   name: "",
   size: "",
+  description: "",
   categoryId: "",
   baseUnitId: "",
   weightPerUnit: "",
@@ -179,6 +183,7 @@ export function ProductsClient({
       barcode: p.barcode ?? "",
       name: p.name,
       size: p.size ?? "",
+      description: p.description ?? "",
       categoryId: p.categoryId,
       baseUnitId: p.baseUnitId,
       weightPerUnit: p.weightPerUnit ?? "",
@@ -383,6 +388,17 @@ export function ProductsClient({
                   onChange={(e) => setForm({ ...form, size: e.target.value })}
                 />
               </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t.product.description}</Label>
+              <Textarea
+                rows={2}
+                value={form.description}
+                placeholder={t.product.descriptionHint}
+                onChange={(e) =>
+                  setForm({ ...form, description: e.target.value })
+                }
+              />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">

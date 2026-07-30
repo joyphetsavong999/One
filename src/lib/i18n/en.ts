@@ -74,6 +74,8 @@ export const en: Dict = {
     barcode: "Barcode",
     name: "Product name",
     size: "Size",
+    description: "Details / usage",
+    descriptionHint: "e.g. for structures, columns, casting work...",
     category: "Category",
     baseUnit: "Base unit",
     weightPerUnit: "Weight/unit (kg)",

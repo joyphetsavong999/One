@@ -77,6 +77,8 @@ export const t = {
     barcode: "ບາໂຄດ",
     name: "ຊື່ສິນຄ້າ",
     size: "ຂະໜາດ",
+    description: "ລາຍລະອຽດ / ໃຊ້ກັບงาน",
+    descriptionHint: "ເຊັ່ນ ໃຊ້ກັບໂຄງສ້າງ, ເສົາເຫຼັກ, ງານຫຼໍ່...",
     category: "ໝວດສິນຄ້າ",
     baseUnit: "ຫົວໜ່ວຍຖານ",
     weightPerUnit: "ນ້ຳໜັກ/ຫົວໜ່ວຍ (ກກ.)",

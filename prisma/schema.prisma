@@ -79,6 +79,7 @@ model Product {
   barcode    String? @unique
   name       String
   size       String? // ຂະໜາດ (ພິມໃນຄໍລຳ ຂะໜาด尺寸) — ເຊັ່ນ 12mm*10m
+  description String? // ລາຍລະອຽດ/ໃຊ້ກັບงาน อะไร — ສະແດງໃນ POS
   categoryId String
   baseUnitId String // ຫົວໜ່ວຍຖານທີ່ໃຊ້ເກັບສະຕັອກ
 
