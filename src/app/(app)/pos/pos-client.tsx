@@ -506,18 +506,23 @@ export function PosClient({
                     : st <= min
                       ? "bg-amber-500"
                       : "bg-green-500";
+                const out = st <= 0;
                 return (
                   <button
                     key={p.id}
                     type="button"
+                    disabled={out}
                     // onMouseDown = ເຮັດກ່ອນ blur → ເລືອກໄດ້ກ່ອນ dropdown ປິດ
                     onMouseDown={(e) => {
                       e.preventDefault();
+                      if (out) return; // ຂອງໝົດ → ກົດບໍ່ໄດ້ (ບໍ່ເດ້ງ error)
                       addToCart(p);
                       setQuery("");
                       setSearchOpen(false);
                     }}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+                    className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${
+                      out ? "cursor-not-allowed opacity-50" : "hover:bg-accent"
+                    }`}
                   >
                     <ProductThumb
                       src={p.image}
@@ -526,9 +531,15 @@ export function PosClient({
                     />
                     <span className={`size-1.5 shrink-0 rounded-full ${dot}`} />
                     <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                      {formatQty(p.stockQty)} {p.baseUnit.name}
-                    </span>
+                    {out ? (
+                      <span className="shrink-0 text-xs font-medium text-destructive">
+                        {t.sale.outOfStockShort}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                        {formatQty(p.stockQty)} {p.baseUnit.name}
+                      </span>
+                    )}
                     <span className="shrink-0 text-sm font-medium tabular-nums">
                       {formatMoney(p.sellPrice)} ₭
                     </span>
@@ -584,8 +595,11 @@ export function PosClient({
                 key={p.id}
                 type="button"
                 onClick={() => addToCart(p)}
-                className={`flex flex-col rounded-lg border bg-card p-2.5 text-left transition-colors hover:bg-accent ${
-                  stock <= 0 ? "opacity-60" : ""
+                disabled={stock <= 0}
+                className={`flex flex-col rounded-lg border bg-card p-2.5 text-left transition-colors ${
+                  stock <= 0
+                    ? "cursor-not-allowed opacity-60"
+                    : "hover:bg-accent"
                 }`}
               >
                 {/* ຮູບ (ຫຼື placeholder) + ປ້າຍ ⭐ຂາຍດີ / ໝົດ ວາງທັບມຸມ */}
