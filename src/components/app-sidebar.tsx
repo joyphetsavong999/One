@@ -1,13 +1,11 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { PanelLeftClose, PanelLeftOpen, Warehouse } from "lucide-react";
+import { Warehouse } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { navGroupsForRole } from "@/lib/nav";
 import { ShopLogo } from "@/components/shop-logo";
-import { Button } from "@/components/ui/button";
 import { useT } from "@/lib/i18n/client";
 import type { AppRole } from "@/types/next-auth";
 
@@ -16,15 +14,8 @@ export function AppSidebar({ role }: { role: AppRole }) {
   const groups = navGroupsForRole(role);
   const t = useT();
 
-  // ໜ້າຂາຍ (POS) → ຫຍໍ້ເມນູອັດຕະໂນມັດ ໃຫ້ພື້ນທີ່ສິນຄ້າກວ້າງຂຶ້ນ
-  const isPos = pathname.startsWith("/pos");
-  // override ສະເພາະ path ປັດຈຸບັນ (ກົດເອງ) — ປ່ຽນໜ້າແລ້ວກັບໄປໃຊ້ຄ່າເລີ່ມຕົ້ນ (ບໍ່ໃຊ້ effect)
-  const [override, setOverride] = useState<{
-    path: string;
-    collapsed: boolean;
-  } | null>(null);
-  const collapsed = override?.path === pathname ? override.collapsed : isPos;
-  const toggle = () => setOverride({ path: pathname, collapsed: !collapsed });
+  // ໜ້າຂາຍ (POS) → ຫຍໍ້ເມນູເປັນແຖບໄອຄອນ ໃຫ້ພື້ນທີ່ສິນຄ້າກວ້າງຂຶ້ນ (ອັດຕະໂນມັດ)
+  const collapsed = pathname.startsWith("/pos");
 
   if (collapsed) {
     return (
@@ -33,15 +24,6 @@ export function AppSidebar({ role }: { role: AppRole }) {
           className="size-8 shrink-0 rounded object-contain"
           fallback={<Warehouse className="size-5" />}
         />
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={toggle}
-          aria-label={t.menu.groupMain}
-          title={t.appName}
-        >
-          <PanelLeftOpen className="size-5" />
-        </Button>
         {/* icon-only rail — ຍັງກົດໄປໜ້າອື່ນໄດ້ (ບໍ່ຫາຍ) */}
         <nav className="flex flex-1 flex-col items-center gap-1 overflow-y-auto">
           {groups.map((group, gi) => (
@@ -82,15 +64,6 @@ export function AppSidebar({ role }: { role: AppRole }) {
           fallback={<Warehouse className="size-5" />}
         />
         <span className="truncate">{t.appName}</span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="ml-auto shrink-0"
-          onClick={toggle}
-          aria-label={t.menu.groupMain}
-        >
-          <PanelLeftClose className="size-4" />
-        </Button>
       </div>
       <nav className="flex-1 overflow-y-auto px-3 py-2">
         {groups.map((group) => (
