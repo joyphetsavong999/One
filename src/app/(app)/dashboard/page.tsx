@@ -1,6 +1,14 @@
 import Link from "next/link";
 import { format } from "date-fns";
-import { FileText, TriangleAlert, Wallet } from "lucide-react";
+import {
+  Boxes,
+  Coins,
+  FileText,
+  ReceiptText,
+  TrendingUp,
+  TriangleAlert,
+  Wallet,
+} from "lucide-react";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { Badge } from "@/components/ui/badge";
@@ -83,13 +91,50 @@ export default async function DashboardPage() {
     Number(debtAgg._sum.total ?? 0) - Number(debtAgg._sum.paidAmount ?? 0);
 
   const stats = [
-    { label: t.dashboard.todaySales, value: `${formatMoney(todayTotal)} ₭` },
+    {
+      label: t.dashboard.todaySales,
+      value: `${formatMoney(todayTotal)} ₭`,
+      Icon: Coins,
+      iconBg: "bg-blue-500/10",
+      iconColor: "text-blue-600 dark:text-blue-400",
+      valueColor: "",
+    },
     ...(isOwner
-      ? [{ label: t.dashboard.todayProfit, value: `${formatMoney(todayProfit)} ₭` }]
+      ? [
+          {
+            label: t.dashboard.todayProfit,
+            value: `${formatMoney(todayProfit)} ₭`,
+            Icon: TrendingUp,
+            iconBg: "bg-green-500/10",
+            iconColor: "text-green-600 dark:text-green-400",
+            valueColor: "",
+          },
+        ]
       : []),
-    { label: t.dashboard.billCount, value: String(todaySales.length) },
-    { label: t.dashboard.lowStockCount, value: String(lowStockCount) },
-    { label: t.dashboard.totalDebt, value: `${formatMoney(totalDebt)} ₭` },
+    {
+      label: t.dashboard.billCount,
+      value: String(todaySales.length),
+      Icon: ReceiptText,
+      iconBg: "bg-slate-500/10",
+      iconColor: "text-slate-600 dark:text-slate-400",
+      valueColor: "",
+    },
+    {
+      label: t.dashboard.lowStockCount,
+      value: String(lowStockCount),
+      Icon: Boxes,
+      iconBg: "bg-amber-500/10",
+      iconColor: "text-amber-600 dark:text-amber-500",
+      valueColor: lowStockCount > 0 ? "text-amber-600 dark:text-amber-500" : "",
+    },
+    {
+      label: t.dashboard.totalDebt,
+      value: `${formatMoney(totalDebt)} ₭`,
+      Icon: Wallet,
+      iconBg: "bg-red-500/10",
+      iconColor: "text-red-600 dark:text-red-400",
+      valueColor: totalDebt > 0 ? "text-red-600 dark:text-red-400" : "",
+    },
   ];
 
   return (
@@ -99,9 +144,20 @@ export default async function DashboardPage() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {stats.map((s) => (
           <Card key={s.label}>
-            <CardContent className="p-4">
-              <div className="text-sm text-muted-foreground">{s.label}</div>
-              <div className="mt-1 text-xl font-bold">{s.value}</div>
+            <CardContent className="flex items-center gap-3 p-4">
+              <div
+                className={`flex size-10 shrink-0 items-center justify-center rounded-full ${s.iconBg}`}
+              >
+                <s.Icon className={`size-5 ${s.iconColor}`} />
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-xs text-muted-foreground">
+                  {s.label}
+                </div>
+                <div className={`mt-0.5 truncate text-lg font-bold ${s.valueColor}`}>
+                  {s.value}
+                </div>
+              </div>
             </CardContent>
           </Card>
         ))}
