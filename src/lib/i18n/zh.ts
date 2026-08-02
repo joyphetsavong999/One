@@ -160,6 +160,7 @@ export const zh: Dict = {
     empty: "购物车还没有商品",
     scanOrSearch: "搜索商品 / 扫描条码",
     loosePieces: "散根",
+    outOfStockShort: "缺货",
     stockNotEnough: "库存不足 — 仅剩",
     stockWarnTitle: "有商品超出库存 — 库存将变为负数",
     outOfStock: "缺货 — 无法销售",

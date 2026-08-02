@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useTransition } from "react";
-import { Plus, Search, ShoppingCart, Trash2, X } from "lucide-react";
+import { Package, Plus, Search, ShoppingCart, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -33,6 +33,29 @@ import {
 import { useT } from "@/lib/i18n/client";
 
 type Tier = "RETAIL" | "WHOLESALE_CASH" | "WHOLESALE_CREDIT" | "PROJECT";
+
+/** ຮູບສິນຄ້າ — ບໍ່ມີຮູບ → ໄອຄອນ placeholder (ໃຫ້ທຸກໃບເປັນລະບຽບເທົ່າກັນ) */
+function ProductThumb({
+  src,
+  className,
+  iconCls = "size-5",
+}: {
+  src: string | null;
+  className?: string;
+  iconCls?: string;
+}) {
+  if (src) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={src} alt="" className={`object-cover ${className ?? ""}`} />;
+  }
+  return (
+    <div
+      className={`flex items-center justify-center bg-muted text-muted-foreground ${className ?? ""}`}
+    >
+      <Package className={iconCls} />
+    </div>
+  );
+}
 
 type PosProduct = {
   id: string;
@@ -496,6 +519,11 @@ export function PosClient({
                     }}
                     className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
                   >
+                    <ProductThumb
+                      src={p.image}
+                      className="size-8 shrink-0 rounded"
+                      iconCls="size-4"
+                    />
                     <span className={`size-1.5 shrink-0 rounded-full ${dot}`} />
                     <span className="min-w-0 flex-1 truncate">{p.name}</span>
                     <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -560,36 +588,26 @@ export function PosClient({
                   stock <= 0 ? "opacity-60" : ""
                 }`}
               >
-                {p.image && (
-                  <div className="relative mb-2">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={p.image}
-                      alt=""
-                      className="h-20 w-full rounded object-cover"
-                    />
-                    {hotSet.has(p.id) && (
+                {/* ຮູບ (ຫຼື placeholder) + ປ້າຍ ⭐ຂາຍດີ / ໝົດ ວາງທັບມຸມ */}
+                <div className="relative mb-2">
+                  <ProductThumb
+                    src={p.image}
+                    className="h-24 w-full rounded"
+                    iconCls="size-8"
+                  />
+                  {/* ໝົດ ສຳຄັນກວ່າ → ຖ້າໝົດ ບໍ່ຕ້ອງໂຊວ໌ ⭐ (ກັນປ້າຍຊ້ອນກັນ) */}
+                  {state === "out" ? (
+                    <span className="absolute left-1 top-1 rounded bg-destructive px-1.5 py-0.5 text-[10px] font-semibold text-white shadow">
+                      ໝົດ
+                    </span>
+                  ) : (
+                    hotSet.has(p.id) && (
                       <span className="absolute left-1 top-1 rounded bg-amber-500 px-1 py-0.5 text-[10px] font-semibold text-white shadow">
                         ⭐ ຂາຍດີ
                       </span>
-                    )}
-                  </div>
-                )}
-                {/* ປ້າຍ — ແຖວແຍກ ບໍ່ທັບຊື່ສິນຄ້າ */}
-                {(state === "out" || (!p.image && hotSet.has(p.id))) && (
-                  <div className="mb-1 flex flex-wrap gap-1">
-                    {!p.image && hotSet.has(p.id) && (
-                      <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                        ⭐ ຂາຍດີ
-                      </span>
-                    )}
-                    {state === "out" && (
-                      <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                        ໝົດ
-                      </span>
-                    )}
-                  </div>
-                )}
+                    )
+                  )}
+                </div>
                 <div className="line-clamp-2 text-sm font-medium leading-snug">
                   {p.name}
                 </div>
@@ -602,10 +620,19 @@ export function PosClient({
                   className={`mt-1.5 flex items-center gap-1 text-xs font-medium ${stockTextCls}`}
                 >
                   <span className={`size-1.5 shrink-0 rounded-full ${dotCls}`} />
-                  <span className="tabular-nums">{formatQty(p.stockQty)}</span>
-                  {p.baseUnit.name}
+                  {/* ໝົດ → ໂຊວ໌ "ໝົດ" ບໍ່ໂຊວ໌ຕົວເລກຕິດລົບ (ເຂົ້າໃຈງ່າຍ) */}
+                  {state === "out" ? (
+                    <span>{t.sale.outOfStockShort}</span>
+                  ) : (
+                    <>
+                      <span className="tabular-nums">
+                        {formatQty(p.stockQty)}
+                      </span>
+                      {p.baseUnit.name}
+                    </>
+                  )}
                 </div>
-                <div className="mt-1 text-sm font-bold tabular-nums">
+                <div className="mt-1 whitespace-nowrap text-sm font-bold tabular-nums">
                   {formatMoney(p.sellPrice)} ₭
                 </div>
               </button>
@@ -647,8 +674,15 @@ export function PosClient({
                   : 0;
               return (
               <div key={`${l.productId}-${l.unitId}`} className="rounded-lg border p-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="text-sm font-medium">{l.name}</div>
+                <div className="flex items-start gap-2">
+                  <ProductThumb
+                    src={prod?.image ?? null}
+                    className="size-9 shrink-0 rounded"
+                    iconCls="size-4"
+                  />
+                  <div className="min-w-0 flex-1 text-sm font-medium">
+                    {l.name}
+                  </div>
                   <Button
                     variant="ghost"
                     size="icon-sm"
