@@ -28,7 +28,7 @@ export function AppSidebar({ role }: { role: AppRole }) {
 
   if (collapsed) {
     return (
-      <aside className="hidden w-14 shrink-0 flex-col items-center gap-3 border-r bg-sidebar py-3 md:flex">
+      <aside className="hidden w-14 shrink-0 flex-col items-center gap-2 border-r bg-sidebar py-3 md:flex">
         <ShopLogo
           className="size-8 shrink-0 rounded object-contain"
           fallback={<Warehouse className="size-5" />}
@@ -42,6 +42,34 @@ export function AppSidebar({ role }: { role: AppRole }) {
         >
           <PanelLeftOpen className="size-5" />
         </Button>
+        {/* icon-only rail — ຍັງກົດໄປໜ້າອື່ນໄດ້ (ບໍ່ຫາຍ) */}
+        <nav className="flex flex-1 flex-col items-center gap-1 overflow-y-auto">
+          {groups.map((group, gi) => (
+            <div key={group.labelKey} className="flex flex-col items-center gap-1">
+              {gi > 0 && <div className="my-1 h-px w-6 bg-border" />}
+              {group.items.map((item) => {
+                const active =
+                  pathname === item.href || pathname.startsWith(item.href + "/");
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={t.menu[item.labelKey]}
+                    aria-label={t.menu[item.labelKey]}
+                    className={cn(
+                      "flex size-9 items-center justify-center rounded-full transition-colors",
+                      active
+                        ? "bg-primary/10 text-primary"
+                        : "text-sidebar-foreground hover:bg-sidebar-accent"
+                    )}
+                  >
+                    <item.icon className="size-5 shrink-0" />
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
       </aside>
     );
   }
