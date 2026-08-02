@@ -40,6 +40,14 @@ export type StaffRow = {
   profit: number;
 };
 
+export type CustomerRow = {
+  name: string;
+  bills: number;
+  total: number;
+  profit: number;
+  lastDate: string; // yyyy-MM-dd — ຊື້ຄັ້ງລ່າສຸດ
+};
+
 type SheetDef = { name: string; header: string[]; rows: (string | number)[][] };
 
 /** สร้างไฟล์ .xlsx หลายชีทแล้วดาวน์โหลด (โหลด lib ตอนกดเท่านั้น) */
@@ -104,6 +112,7 @@ export function ReportsClient({
   daily,
   topProducts,
   byStaff = [],
+  byCustomer = [],
   from,
   to,
   showProfit,
@@ -112,6 +121,7 @@ export function ReportsClient({
   daily: DailyRow[];
   topProducts: TopProductRow[];
   byStaff?: StaffRow[];
+  byCustomer?: CustomerRow[];
   from: string;
   to: string;
   showProfit: boolean;
@@ -219,6 +229,7 @@ export function ReportsClient({
             <TabsTrigger value="daily">{t.report.salesDaily}</TabsTrigger>
             <TabsTrigger value="monthly">{t.report.salesMonthly}</TabsTrigger>
             <TabsTrigger value="top">{t.report.topProducts}</TabsTrigger>
+            <TabsTrigger value="customer">{t.report.salesByCustomer}</TabsTrigger>
             <TabsTrigger value="staff">{t.report.salesByStaff}</TabsTrigger>
           </TabsList>
           <Button
@@ -280,6 +291,31 @@ export function ReportsClient({
                       : [s.name, s.bills, s.total]
                   ),
                 },
+                {
+                  name: t.report.salesByCustomer,
+                  header: showProfit
+                    ? [
+                        t.sale.customer,
+                        t.dashboard.billCount,
+                        t.total,
+                        t.report.avgPerBill,
+                        t.report.lastPurchase,
+                        t.report.profit,
+                      ]
+                    : [
+                        t.sale.customer,
+                        t.dashboard.billCount,
+                        t.total,
+                        t.report.avgPerBill,
+                        t.report.lastPurchase,
+                      ],
+                  rows: byCustomer.map((c) => {
+                    const avg = c.bills > 0 ? c.total / c.bills : 0;
+                    return showProfit
+                      ? [c.name, c.bills, c.total, avg, c.lastDate, c.profit]
+                      : [c.name, c.bills, c.total, avg, c.lastDate];
+                  }),
+                },
               ];
               downloadExcel(`report-${from}-${to}.xlsx`, sheets);
             }}
@@ -327,6 +363,49 @@ export function ReportsClient({
                     </TableCell>
                     {showProfit && (
                       <TableCell className="text-right">{formatMoney(s.profit)}</TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </TabsContent>
+        <TabsContent value="customer">
+          <div className="overflow-x-auto rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t.sale.customer}</TableHead>
+                  <TableHead className="text-right">{t.dashboard.billCount}</TableHead>
+                  <TableHead className="text-right">{t.total}</TableHead>
+                  <TableHead className="text-right">{t.report.avgPerBill}</TableHead>
+                  <TableHead className="text-right">{t.report.lastPurchase}</TableHead>
+                  {showProfit && (
+                    <TableHead className="text-right">{t.report.profit}</TableHead>
+                  )}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {byCustomer.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center text-muted-foreground">
+                      {t.noData}
+                    </TableCell>
+                  </TableRow>
+                )}
+                {byCustomer.map((c, i) => (
+                  <TableRow key={`${c.name}-${i}`}>
+                    <TableCell className="font-medium">{c.name}</TableCell>
+                    <TableCell className="text-right">{c.bills}</TableCell>
+                    <TableCell className="text-right">{formatMoney(c.total)}</TableCell>
+                    <TableCell className="text-right">
+                      {formatMoney(c.bills > 0 ? c.total / c.bills : 0)}
+                    </TableCell>
+                    <TableCell className="text-right whitespace-nowrap tabular-nums">
+                      {c.lastDate}
+                    </TableCell>
+                    {showProfit && (
+                      <TableCell className="text-right">{formatMoney(c.profit)}</TableCell>
                     )}
                   </TableRow>
                 ))}

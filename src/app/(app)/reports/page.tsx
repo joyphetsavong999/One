@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getT } from "@/lib/i18n/server";
 import {
   ReportsClient,
+  type CustomerRow,
   type DailyRow,
   type StaffRow,
   type TopProductRow,
@@ -37,7 +38,11 @@ export default async function ReportsPage({
         status: "COMPLETED",
         createdAt: { gte: from, lt: toEnd },
       },
-      include: { items: true, user: { select: { name: true } } },
+      include: {
+        items: true,
+        user: { select: { name: true } },
+        customer: { select: { name: true } },
+      },
       orderBy: { createdAt: "asc" },
     }),
     prisma.expense.aggregate({
@@ -51,6 +56,7 @@ export default async function ReportsPage({
   const dailyMap = new Map<string, DailyRow>();
   const topMap = new Map<string, TopProductRow & { productId: string }>();
   const staffMap = new Map<string, StaffRow>();
+  const custMap = new Map<string, CustomerRow>();
   for (const sale of sales) {
     const day = format(sale.createdAt, "yyyy-MM-dd");
     const revenue = Number(sale.total);
@@ -58,6 +64,25 @@ export default async function ReportsPage({
       (sum, it) => sum + Number(it.costBase) * Number(it.qtyBase),
       0
     );
+
+    // ── ຕາມລູກຄ້າ ── (ລູກຄ້າໃນລະບົບ = customerId, ພິມເອງ = ຊື່, ບໍ່ມີ = ທົ່ວໄປ)
+    const custKey =
+      sale.customerId ??
+      (sale.customerName ? `name:${sale.customerName}` : "__walkin__");
+    const custName =
+      sale.customer?.name ?? sale.customerName ?? t.customer.walkIn;
+    const c = custMap.get(custKey) ?? {
+      name: custName,
+      bills: 0,
+      total: 0,
+      profit: 0,
+      lastDate: day,
+    };
+    c.bills += 1;
+    c.total += revenue;
+    c.profit += revenue - cost;
+    if (day > c.lastDate) c.lastDate = day; // sales ຮຽງ asc ຢູ່ແລ້ວ ແຕ່ກັນໄວ້
+    custMap.set(custKey, c);
     const d = dailyMap.get(day) ?? { date: day, bills: 0, total: 0, profit: 0 };
     d.bills += 1;
     d.total += revenue;
@@ -108,6 +133,7 @@ export default async function ReportsPage({
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, 30);
   const byStaff = [...staffMap.values()].sort((a, b) => b.total - a.total);
+  const byCustomer = [...custMap.values()].sort((a, b) => b.total - a.total);
 
   return (
     <div className="space-y-4">
@@ -116,6 +142,7 @@ export default async function ReportsPage({
         daily={daily}
         topProducts={topProducts}
         byStaff={byStaff}
+        byCustomer={byCustomer}
         from={format(from, "yyyy-MM-dd")}
         to={format(to, "yyyy-MM-dd")}
         showProfit={showProfit}

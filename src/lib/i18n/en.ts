@@ -236,6 +236,8 @@ export const en: Dict = {
     salesMonthly: "Monthly sales",
     topProducts: "Top products",
     salesByStaff: "Sales by staff",
+    salesByCustomer: "Sales by customer",
+    lastPurchase: "Last purchase",
     avgPerBill: "Avg/invoice",
     profit: "Gross profit",
     exportExcel: "Export Excel",

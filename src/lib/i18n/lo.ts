@@ -250,6 +250,8 @@ export const t = {
     salesMonthly: "ຍອດຂາຍລາຍເດືອນ",
     topProducts: "ສິນຄ້າຂາຍດີ",
     salesByStaff: "ຍອດຂາຍຕາມພະນັກງານ",
+    salesByCustomer: "ຍອດຂາຍຕາມລູກຄ້າ",
+    lastPurchase: "ຊື້ຄັ້ງລ່າສຸດ",
     avgPerBill: "ສະເລ່ຍ/ບິນ",
     profit: "ກຳໄລຂັ້ນຕົ້ນ",
     exportExcel: "Export Excel",

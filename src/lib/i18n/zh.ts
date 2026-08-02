@@ -236,6 +236,8 @@ export const zh: Dict = {
     salesMonthly: "每月销售",
     topProducts: "热销商品",
     salesByStaff: "员工业绩",
+    salesByCustomer: "客户消费",
+    lastPurchase: "最近购买",
     avgPerBill: "单均金额",
     profit: "毛利",
     exportExcel: "导出 Excel",
