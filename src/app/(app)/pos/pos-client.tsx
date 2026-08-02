@@ -121,8 +121,19 @@ type CartLine = {
   unitOptions: { unitId: string; name: string; sellPrice: string }[];
   qty: string;
   unitPrice: string;
+  extraQty?: string; // ເສັ້ນເສດ (ຫົວໜ່ວຍຖານ) ເມື່ອຂາຍເປັນມັດ — ວ່າງ = ບໍ່ມີ
   weightActual?: string; // ນ້ຳໜັກຊັ່ງຈິງ (ວ່າງ = ຄິດເອງ)
 };
+
+/** ລາຄາ/ຫົວໜ່ວຍຖານ ຂອງລາຍການ (ໃຊ້ຄິດເສັ້ນເສດ) — ຫົວໜ່ວຍທຳອິດຄືຖານ */
+function baseUnitOf(line: CartLine) {
+  return line.unitOptions[0];
+}
+
+/** ຂາຍເປັນມັດ (ຫົວໜ່ວຍທີ່ເລືອກ ≠ ຖານ) → ເປີດຊ່ອງ "ເສັ້ນເສດ" */
+function isBundleLine(line: CartLine) {
+  return !!baseUnitOf(line) && line.unitId !== baseUnitOf(line).unitId;
+}
 
 type PayLine = {
   method: "CASH" | "TRANSFER";
@@ -145,11 +156,21 @@ export type InitialQuote = {
   cart: CartLine[];
 };
 
-/** ຈຳນວນຂອງລາຍການເປັນຫົວໜ່ວຍຖານ (ໄວ້ທຽບກັບສະຕັອກ) */
+/** ຈຳນວນຂອງລາຍການເປັນຫົວໜ່ວຍຖານ (ໄວ້ທຽບກັບສະຕັອກ) — ລວມເສັ້ນເສດ */
 function baseQtyOf(line: CartLine, p: PosProduct): number {
-  if (line.unitId === p.baseUnitId) return Number(line.qty || 0);
+  const extra = Number(line.extraQty || 0); // ເສັ້ນເສດ (ຫົວໜ່ວຍຖານ)
+  if (line.unitId === p.baseUnitId) return Number(line.qty || 0) + extra;
   const pu = p.units.find((u) => u.unitId === line.unitId);
-  return Number(line.qty || 0) * Number(pu?.factor ?? 1);
+  return Number(line.qty || 0) * Number(pu?.factor ?? 1) + extra;
+}
+
+/** ຍอดรวมของลาຍการ (มัด + เส้นเศษ) ເປັນ LAK */
+function lineTotal(line: CartLine): number {
+  const main = Number(line.qty || 0) * Number(line.unitPrice || 0);
+  if (!isBundleLine(line)) return main;
+  const extra =
+    Number(line.extraQty || 0) * Number(baseUnitOf(line).sellPrice || 0);
+  return main + extra;
 }
 
 export function PosClient({
@@ -169,6 +190,7 @@ export function PosClient({
 }) {
   const t = useT();
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false); // ເປີດ dropdown ຜົນຄົ້ນຫາ
   const [categoryId, setCategoryId] = useState(""); // "" = ທຸກໝວດ
   const [cart, setCart] = useState<CartLine[]>(initialQuote?.cart ?? []);
   const [discount, setDiscount] = useState(initialQuote?.discount ?? "");
@@ -220,7 +242,15 @@ export function PosClient({
   }, [products, query, categoryId, hotIds]);
   const hotSet = useMemo(() => new Set(hotIds), [hotIds]);
 
-  const subtotal = computeSubtotal(cart);
+  // ຂະຫຍາຍແຕ່ລະລາຍການ: ມັດ + ເສັ້ນເສດ (ຖ້າມີ) → ຄິດ subtotal ດ້ວຍສູດດຽວ
+  const calcItems = cart.flatMap((l) => {
+    const items = [{ qty: l.qty, unitPrice: l.unitPrice }];
+    if (isBundleLine(l) && Number(l.extraQty || 0) > 0) {
+      items.push({ qty: l.extraQty!, unitPrice: baseUnitOf(l).sellPrice });
+    }
+    return items;
+  });
+  const subtotal = computeSubtotal(calcItems);
   const total = computeTotal(subtotal, discount);
   const receivedLak = computeReceivedLak(payLines, rates);
   const change = computeChange(receivedLak, total);
@@ -360,13 +390,29 @@ export function PosClient({
       quoteId,
       ...shipping,
       discount: discount || 0,
-      items: cart.map((l) => ({
-        productId: l.productId,
-        unitId: l.unitId,
-        qty: l.qty,
-        unitPrice: l.unitPrice,
-        weightActual: l.weightActual || undefined,
-      })),
+      // ມັດ + ເສັ້ນເສດ → ແຍກເປັນ 2 ລາຍการ (ໃຫ້ບິນ/ພິມ ສະແດງມັດ-ເສັ້ນ ຖືກຕ້ອງ)
+      items: cart.flatMap((l) => {
+        const main = {
+          productId: l.productId,
+          unitId: l.unitId,
+          qty: l.qty,
+          unitPrice: l.unitPrice,
+          weightActual: l.weightActual || undefined,
+        };
+        if (isBundleLine(l) && Number(l.extraQty || 0) > 0) {
+          return [
+            main,
+            {
+              productId: l.productId,
+              unitId: baseUnitOf(l).unitId,
+              qty: l.extraQty!,
+              unitPrice: baseUnitOf(l).sellPrice,
+              weightActual: undefined,
+            },
+          ];
+        }
+        return [main];
+      }),
       payments: payLines
         .filter((l) => Number(l.amount) > 0)
         .map((l) => ({
@@ -407,15 +453,61 @@ export function PosClient({
             className="pl-8"
             placeholder={t.sale.scanOrSearch}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSearchOpen(true);
+            }}
+            onFocus={() => setSearchOpen(true)}
+            onBlur={() => setTimeout(() => setSearchOpen(false), 150)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
                 onSearchEnter();
+                setSearchOpen(false);
+              } else if (e.key === "Escape") {
+                setSearchOpen(false);
               }
             }}
             autoFocus
           />
+          {/* Dropdown ຜົນຄົ້ນຫາ — ກົດເລືອກສິນຄ້າໄດ້ໄວ (ຄົງກາຣ໌ດໄວ້ດ້ານລຸ່ມ) */}
+          {searchOpen && query.trim() && filtered.length > 0 && (
+            <div className="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-lg border bg-popover p-1 shadow-md">
+              {filtered.slice(0, 10).map((p) => {
+                const st = Number(p.stockQty);
+                const min = Number(p.minStock || 0);
+                const dot =
+                  st <= 0
+                    ? "bg-destructive"
+                    : st <= min
+                      ? "bg-amber-500"
+                      : "bg-green-500";
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    // onMouseDown = ເຮັດກ່ອນ blur → ເລືອກໄດ້ກ່ອນ dropdown ປິດ
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      addToCart(p);
+                      setQuery("");
+                      setSearchOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+                  >
+                    <span className={`size-1.5 shrink-0 rounded-full ${dot}`} />
+                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                      {formatQty(p.stockQty)} {p.baseUnit.name}
+                    </span>
+                    <span className="shrink-0 text-sm font-medium tabular-nums">
+                      {formatMoney(p.sellPrice)} ₭
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* ໝວດສິນຄ້າ — ກົດເພື່ອກັ່ນຕອງ */}
@@ -578,6 +670,10 @@ export function PosClient({
                             unitId: u.unitId,
                             unitName: u.name,
                             unitPrice: u.sellPrice,
+                            // ກັບມາຫົວໜ່ວຍຖານ → ລ້າງເສັ້ນເສດ
+                            ...(u.unitId === baseUnitOf(l).unitId
+                              ? { extraQty: "" }
+                              : {}),
                           })
                         }
                         className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${
@@ -619,6 +715,30 @@ export function PosClient({
                     />
                   </div>
                 </div>
+                {/* ຂາຍເປັນມັດ → ເພີ່ມ "ເສັ້ນເສດ" ໃນບັນທັດດຽວກັນ */}
+                {isBundleLine(l) && (
+                  <div className="mt-1.5 flex items-end gap-2">
+                    <div className="w-24 space-y-0.5">
+                      <span className="text-[11px] text-muted-foreground">
+                        + {t.sale.loosePieces} ({baseUnitOf(l).name})
+                      </span>
+                      <Input
+                        type="number"
+                        min={0}
+                        step="any"
+                        className="h-8"
+                        placeholder="0"
+                        value={l.extraQty ?? ""}
+                        onChange={(e) => setLine(i, { extraQty: e.target.value })}
+                      />
+                    </div>
+                    {prod && (
+                      <span className="pb-1.5 text-[11px] text-muted-foreground">
+                        = {formatQty(baseQtyOf(l, prod))} {prod.baseUnit.name}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <div className="mt-1.5 flex items-center gap-2">
                   <span className="text-[11px] text-muted-foreground">
                     ນ້ຳໜັກ (ກກ.)
@@ -633,7 +753,7 @@ export function PosClient({
                     onChange={(e) => setLine(i, { weightActual: e.target.value })}
                   />
                   <span className="ml-auto text-sm font-medium">
-                    {formatMoney(Number(l.qty || 0) * Number(l.unitPrice || 0))} ₭
+                    {formatMoney(lineTotal(l))} ₭
                   </span>
                 </div>
                 {overStock && prod && (

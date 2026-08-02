@@ -159,6 +159,7 @@ export const en: Dict = {
     cancelBill: "Void invoice",
     empty: "No products in the cart yet",
     scanOrSearch: "Search product / scan barcode",
+    loosePieces: "Loose pcs",
     stockNotEnough: "Low stock — only",
     stockWarnTitle: "Some items exceed stock — stock will go negative",
     outOfStock: "Out of stock — cannot sell",

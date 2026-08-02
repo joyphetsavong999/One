@@ -167,6 +167,7 @@ export const t = {
     cancelBill: "ຍົກເລີກບິນ",
     empty: "ຍັງບໍ່ມີສິນຄ້າໃນກະຕ່າ",
     scanOrSearch: "ຄົ້ນຫາສິນຄ້າ / ສະແກນບາໂຄດ",
+    loosePieces: "ເສັ້ນເສດ",
     stockNotEnough: "ຂອງບໍ່ພໍ — ເຫຼືອ",
     stockWarnTitle: "ມີລາຍການຂາຍເກີນສະຕັອກ — ສະຕັອກຈະຕິດລົບ",
     outOfStock: "ສິນຄ້າໝົດ ຂາຍບໍ່ໄດ້",
