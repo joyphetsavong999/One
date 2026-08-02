@@ -110,9 +110,11 @@ export default async function QuotePrintPage({
         hasBranch2={!!settings.doc_addr2}
         showFontSize
         defaultFontSize={settings.doc_font_size}
+        saveKind="QUOTE"
+        saveId={id}
       />
       <div className="py-6 print:py-0">
-        <div className="mx-auto max-w-[210mm] shadow print:shadow-none">
+        <div id="print-capture" className="mx-auto max-w-[210mm] shadow print:shadow-none">
           <SaleDocument
             sale={printSale}
             settings={settings}

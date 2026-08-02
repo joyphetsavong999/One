@@ -52,6 +52,7 @@ export const t = {
     purchases: "ຮັບເຄື່ອງເຂົ້າ",
     sales: "ປະຫວັດການຂາຍ",
     quotes: "ໃບສະເໜີລາຄາ",
+    documents: "ເອກະສານທີ່ພິມ",
     debtors: "ລູກໜີ້",
     customers: "ລູກຄ້າ",
     suppliers: "ຜູ້ສະໜອງ",
@@ -263,6 +264,17 @@ export const t = {
     lowStockCount: "ສິນຄ້າໃກ້ໝົດ",
     totalDebt: "ລູກໜີ້ຄ້າງຊຳລະ",
     recentSales: "ບິນຫຼ້າສຸດ",
+  },
+
+  // ເອກະສານທີ່ພິມ (ສຳເນົາ)
+  printed: {
+    title: "ເອກະສານທີ່ພິມ",
+    printedAt: "ວັນທີພິມ",
+    printedBy: "ຜູ້ພິມ",
+    docType: "ຊະນິດ",
+    viewDoc: "ເບິ່ງ",
+    reprint: "ພິມຊ້ຳ",
+    empty: "ຍັງບໍ່ມີເອກະສານທີ່ພິມ",
   },
 
   // ຕັ້ງຄ່າ

@@ -51,6 +51,7 @@ export const en: Dict = {
     purchases: "Purchases",
     sales: "Sales History",
     quotes: "Quotations",
+    documents: "Printed Documents",
     debtors: "Debtors",
     customers: "Customers",
     suppliers: "Suppliers",
@@ -248,6 +249,16 @@ export const en: Dict = {
     lowStockCount: "Low stock",
     totalDebt: "Outstanding debt",
     recentSales: "Recent invoices",
+  },
+
+  printed: {
+    title: "Printed documents",
+    printedAt: "Printed at",
+    printedBy: "Printed by",
+    docType: "Type",
+    viewDoc: "View",
+    reprint: "Reprint",
+    empty: "No printed documents yet",
   },
 
   setting: {

@@ -51,6 +51,7 @@ export const zh: Dict = {
     purchases: "进货",
     sales: "销售记录",
     quotes: "报价单",
+    documents: "打印文档",
     debtors: "欠款客户",
     customers: "客户",
     suppliers: "供应商",
@@ -248,6 +249,16 @@ export const zh: Dict = {
     lowStockCount: "库存不足",
     totalDebt: "客户欠款",
     recentSales: "最新单据",
+  },
+
+  printed: {
+    title: "打印文档",
+    printedAt: "打印时间",
+    printedBy: "打印人",
+    docType: "类型",
+    viewDoc: "查看",
+    reprint: "重新打印",
+    empty: "暂无打印文档",
   },
 
   setting: {

@@ -1,4 +1,5 @@
 import {
+  Archive,
   ChartColumn,
   ClipboardList,
   FilePen,
@@ -40,6 +41,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/pos", labelKey: "pos", icon: ShoppingCart, mobile: true },
       { href: "/sales", labelKey: "sales", icon: FileText },
       { href: "/quotes", labelKey: "quotes", icon: FilePen },
+      { href: "/documents", labelKey: "documents", icon: Archive },
       { href: "/debtors", labelKey: "debtors", icon: Wallet },
     ],
   },

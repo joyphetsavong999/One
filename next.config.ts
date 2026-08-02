@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // ບັນທຶກ snapshot HTML ຂອງເອກະສານພິມ (ອາດໃຫຍ່ >1MB ຖ້າມີ logo/QR data URI)
+    serverActions: { bodySizeLimit: "4mb" },
+  },
   async headers() {
     return [
       {

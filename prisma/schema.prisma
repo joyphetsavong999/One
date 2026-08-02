@@ -31,6 +31,7 @@ model User {
   stockMovements StockMovement[]
   quotations     Quotation[]
   expenses       Expense[]
+  printedDocs    PrintedDoc[]
 
   @@map("users")
 }
@@ -268,10 +269,11 @@ model Sale {
   note      String?
   createdAt DateTime @default(now())
 
-  customer Customer?  @relation(fields: [customerId], references: [id])
-  user     User       @relation(fields: [userId], references: [id])
-  items    SaleItem[]
-  payments Payment[]
+  customer    Customer?    @relation(fields: [customerId], references: [id])
+  user        User         @relation(fields: [userId], references: [id])
+  items       SaleItem[]
+  payments    Payment[]
+  printedDocs PrintedDoc[]
 
   @@index([createdAt])
   @@index([customerId, paymentStatus])
@@ -357,9 +359,10 @@ model Quotation {
   saleId       String? // ບິນຂາຍທີ່ເກີດຈາກໃບສະເໜີນີ້
   createdAt    DateTime    @default(now())
 
-  customer Customer?       @relation(fields: [customerId], references: [id])
-  user     User            @relation(fields: [userId], references: [id])
-  items    QuotationItem[]
+  customer    Customer?       @relation(fields: [customerId], references: [id])
+  user        User            @relation(fields: [userId], references: [id])
+  items       QuotationItem[]
+  printedDocs PrintedDoc[]
 
   @@index([createdAt])
   @@map("quotations")
@@ -379,6 +382,29 @@ model QuotationItem {
   product   Product   @relation(fields: [productId], references: [id])
 
   @@map("quotation_items")
+}
+
+// ສຳເນົາເອກະສານທີ່ພິມ (snapshot HTML, gzip) — ເກັບໃນ DB ໂດຍກົງ
+// ຢູ່ cloud (Supabase) + ຕິດໄປກັບ backup ທຸກຄືນ — ເປີດເບິ່ງ/ພິມຊ້ຳຍ້ອນຫຼັງໄດ້
+model PrintedDoc {
+  id        String   @id @default(cuid())
+  saleId    String?
+  quoteId   String?
+  docType   String // invoice | general | delivery | quote | receipt
+  variant   String // ອ້າງອີງ: "cur|branch|fs" ເຊັ່ນ "LAK|1|md"
+  html      Bytes // HTML snapshot (gzip)
+  size      Int // ຂະໜາດ HTML ກ່ອນ gzip (bytes)
+  userId    String
+  createdAt DateTime @default(now())
+
+  sale  Sale?      @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  quote Quotation? @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  user  User       @relation(fields: [userId], references: [id])
+
+  @@index([saleId])
+  @@index([quoteId])
+  @@index([createdAt])
+  @@map("printed_docs")
 }
 
 // ───────────────────────── ຄ່າໃຊ້ຈ່າຍຮ້ານ ─────────────────────────

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Minimize2, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DOC_CONFIG, DOC_TYPES, type DocType } from "@/lib/print";
+import { savePrintedDoc } from "@/actions/printed-docs";
 import { t } from "@/lib/i18n/lo";
 
 const CURRENCIES: { code: string; label: string }[] = [
@@ -23,6 +24,8 @@ export function PrintToolbar({
   hasBranch2 = false,
   showFontSize = false,
   defaultFontSize = "md",
+  saveKind,
+  saveId,
 }: {
   basePath: string; // ເຊັ່ນ /sales/xxx/print
   active: DocType;
@@ -37,6 +40,10 @@ export function PrintToolbar({
   showFontSize?: boolean;
   /** ຂະໜາດຟອນເລີ່ມຕົ້ນ (doc_font_size) ເມື່ອຍັງບໍ່ໄດ້ກົດ A−/A+ */
   defaultFontSize?: string;
+  /** ເກັບສຳເນົາເອກະສານຕອນພິມ: SALE=ບິນຂາຍ, QUOTE=ໃບສະເໜີລາຄາ (ບໍ່ໃສ່ = ບໍ່ເກັບ) */
+  saveKind?: "SALE" | "QUOTE";
+  /** id ຂອງບິນ/ໃບສະເໜີ — ໃຊ້ຄູ່ກັບ saveKind */
+  saveId?: string;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -49,6 +56,24 @@ export function PrintToolbar({
     0,
     FONT_LEVELS.indexOf(searchParams.get("fs") ?? defaultFontSize)
   );
+
+  // ກົດພິມ: ເກັບ snapshot HTML ຂອງເອກະສານກ່ອນ (fire-and-forget) ແລ້ວຄ່ອຍພິມ
+  const handlePrint = () => {
+    if (saveKind && saveId) {
+      const node = document.getElementById("print-capture");
+      if (node) {
+        const variant = `${curOn}|${branchOn ? "2" : "1"}|${FONT_LEVELS[fsIdx]}`;
+        savePrintedDoc({
+          kind: saveKind,
+          id: saveId,
+          docType: active,
+          variant,
+          html: node.outerHTML,
+        }).catch((err) => console.warn("savePrintedDoc failed", err));
+      }
+    }
+    window.print();
+  };
 
   // ສ້າງ URL ໃໝ່ໂດຍຮັກສາ param ເດີມໄວ້ ແລ້ວທັບສະເພາະທີ່ສົ່ງມາ (null = ລົບ)
   const withParams = (over: Record<string, string | null>) => {
@@ -137,7 +162,7 @@ export function PrintToolbar({
         </div>
       )}
 
-      <Button size="sm" className="ml-auto" onClick={() => window.print()}>
+      <Button size="sm" className="ml-auto" onClick={handlePrint}>
         <Printer className="size-4" />
         {t.print}
       </Button>

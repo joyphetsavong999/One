@@ -65,14 +65,16 @@ export default async function SalePrintPage({
         hasBranch2={!!settings.doc_addr2}
         showFontSize
         defaultFontSize={settings.doc_font_size}
+        saveKind="SALE"
+        saveId={id}
       />
       <div className="py-6 print:py-0">
         {docType === "receipt" ? (
-          <div className="mx-auto w-fit shadow print:shadow-none">
+          <div id="print-capture" className="mx-auto w-fit shadow print:shadow-none">
             <Receipt80 sale={serialize(sale)} settings={settings} />
           </div>
         ) : (
-          <div className="mx-auto max-w-[210mm] shadow print:shadow-none">
+          <div id="print-capture" className="mx-auto max-w-[210mm] shadow print:shadow-none">
             <SaleDocument
               sale={serialize(sale)}
               settings={settings}
