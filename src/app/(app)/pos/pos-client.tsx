@@ -399,7 +399,7 @@ export function PosClient({
   return (
     <div className="flex h-[calc(100dvh-9.5rem)] flex-col gap-3 md:h-[calc(100vh-8rem)] md:flex-row">
       {/* ຊ້າຍ: ຄົ້ນຫາ + ລາຍການສິນຄ້າ */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+      <div className="@container flex min-h-0 min-w-0 flex-1 flex-col gap-3">
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -441,7 +441,7 @@ export function PosClient({
           ))}
         </div>
 
-        <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
+        <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto @2xl:grid-cols-3 @4xl:grid-cols-4">
           {filtered.map((p) => {
             const stock = Number(p.stockQty);
             const min = Number(p.minStock || 0);
@@ -463,43 +463,56 @@ export function PosClient({
                 key={p.id}
                 type="button"
                 onClick={() => addToCart(p)}
-                className={`relative rounded-lg border bg-card p-3 text-left transition-colors hover:bg-accent ${
+                className={`flex flex-col rounded-lg border bg-card p-2.5 text-left transition-colors hover:bg-accent ${
                   stock <= 0 ? "opacity-60" : ""
                 }`}
               >
-                <div className="absolute right-1.5 top-1.5 flex gap-1">
-                  {hotSet.has(p.id) && (
-                    <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                      ⭐ ຂາຍດີ
-                    </span>
-                  )}
-                  {state === "out" && (
-                    <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                      ໝົດ
-                    </span>
-                  )}
-                </div>
                 {p.image && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={p.image}
-                    alt=""
-                    className="mb-1.5 h-20 w-full rounded object-cover"
-                  />
+                  <div className="relative mb-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={p.image}
+                      alt=""
+                      className="h-20 w-full rounded object-cover"
+                    />
+                    {hotSet.has(p.id) && (
+                      <span className="absolute left-1 top-1 rounded bg-amber-500 px-1 py-0.5 text-[10px] font-semibold text-white shadow">
+                        ⭐ ຂາຍດີ
+                      </span>
+                    )}
+                  </div>
                 )}
-                <div className="line-clamp-2 text-sm font-medium">{p.name}</div>
+                {/* ປ້າຍ — ແຖວແຍກ ບໍ່ທັບຊື່ສິນຄ້າ */}
+                {(state === "out" || (!p.image && hotSet.has(p.id))) && (
+                  <div className="mb-1 flex flex-wrap gap-1">
+                    {!p.image && hotSet.has(p.id) && (
+                      <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                        ⭐ ຂາຍດີ
+                      </span>
+                    )}
+                    {state === "out" && (
+                      <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                        ໝົດ
+                      </span>
+                    )}
+                  </div>
+                )}
+                <div className="line-clamp-2 text-sm font-medium leading-snug">
+                  {p.name}
+                </div>
                 {p.description && (
                   <div className="mt-0.5 line-clamp-1 text-[11px] text-muted-foreground">
                     {p.description}
                   </div>
                 )}
                 <div
-                  className={`mt-1 flex items-center gap-1 text-xs font-medium ${stockTextCls}`}
+                  className={`mt-1.5 flex items-center gap-1 text-xs font-medium ${stockTextCls}`}
                 >
-                  <span className={`size-1.5 rounded-full ${dotCls}`} />
-                  {formatQty(p.stockQty)} {p.baseUnit.name}
+                  <span className={`size-1.5 shrink-0 rounded-full ${dotCls}`} />
+                  <span className="tabular-nums">{formatQty(p.stockQty)}</span>
+                  {p.baseUnit.name}
                 </div>
-                <div className="mt-1 text-sm font-semibold">
+                <div className="mt-1 text-sm font-bold tabular-nums">
                   {formatMoney(p.sellPrice)} ₭
                 </div>
               </button>
