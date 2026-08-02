@@ -240,7 +240,8 @@ export function PosClient({
     }
     return list;
   }, [products, query, categoryId, hotIds]);
-  const hotSet = useMemo(() => new Set(hotIds), [hotIds]);
+  // ປ້າຍ ⭐ຂາຍດີ: ສະເພາະ Top 8 ຕົວທຳອິດ (ຮຽງຂາຍດີກ່ອນຍັງໃຊ້ hotIds ເຕັມ)
+  const hotSet = useMemo(() => new Set(hotIds.slice(0, 8)), [hotIds]);
 
   // ຂະຫຍາຍແຕ່ລະລາຍການ: ມັດ + ເສັ້ນເສດ (ຖ້າມີ) → ຄິດ subtotal ດ້ວຍສູດດຽວ
   const calcItems = cart.flatMap((l) => {
