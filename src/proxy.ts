@@ -1,19 +1,11 @@
 import NextAuth from "next-auth";
 import authConfig from "@/core/auth/auth.config";
+import { APPS, appEntryHref, canAccessPath } from "@/core/apps";
 
 const { auth } = NextAuth(authConfig);
 
-// เส้นทางที่ STAFF เข้าไม่ได้ (OWNER/ADMIN เท่านั้น)
-const ADMIN_ONLY_PREFIXES = [
-  "/reports",
-  "/settings",
-  "/purchases",
-  "/suppliers",
-  "/expenses",
-];
-// เส้นทางที่ OWNER เข้าได้คนเดียว
-const OWNER_ONLY_PREFIXES = ["/users"];
-
+// ຊັ້ນທີ 1 ຂອງການກັນສິດ: route guard ຕາມແອັບ/ເມນູ (ສິດຕໍ່ເມນູກຳນົດໃນ src/core/apps.ts)
+// ຊັ້ນທີ 2: ເມນູທີ່ບໍ່ມີສິດຖືກເຊື່ອງ · ຊັ້ນທີ 3: ທຸກ server action ເອີ້ນ requireRole() ຊ້ຳ
 export default auth((req) => {
   const { nextUrl } = req;
   const isLoggedIn = !!req.auth;
@@ -23,17 +15,17 @@ export default auth((req) => {
     return Response.redirect(new URL("/login", nextUrl));
   }
   if (isLoggedIn && isLoginPage) {
-    return Response.redirect(new URL("/dashboard", nextUrl));
+    return Response.redirect(new URL("/", nextUrl));
   }
   const role = req.auth?.user?.role;
-  if (
-    isLoggedIn &&
-    ((role === "STAFF" &&
-      ADMIN_ONLY_PREFIXES.some((p) => nextUrl.pathname.startsWith(p))) ||
-      (role !== "OWNER" &&
-        OWNER_ONLY_PREFIXES.some((p) => nextUrl.pathname.startsWith(p))))
-  ) {
-    return Response.redirect(new URL("/dashboard", nextUrl));
+  if (isLoggedIn && role && !canAccessPath(nextUrl.pathname, role)) {
+    return Response.redirect(new URL("/", nextUrl));
+  }
+  // root ຂອງແອັບ (ເຊັ່ນ /retail) ທີ່ບໍ່ມີໜ້າຂອງຕົນເອງ → ໄປເມນູທຳອິດທີ່ເຂົ້າໄດ້ (HTTP 307)
+  const app = role ? APPS.find((a) => a.href === nextUrl.pathname) : undefined;
+  const entry = app && role ? appEntryHref(app, role) : undefined;
+  if (entry && entry !== nextUrl.pathname) {
+    return Response.redirect(new URL(entry, nextUrl));
   }
 });
 

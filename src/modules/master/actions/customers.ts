@@ -42,7 +42,7 @@ export async function saveCustomer(input: {
   } else {
     await prisma.customer.create({ data });
   }
-  revalidatePath("/customers");
+  revalidatePath("/master/customers");
   return { ok: true };
 }
 
@@ -55,6 +55,6 @@ export async function deleteCustomer(id: string): Promise<ActionResult> {
   } else {
     await prisma.customer.delete({ where: { id } });
   }
-  revalidatePath("/customers");
+  revalidatePath("/master/customers");
   return { ok: true };
 }

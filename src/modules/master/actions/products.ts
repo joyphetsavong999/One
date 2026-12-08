@@ -119,9 +119,9 @@ export async function saveProduct(input: ProductInput): Promise<ActionResult> {
       : "ບັນທຶກບໍ່ສຳເລັດ";
     return { ok: false, error: msg };
   }
-  revalidatePath("/products");
-  revalidatePath("/pos");
-  revalidatePath("/stock");
+  revalidatePath("/master/products");
+  revalidatePath("/retail/pos");
+  revalidatePath("/warehouse/stock");
   return { ok: true };
 }
 
@@ -136,6 +136,6 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
   } else {
     await prisma.product.delete({ where: { id } });
   }
-  revalidatePath("/products");
+  revalidatePath("/master/products");
   return { ok: true };
 }

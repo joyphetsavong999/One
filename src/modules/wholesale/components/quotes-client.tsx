@@ -298,7 +298,7 @@ export function QuotesClient({
                         asChild
                         title={t.quote.toSale}
                       >
-                        <Link href={`/pos?quote=${x.id}`}>
+                        <Link href={`/retail/pos?quote=${x.id}`}>
                           <ShoppingCart className="size-4 text-green-600" />
                         </Link>
                       </Button>

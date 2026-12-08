@@ -144,9 +144,9 @@ export async function createPurchase(input: PurchaseInput): Promise<ActionResult
   } catch {
     return { ok: false, error: "ບັນທຶກບໍ່ສຳເລັດ" };
   }
-  revalidatePath("/purchases");
-  revalidatePath("/products");
-  revalidatePath("/stock");
+  revalidatePath("/purchasing/purchases");
+  revalidatePath("/master/products");
+  revalidatePath("/warehouse/stock");
   return { ok: true };
 }
 
@@ -166,9 +166,9 @@ export async function receivePurchase(id: string): Promise<ActionResult> {
           : "ຮັບເຂົ້າສະຕັອກບໍ່ສຳເລັດ",
     };
   }
-  revalidatePath("/purchases");
-  revalidatePath("/products");
-  revalidatePath("/stock");
+  revalidatePath("/purchasing/purchases");
+  revalidatePath("/master/products");
+  revalidatePath("/warehouse/stock");
   return { ok: true };
 }
 
@@ -206,14 +206,14 @@ export async function addPurchaseAttachment(
       data: new Uint8Array(await file.arrayBuffer()),
     },
   });
-  revalidatePath("/purchases");
+  revalidatePath("/purchasing/purchases");
   return { ok: true };
 }
 
 export async function deletePurchaseAttachment(id: string): Promise<ActionResult> {
   await requireRole("OWNER", "ADMIN");
   await prisma.purchaseAttachment.delete({ where: { id } });
-  revalidatePath("/purchases");
+  revalidatePath("/purchasing/purchases");
   return { ok: true };
 }
 
@@ -229,6 +229,6 @@ export async function cancelPurchase(id: string): Promise<ActionResult> {
     where: { id },
     data: { status: "CANCELLED" },
   });
-  revalidatePath("/purchases");
+  revalidatePath("/purchasing/purchases");
   return { ok: true };
 }

@@ -28,7 +28,7 @@ export async function saveCategory(input: {
   } catch {
     return { ok: false, error: "ຊື່ນີ້ມີຢູ່ແລ້ວ" };
   }
-  revalidatePath("/products");
+  revalidatePath("/master/products");
   return { ok: true };
 }
 
@@ -38,7 +38,7 @@ export async function deleteCategory(id: string): Promise<ActionResult> {
   if (count > 0)
     return { ok: false, error: "ລຶບບໍ່ໄດ້ — ມີສິນຄ້າໃນໝວດນີ້" };
   await prisma.category.delete({ where: { id } });
-  revalidatePath("/products");
+  revalidatePath("/master/products");
   return { ok: true };
 }
 
@@ -63,7 +63,7 @@ export async function saveUnit(input: {
   } catch {
     return { ok: false, error: "ຊື່ນີ້ມີຢູ່ແລ້ວ" };
   }
-  revalidatePath("/products");
+  revalidatePath("/master/products");
   return { ok: true };
 }
 
@@ -76,6 +76,6 @@ export async function deleteUnit(id: string): Promise<ActionResult> {
   if (baseCount + unitCount > 0)
     return { ok: false, error: "ລຶບບໍ່ໄດ້ — ມີສິນຄ້າໃຊ້ຫົວໜ່ວຍນີ້" };
   await prisma.unit.delete({ where: { id } });
-  revalidatePath("/products");
+  revalidatePath("/master/products");
   return { ok: true };
 }

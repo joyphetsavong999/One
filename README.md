@@ -46,7 +46,7 @@ npm run build && npm start
 | ລາຍງານ | ยอดขายรายวัน/เดือน สินค้าขายดี กำไร (ต้นทุน/กำไรเห็นเฉพาะ OWNER) | OWNER+ADMIN |
 | ຜູ້ໃຊ້ງານ | จัดการบัญชีพนักงาน | OWNER |
 
-การกันสิทธิ์มี 3 ชั้น: route guard ใน `src/proxy.ts` → เมนูซ่อนตาม role (`src/core/nav.ts`)
+การกันสิทธิ์มี 3 ชั้น: route guard ใน `src/proxy.ts` → เมนู/แอปซ่อนตาม role (`src/core/apps.ts`)
 → ทุก server action เช็ค `requireRole()` ซ้ำ
 
 ## งานประจำ

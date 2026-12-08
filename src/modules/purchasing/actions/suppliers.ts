@@ -33,7 +33,7 @@ export async function saveSupplier(input: {
   } else {
     await prisma.supplier.create({ data });
   }
-  revalidatePath("/suppliers");
+  revalidatePath("/purchasing/suppliers");
   return { ok: true };
 }
 
@@ -47,6 +47,6 @@ export async function deleteSupplier(id: string): Promise<ActionResult> {
   } else {
     await prisma.supplier.delete({ where: { id } });
   }
-  revalidatePath("/suppliers");
+  revalidatePath("/purchasing/suppliers");
   return { ok: true };
 }

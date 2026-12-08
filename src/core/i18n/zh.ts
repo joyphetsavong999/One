@@ -40,10 +40,6 @@ export const zh: Dict = {
   loginTitle: "销售 + 库存系统",
 
   menu: {
-    groupMain: "主菜单",
-    groupStock: "商品与库存",
-    groupPartners: "客户与伙伴",
-    groupSystem: "系统管理",
     dashboard: "总览",
     pos: "销售",
     products: "商品",
@@ -59,6 +55,28 @@ export const zh: Dict = {
     reports: "报表",
     settings: "设置",
     users: "用户",
+    comingSoon: "开发中",
+  },
+
+  apps: {
+    exec: "管理层",
+    retail: "门店零售",
+    wholesale: "批发",
+    purchasing: "采购",
+    warehouse: "仓库管理",
+    delivery: "配送跟踪",
+    accounting: "财务",
+    hr: "人事",
+    master: "基础数据",
+    access: "权限管理",
+    manual: "使用手册",
+  },
+
+  launcher: {
+    greeting: "您好，{name}",
+    subtitle: "选择要使用的应用 · 仅显示您有权限的应用",
+    allApps: "全部应用",
+    comingSoonPhase: "开发中 · 第 {phase} 阶段",
   },
 
   tier: {

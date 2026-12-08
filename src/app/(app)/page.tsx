@@ -1,0 +1,63 @@
+import Link from "next/link";
+import { Warehouse } from "lucide-react";
+import { auth } from "@/core/auth/auth";
+import { appEntryHref, appsForRole } from "@/core/apps";
+import { getT } from "@/core/i18n/server";
+import { getSettings } from "@/core/settings";
+import { ShopLogo } from "@/components/shared/shop-logo";
+
+// App Launcher: ກ່ອງແອັບໃຫຍ່ ສະແດງສະເພາະແອັບທີ່ຜູ້ໃຊ້ມີສິດ.
+// header ມີແຕ່ໂລໂກ້ + ຊື່ຮ້ານ (ກະດິ່ງ, dark/light, ເມນູຜູ້ໃຊ້ ຢູ່ໃນ header ຂອງແຕ່ລະແອັບ)
+export default async function LauncherPage() {
+  const session = await auth();
+  const { name, role } = session!.user;
+  const [t, settings] = await Promise.all([getT(), getSettings()]);
+  const apps = appsForRole(role);
+
+  return (
+    <div className="min-h-screen bg-background">
+      <header className="flex h-14 items-center gap-2 border-b bg-sidebar px-4 font-semibold">
+        <ShopLogo
+          className="size-8 shrink-0 rounded object-contain"
+          fallback={
+            <span className="flex size-8 items-center justify-center rounded bg-primary text-primary-foreground">
+              <Warehouse className="size-5" />
+            </span>
+          }
+        />
+        <span className="truncate">{settings.shop_name || t.appName}</span>
+      </header>
+
+      <main className="mx-auto w-full max-w-6xl px-4 py-8">
+        <h1 className="text-2xl font-bold">{t.launcher.greeting.replace("{name}", name)}</h1>
+        <p className="mt-1 text-muted-foreground">{t.launcher.subtitle}</p>
+
+        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          {apps.map((app) => {
+            const href = appEntryHref(app, role) ?? app.href;
+            return (
+              <Link
+                key={app.key}
+                href={href}
+                className="flex min-h-36 flex-col items-start gap-3 rounded-xl border bg-card p-4 text-card-foreground transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <span
+                  className="flex size-12 items-center justify-center rounded-lg text-white"
+                  style={{ backgroundColor: app.color }}
+                >
+                  <app.icon className="size-6" aria-hidden />
+                </span>
+                <span className="text-base font-semibold">{t.apps[app.key]}</span>
+                {!app.ready && (
+                  <span className="mt-auto rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
+                    {t.launcher.comingSoonPhase.replace("{phase}", String(app.phase))}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </div>
+      </main>
+    </div>
+  );
+}

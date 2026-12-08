@@ -40,10 +40,6 @@ export const en: Dict = {
   loginTitle: "Sales + Stock System",
 
   menu: {
-    groupMain: "Main Menu",
-    groupStock: "Products & Stock",
-    groupPartners: "Customers & Partners",
-    groupSystem: "System",
     dashboard: "Dashboard",
     pos: "POS",
     products: "Products",
@@ -59,6 +55,28 @@ export const en: Dict = {
     reports: "Reports",
     settings: "Settings",
     users: "Users",
+    comingSoon: "Coming soon",
+  },
+
+  apps: {
+    exec: "Executive",
+    retail: "Retail",
+    wholesale: "Wholesale",
+    purchasing: "Purchasing",
+    warehouse: "Warehouse",
+    delivery: "Delivery Tracking",
+    accounting: "Accounting",
+    hr: "HR",
+    master: "Master Data",
+    access: "Access Control",
+    manual: "User Manual",
+  },
+
+  launcher: {
+    greeting: "Hello, {name}",
+    subtitle: "Choose an app · only apps you have access to are shown",
+    allApps: "All apps",
+    comingSoonPhase: "Coming soon · Phase {phase}",
   },
 
   tier: {

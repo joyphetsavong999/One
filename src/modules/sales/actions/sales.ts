@@ -317,13 +317,13 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
     return { ok: false, error: "ບັນທຶກການຂາຍບໍ່ສຳເລັດ" };
   }
 
-  revalidatePath("/pos");
-  revalidatePath("/sales");
-  revalidatePath("/quotes");
-  revalidatePath("/products");
-  revalidatePath("/stock");
-  revalidatePath("/debtors");
-  revalidatePath("/dashboard");
+  revalidatePath("/retail/pos");
+  revalidatePath("/retail/sales");
+  revalidatePath("/wholesale/quotes");
+  revalidatePath("/master/products");
+  revalidatePath("/warehouse/stock");
+  revalidatePath("/wholesale/debtors");
+  revalidatePath("/exec");
   return { ok: true, code, changeLak };
 }
 
@@ -364,7 +364,7 @@ export async function updateSaleShipping(
   } catch {
     return { ok: false, error: "ບັນທຶກບໍ່ສຳເລັດ" };
   }
-  revalidatePath("/sales");
+  revalidatePath("/retail/sales");
   return { ok: true };
 }
 
@@ -387,8 +387,8 @@ export async function markSaleDelivered(id: string): Promise<ActionResult> {
   } catch {
     return { ok: false, error: "ບັນທຶກບໍ່ສຳເລັດ" };
   }
-  revalidatePath("/sales");
-  revalidatePath("/dashboard");
+  revalidatePath("/retail/sales");
+  revalidatePath("/exec");
   return { ok: true };
 }
 
@@ -502,12 +502,12 @@ export async function returnSaleItems(input: ReturnInput): Promise<ReturnResult>
     return { ok: false, error: msg };
   }
 
-  revalidatePath("/sales");
-  revalidatePath("/stock");
-  revalidatePath("/products");
-  revalidatePath("/pos");
-  revalidatePath("/debtors");
-  revalidatePath("/dashboard");
+  revalidatePath("/retail/sales");
+  revalidatePath("/warehouse/stock");
+  revalidatePath("/master/products");
+  revalidatePath("/retail/pos");
+  revalidatePath("/wholesale/debtors");
+  revalidatePath("/exec");
   return { ok: true, refundLak };
 }
 
@@ -555,10 +555,10 @@ export async function cancelSale(id: string): Promise<ActionResult> {
           : "ຍົກເລີກບິນບໍ່ສຳເລັດ",
     };
   }
-  revalidatePath("/sales");
-  revalidatePath("/products");
-  revalidatePath("/stock");
-  revalidatePath("/debtors");
-  revalidatePath("/dashboard");
+  revalidatePath("/retail/sales");
+  revalidatePath("/master/products");
+  revalidatePath("/warehouse/stock");
+  revalidatePath("/wholesale/debtors");
+  revalidatePath("/exec");
   return { ok: true };
 }

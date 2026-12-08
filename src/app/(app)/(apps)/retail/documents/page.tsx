@@ -68,7 +68,7 @@ export default async function DocumentsPage({
             size="sm"
             variant={filter === tab.value ? "default" : "outline"}
           >
-            <Link href={tab.value ? `/documents?kind=${tab.value}` : "/documents"}>
+            <Link href={tab.value ? `/retail/documents?kind=${tab.value}` : "/retail/documents"}>
               {tab.label}
             </Link>
           </Button>

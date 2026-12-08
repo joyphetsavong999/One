@@ -41,10 +41,6 @@ export const t = {
 
   // ເມນູ
   menu: {
-    groupMain: "ເມນູຫຼັກ",
-    groupStock: "ສິນຄ້າ & ສະຕັອກ",
-    groupPartners: "ລູກຄ້າ & ຄູ່ຄ້າ",
-    groupSystem: "ຈັດການລະບົບ",
     dashboard: "ພາບລວມ",
     pos: "ໜ້າຂາຍ",
     products: "ສິນຄ້າ",
@@ -60,6 +56,29 @@ export const t = {
     reports: "ລາຍງານ",
     settings: "ຕັ້ງຄ່າ",
     users: "ຜູ້ໃຊ້ງານ",
+    comingSoon: "ກຳລັງພັດທະນາ",
+  },
+
+  // ຊື່ແອັບ (App Launcher + header)
+  apps: {
+    exec: "ຜູ້ບໍລິຫານ",
+    retail: "ຂາຍໜ້າຮ້ານ",
+    wholesale: "ຂາຍສົ່ງ",
+    purchasing: "ຈັດຊື້",
+    warehouse: "ຄຸ້ມຄອງສາງ",
+    delivery: "ຕິດຕາມການຂົນສົ່ງ",
+    accounting: "ບັນຊີ",
+    hr: "HR",
+    master: "ຂໍ້ມູນຮ່ວມ",
+    access: "ຈັດການສິດ",
+    manual: "ຄູ່ມືການໃຊ້ງານ",
+  },
+
+  launcher: {
+    greeting: "ສະບາຍດີ, {name}",
+    subtitle: "ເລືອກແອັບທີ່ຈະໃຊ້ · ສະແດງສະເພາະແອັບທີ່ທ່ານມີສິດ",
+    allApps: "ແອັບທັງໝົດ",
+    comingSoonPhase: "ກຳລັງພັດທະນາ · ໄລຍະ {phase}",
   },
 
   // ລະດັບລາຄາ

@@ -67,8 +67,8 @@ export async function saveSettings(input: SettingsInput): Promise<ActionResult> 
       })
     )
   );
-  revalidatePath("/settings");
-  revalidatePath("/pos");
+  revalidatePath("/master/settings");
+  revalidatePath("/retail/pos");
   return { ok: true };
 }
 
@@ -92,14 +92,14 @@ export async function saveLogo(formData: FormData): Promise<ActionResult> {
     update: { value },
     create: { key: "shop_logo", value },
   });
-  revalidatePath("/settings");
+  revalidatePath("/master/settings");
   return { ok: true };
 }
 
 export async function removeLogo(): Promise<ActionResult> {
   await requireRole("OWNER", "ADMIN");
   await prisma.setting.deleteMany({ where: { key: "shop_logo" } });
-  revalidatePath("/settings");
+  revalidatePath("/master/settings");
   return { ok: true };
 }
 
@@ -121,14 +121,14 @@ export async function saveQr(formData: FormData): Promise<ActionResult> {
     update: { value },
     create: { key: "payment_qr", value },
   });
-  revalidatePath("/settings");
+  revalidatePath("/master/settings");
   return { ok: true };
 }
 
 export async function removeQr(): Promise<ActionResult> {
   await requireRole("OWNER", "ADMIN");
   await prisma.setting.deleteMany({ where: { key: "payment_qr" } });
-  revalidatePath("/settings");
+  revalidatePath("/master/settings");
   return { ok: true };
 }
 
@@ -166,7 +166,7 @@ export async function saveDocFont(formData: FormData): Promise<ActionResult> {
       create: { key: "doc_font_custom_name", value: name },
     }),
   ]);
-  revalidatePath("/settings");
+  revalidatePath("/master/settings");
   return { ok: true };
 }
 
@@ -182,6 +182,6 @@ export async function removeDocFont(): Promise<ActionResult> {
       data: { value: "phetsarath" },
     }),
   ]);
-  revalidatePath("/settings");
+  revalidatePath("/master/settings");
   return { ok: true };
 }

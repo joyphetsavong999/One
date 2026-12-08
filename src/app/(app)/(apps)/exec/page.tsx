@@ -171,7 +171,7 @@ export default async function DashboardPage() {
               <FileText className="size-4" />
               {t.dashboard.recentSales}
             </CardTitle>
-            <Link href="/sales" className="text-sm text-muted-foreground hover:underline">
+            <Link href="/retail/sales" className="text-sm text-muted-foreground hover:underline">
               {t.all}
             </Link>
           </CardHeader>
@@ -220,7 +220,7 @@ export default async function DashboardPage() {
               <TriangleAlert className="size-4 text-amber-500" />
               {t.stock.lowStock}
             </CardTitle>
-            <Link href="/stock" className="text-sm text-muted-foreground hover:underline">
+            <Link href="/warehouse/stock" className="text-sm text-muted-foreground hover:underline">
               {t.all}
             </Link>
           </CardHeader>
@@ -262,7 +262,7 @@ export default async function DashboardPage() {
 
       {totalDebt > 0 && (
         <Link
-          href="/debtors"
+          href="/wholesale/debtors"
           className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm hover:bg-destructive/10"
         >
           <Wallet className="size-4 text-destructive" />

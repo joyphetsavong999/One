@@ -159,7 +159,7 @@ export function ReportsClient({
   function applyRange(formData: FormData) {
     const f = formData.get("from");
     const to_ = formData.get("to");
-    router.push(`/reports?from=${f}&to=${to_}`);
+    router.push(`/exec/reports?from=${f}&to=${to_}`);
   }
 
   return (

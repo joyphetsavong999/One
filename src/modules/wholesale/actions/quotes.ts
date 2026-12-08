@@ -130,7 +130,7 @@ export async function createQuotation(input: QuoteInput): Promise<ActionResult> 
   } catch {
     return { ok: false, error: "ບັນທຶກບໍ່ສຳເລັດ" };
   }
-  revalidatePath("/quotes");
+  revalidatePath("/wholesale/quotes");
   return { ok: true };
 }
 
@@ -144,6 +144,6 @@ export async function cancelQuotation(id: string): Promise<ActionResult> {
     where: { id },
     data: { status: "CANCELLED" },
   });
-  revalidatePath("/quotes");
+  revalidatePath("/wholesale/quotes");
   return { ok: true };
 }

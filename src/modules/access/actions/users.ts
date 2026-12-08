@@ -56,7 +56,7 @@ export async function saveUser(input: {
   } catch {
     return { ok: false, error: "ຊື່ຜູ້ໃຊ້ນີ້ມີຢູ່ແລ້ວ" };
   }
-  revalidatePath("/users");
+  revalidatePath("/access/users");
   return { ok: true };
 }
 
@@ -74,6 +74,6 @@ export async function deleteUser(id: string): Promise<ActionResult> {
       await prisma.user.update({ where: { id }, data: { isActive: false } });
     }
   }
-  revalidatePath("/users");
+  revalidatePath("/access/users");
   return { ok: true };
 }

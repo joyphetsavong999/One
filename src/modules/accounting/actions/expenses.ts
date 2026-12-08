@@ -36,15 +36,15 @@ export async function saveExpense(input: ExpenseInput): Promise<ActionResult> {
   } else {
     await prisma.expense.create({ data: { ...data, userId: session.user.id } });
   }
-  revalidatePath("/expenses");
-  revalidatePath("/reports");
+  revalidatePath("/accounting/expenses");
+  revalidatePath("/exec/reports");
   return { ok: true };
 }
 
 export async function deleteExpense(id: string): Promise<ActionResult> {
   await requireRole("OWNER", "ADMIN");
   await prisma.expense.delete({ where: { id } });
-  revalidatePath("/expenses");
-  revalidatePath("/reports");
+  revalidatePath("/accounting/expenses");
+  revalidatePath("/exec/reports");
   return { ok: true };
 }

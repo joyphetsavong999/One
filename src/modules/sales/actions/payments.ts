@@ -95,8 +95,8 @@ export async function receivePayment(input: PaymentInput): Promise<PaymentResult
     return { ok: false, error: msg };
   }
 
-  revalidatePath("/debtors");
-  revalidatePath("/sales");
-  revalidatePath("/dashboard");
+  revalidatePath("/wholesale/debtors");
+  revalidatePath("/retail/sales");
+  revalidatePath("/exec");
   return { ok: true, changeLak };
 }

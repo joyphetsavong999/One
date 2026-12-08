@@ -51,8 +51,8 @@ export async function adjustStock(input: AdjustInput): Promise<ActionResult> {
   } catch {
     return { ok: false, error: "ບັນທຶກບໍ່ສຳເລັດ" };
   }
-  revalidatePath("/stock");
-  revalidatePath("/products");
-  revalidatePath("/pos");
+  revalidatePath("/warehouse/stock");
+  revalidatePath("/master/products");
+  revalidatePath("/retail/pos");
   return { ok: true };
 }

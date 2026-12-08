@@ -48,4 +48,5 @@ prisma/schema/        schema ແຍກຕາມ domain, base.prisma = generator 
 - ແຍກ `StockMovement` ທີ່ຂຽນຊ້ຳໃນ sales / purchases / stock ເປັນ `moveStock()` ໃນ `modules/warehouse/server.ts` (ພ້ອມ test).
 - ແຍກ `purchases.ts` ເປັນ ສ້າງ PO (purchasing) ແລະຮັບເຄື່ອງ (warehouse).
 - ແຍກຄຳແປຕາມ module (`modules/<app>/i18n/`) ແລະເພີ່ມພາສາໄທ.
-- `app.ts` ຂອງແຕ່ລະ module + `core/apps.ts` ແທນ `core/nav.ts`.
+- ✅ (0b-1) App registry ຢູ່ `core/apps.ts` ແທນ `core/nav.ts`. ວາງໄວ້ໃນ core (ບໍ່ແມ່ນ `modules/*/app.ts` ຕາມແຜນເດີມ)
+  ເພາະ launcher, sidebar ແລະ `proxy.ts` ຕ້ອງໃຊ້ ແລະ core ຫ້າມ import modules. ມັນເປັນຂໍ້ມູນເມນູລ້ວນ ບໍ່ມີ business logic.
