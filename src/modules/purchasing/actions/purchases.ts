@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
+import { moveStock } from "@/modules/warehouse/server";
 import { prisma } from "@/core/db/prisma";
 import { requireApp, type ActionResult } from "@/core/access/guard";
 import { nextCode } from "@/core/codes";
@@ -57,25 +58,14 @@ async function applyReceive(tx: Tx, purchaseId: string, userId: string) {
     const newCost =
       (oldQty * Number(product.costPrice) + qtyBase * costPerBase) /
       (oldQty + qtyBase);
-    const newBalance = Number(product.stockQty) + qtyBase;
-
-    await tx.product.update({
-      where: { id: item.productId },
-      data: {
-        stockQty: { increment: item.qtyBase },
-        costPrice: new Prisma.Decimal(newCost.toFixed(2)),
-      },
-    });
-    await tx.stockMovement.create({
-      data: {
-        productId: item.productId,
-        userId,
-        type: "PURCHASE",
-        qtyBase: item.qtyBase,
-        balance: new Prisma.Decimal(newBalance.toFixed(4)),
-        refType: "purchase",
-        refId: purchase.id,
-      },
+    await moveStock(tx, {
+      productId: item.productId,
+      userId,
+      type: "PURCHASE",
+      qtyBase: item.qtyBase,
+      refType: "purchase",
+      refId: purchase.id,
+      productData: { costPrice: new Prisma.Decimal(newCost.toFixed(2)) },
     });
   }
 

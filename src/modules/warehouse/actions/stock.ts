@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/core/db/prisma";
+import { setStockCount } from "@/modules/warehouse/server";
 import { requireApp, type ActionResult } from "@/core/access/guard";
 
 const adjustSchema = z.object({
@@ -26,27 +26,7 @@ export async function adjustStock(input: AdjustInput): Promise<ActionResult> {
 
   try {
     await prisma.$transaction(async (tx) => {
-      const product = await tx.product.findUniqueOrThrow({
-        where: { id: productId },
-        select: { stockQty: true },
-      });
-      const diff = actualQty - Number(product.stockQty);
-      if (diff === 0) return;
-
-      await tx.product.update({
-        where: { id: productId },
-        data: { stockQty: new Prisma.Decimal(actualQty.toFixed(4)) },
-      });
-      await tx.stockMovement.create({
-        data: {
-          productId,
-          userId: session.user.id,
-          type: "ADJUST",
-          qtyBase: new Prisma.Decimal(diff.toFixed(4)),
-          balance: new Prisma.Decimal(actualQty.toFixed(4)),
-          note: note || null,
-        },
-      });
+      await setStockCount(tx, { productId, userId: session.user.id, actualQty, note: note || undefined });
     });
   } catch {
     return { ok: false, error: "ບັນທຶກບໍ່ສຳເລັດ" };

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
+import { moveStock, moveStockMany } from "@/modules/warehouse/server";
 import { prisma } from "@/core/db/prisma";
 import { requireApp, type ActionResult } from "@/core/access/guard";
 import { nextCode } from "@/core/codes";
@@ -255,25 +256,18 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
         },
       });
 
-      // ຕັດສະຕັອກ + ledger — ບິນລາຍການຫຼາຍ: ຮວມ ledger ເປັນ createMany ດຽວ ຫຼຸດ round-trip
-      const movements: Prisma.StockMovementCreateManyInput[] = [];
-      for (const r of rows) {
-        const product = await tx.product.update({
-          where: { id: r.productId },
-          data: { stockQty: { decrement: r.qtyBase } },
-          select: { stockQty: true },
-        });
-        movements.push({
+      // ຕັດສະຕັອກ + ledger (ຜ່ານ module warehouse)
+      await moveStockMany(
+        tx,
+        rows.map((r) => ({
           productId: r.productId,
           userId: session.user.id,
-          type: "SALE",
-          qtyBase: new Prisma.Decimal((-r.qtyBase).toFixed(4)),
-          balance: product.stockQty,
-          refType: "sale",
+          type: "SALE" as const,
+          qtyBase: -r.qtyBase,
+          refType: "sale" as const,
           refId: sale.id,
-        });
-      }
-      await tx.stockMovement.createMany({ data: movements });
+        }))
+      );
 
       // ຂາຍຈາກໃບສະເໜີ → mark ເປັນ ACCEPTED
       if (quoteId) {
@@ -444,22 +438,14 @@ export async function returnSaleItems(input: ReturnInput): Promise<ReturnResult>
           where: { id: si.id },
           data: { returnedQty: { increment: ret.qty } },
         });
-        const product = await tx.product.update({
-          where: { id: si.productId },
-          data: { stockQty: { increment: new Prisma.Decimal(qtyBaseReturn.toFixed(4)) } },
-          select: { stockQty: true },
-        });
-        await tx.stockMovement.create({
-          data: {
-            productId: si.productId,
-            userId: session.user.id,
-            type: "RETURN",
-            qtyBase: new Prisma.Decimal(qtyBaseReturn.toFixed(4)),
-            balance: product.stockQty,
-            refType: "sale",
-            refId: sale.id,
-            note: `ຮັບຄືນ ${sale.code}`,
-          },
+        await moveStock(tx, {
+          productId: si.productId,
+          userId: session.user.id,
+          type: "RETURN",
+          qtyBase: qtyBaseReturn,
+          refType: "sale",
+          refId: sale.id,
+          note: `ຮັບຄືນ ${sale.code}`,
         });
       }
 
@@ -522,25 +508,18 @@ export async function cancelSale(id: string): Promise<ActionResult> {
       if (sale.status !== "COMPLETED") throw new Error("ALREADY_CANCELLED");
 
       // ຄືນສະຕັອກທຸກລາຍການ
-      for (const item of sale.items) {
-        const product = await tx.product.update({
-          where: { id: item.productId },
-          data: { stockQty: { increment: item.qtyBase } },
-          select: { stockQty: true },
-        });
-        await tx.stockMovement.create({
-          data: {
-            productId: item.productId,
-            userId: session.user.id,
-            type: "RETURN",
-            qtyBase: item.qtyBase,
-            balance: product.stockQty,
-            refType: "sale",
-            refId: sale.id,
-            note: `ຍົກເລີກບິນ ${sale.code}`,
-          },
-        });
-      }
+      await moveStockMany(
+        tx,
+        sale.items.map((item) => ({
+          productId: item.productId,
+          userId: session.user.id,
+          type: "RETURN" as const,
+          qtyBase: item.qtyBase,
+          refType: "sale" as const,
+          refId: sale.id,
+          note: `ຍົກເລີກບິນ ${sale.code}`,
+        }))
+      );
       await tx.sale.update({
         where: { id },
         data: { status: "CANCELLED" },
