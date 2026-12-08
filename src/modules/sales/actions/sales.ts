@@ -508,17 +508,24 @@ export async function cancelSale(id: string): Promise<ActionResult> {
       if (sale.status !== "COMPLETED") throw new Error("ALREADY_CANCELLED");
 
       // ຄືນສະຕັອກທຸກລາຍການ
+      // ຄືນສະຕັອກສະເພາະສ່ວນທີ່ຍັງບໍ່ໄດ້ຮັບຄືນ (ສ່ວນທີ່ຮັບຄືນແລ້ວ ຄືນສະຕັອກໄປຕອນຮັບຄືນ)
       await moveStockMany(
         tx,
-        sale.items.map((item) => ({
-          productId: item.productId,
-          userId: session.user.id,
-          type: "RETURN" as const,
-          qtyBase: item.qtyBase,
-          refType: "sale" as const,
-          refId: sale.id,
-          note: `ຍົກເລີກບິນ ${sale.code}`,
-        }))
+        sale.items
+          .map((item) => {
+            const qty = Number(item.qty);
+            const notReturned = qty > 0 ? (qty - Number(item.returnedQty)) / qty : 0;
+            return {
+              productId: item.productId,
+              userId: session.user.id,
+              type: "RETURN" as const,
+              qtyBase: Number(item.qtyBase) * notReturned,
+              refType: "sale" as const,
+              refId: sale.id,
+              note: `ຍົກເລີກບິນ ${sale.code}`,
+            };
+          })
+          .filter((m) => m.qtyBase > 1e-9)
       );
       await tx.sale.update({
         where: { id },

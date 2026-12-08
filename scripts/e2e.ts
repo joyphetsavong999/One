@@ -243,6 +243,14 @@ async function main() {
   p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
   check("stock = 119", near(Number(p.stockQty), 119), `got ${p.stockQty}`);
 
+  // ── 9. ยกเลิกบิลแรก (ขาย 10 คืนไปแล้ว 4) → ต้องคืนสต็อกแค่ 6 ที่ยังไม่ได้คืน ──
+  console.log("\n9. cancelSale บิลที่รับคืนไปบางส่วนแล้ว (10 − 4)");
+  await callAction("cancelSale", sale1.id);
+  const s1c = await prisma.sale.findUniqueOrThrow({ where: { id: sale1.id } });
+  check("บิล CANCELLED", s1c.status === "CANCELLED");
+  p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
+  check("stock = 125 (119 + 6)", near(Number(p.stockQty), 125), `got ${p.stockQty}`);
+
   // ── ledger สมดุล: balance ล่าสุดต้องเท่า stockQty ──
   const lastMove = await prisma.stockMovement.findFirstOrThrow({
     where: { productId: product.id }, orderBy: { createdAt: "desc" },
