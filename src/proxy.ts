@@ -1,29 +1,28 @@
-import NextAuth from "next-auth";
-import authConfig from "@/core/auth/auth.config";
+import { auth } from "@/core/auth/auth";
 import { APPS, appEntryHref, canAccessPath } from "@/core/apps";
 
-const { auth } = NextAuth(authConfig);
-
-// ຊັ້ນທີ 1 ຂອງການກັນສິດ: route guard ຕາມແອັບ/ເມນູ (ສິດຕໍ່ເມນູກຳນົດໃນ src/core/apps.ts)
-// ຊັ້ນທີ 2: ເມນູທີ່ບໍ່ມີສິດຖືກເຊື່ອງ · ຊັ້ນທີ 3: ທຸກ server action ເອີ້ນ requireRole() ຊ້ຳ
+// ຊັ້ນທີ 1 ຂອງການກັນສິດ: route guard ຕາມແອັບ/ເມນູ (ລະດັບສິດຕໍ່ເມນູກຳນົດໃນ src/core/apps.ts).
+// proxy ຂອງ Next 16 ແລ່ນເທິງ Node.js → auth() ອ່ານສິດໃໝ່ຈາກ DB ທຸກ request.
+// ຊັ້ນທີ 2: ເມນູທີ່ບໍ່ມີສິດຖືກເຊື່ອງ · ຊັ້ນທີ 3: ທຸກ server action ກວດ requireApp() ຊ້ຳ
 export default auth((req) => {
   const { nextUrl } = req;
-  const isLoggedIn = !!req.auth;
+  const user = req.auth?.user;
   const isLoginPage = nextUrl.pathname.startsWith("/login");
 
-  if (!isLoggedIn && !isLoginPage) {
+  if (!user && !isLoginPage) {
     return Response.redirect(new URL("/login", nextUrl));
   }
-  if (isLoggedIn && isLoginPage) {
+  if (user && isLoginPage) {
     return Response.redirect(new URL("/", nextUrl));
   }
-  const role = req.auth?.user?.role;
-  if (isLoggedIn && role && !canAccessPath(nextUrl.pathname, role)) {
+  if (!user) return;
+
+  if (!canAccessPath(nextUrl.pathname, user.access)) {
     return Response.redirect(new URL("/", nextUrl));
   }
-  // root ຂອງແອັບ (ເຊັ່ນ /retail) ທີ່ບໍ່ມີໜ້າຂອງຕົນເອງ → ໄປເມນູທຳອິດທີ່ເຂົ້າໄດ້ (HTTP 307)
-  const app = role ? APPS.find((a) => a.href === nextUrl.pathname) : undefined;
-  const entry = app && role ? appEntryHref(app, role) : undefined;
+  // root ຂອງແອັບ (ເຊັ່ນ /retail) ທີ່ບໍ່ມີໜ້າຂອງຕົນເອງ → ໄປເມນູທຳອິດທີ່ເຂົ້າໄດ້
+  const app = APPS.find((a) => a.href === nextUrl.pathname);
+  const entry = app ? appEntryHref(app, user.access) : undefined;
   if (entry && entry !== nextUrl.pathname) {
     return Response.redirect(new URL(entry, nextUrl));
   }

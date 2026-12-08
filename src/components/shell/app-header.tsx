@@ -9,11 +9,12 @@ import type { AppRole } from "@/types/next-auth";
  */
 export function AppHeader({
   name,
-  username,
+  login,
   role,
 }: {
   name: string;
-  username: string;
+  /** ລະຫັດພະນັກງານ (ຫຼື username ຖ້າຍັງບໍ່ມີ) */
+  login: string;
   role: AppRole;
 }) {
   return (
@@ -21,7 +22,7 @@ export function AppHeader({
       <AppTitle />
       <div className="flex shrink-0 items-center gap-1">
         <ThemeToggle />
-        <UserMenu name={name} username={username} role={role} />
+        <UserMenu name={name} login={login} role={role} />
       </div>
     </header>
   );

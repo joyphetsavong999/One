@@ -36,7 +36,10 @@ export const zh: Dict = {
   logout: "退出登录",
   username: "用户名",
   password: "密码",
-  loginError: "用户名或密码错误",
+  employeeCode: "员工编号",
+  employeeCodeHint: "例如 E-001 · 编号在员工卡上，或询问人事",
+  forgotPassword: "忘记密码？请联系管理员在权限管理中修改。",
+  loginError: "员工编号或密码错误",
   loginTitle: "销售 + 库存系统",
 
   menu: {

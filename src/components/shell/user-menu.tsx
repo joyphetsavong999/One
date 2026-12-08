@@ -23,16 +23,16 @@ import type { AppRole } from "@/types/next-auth";
 
 /**
  * ໄອຄອນຜູ້ໃຊ້ໃນ header: ກົດແລ້ວເປີດເມນູ
- * ຊື່ + ຊື່ຜູ້ໃຊ້ + ສິດ → ພາສາ (dropdown) → ອອກຈາກລະບົບ.
+ * ຊື່ + ລະຫັດພະນັກງານ + ສິດ → ພາສາ (dropdown) → ອອກຈາກລະບົບ.
  * ບໍ່ມີ "ປ່ຽນລະຫັດຜ່ານ" — ປ່ຽນໄດ້ແຕ່ໃນແອັບຈັດການສິດເທົ່ານັ້ນ.
  */
 export function UserMenu({
   name,
-  username,
+  login,
   role,
 }: {
   name: string;
-  username: string;
+  login: string;
   role: AppRole;
 }) {
   const t = useT();
@@ -66,7 +66,7 @@ export function UserMenu({
           <span className="flex min-w-0 flex-col">
             <span className="truncate font-semibold">{name}</span>
             <span className="truncate text-xs font-normal text-muted-foreground">
-              {username} · {roleLabel[role]}
+              {login} · {roleLabel[role]}
             </span>
           </span>
         </DropdownMenuLabel>

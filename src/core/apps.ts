@@ -1,6 +1,5 @@
 // App registry: 11 ແອັບຂອງລະບົບ + ເມນູ (ມີໄອຄອນທຸກລາຍການ) ຂອງແຕ່ລະແອັບ.
-// ແທນ nav.ts ເກົ່າ. ຕອນນີ້ກັ່ນຕອງຕາມ role (OWNER/ADMIN/STAFF) ໃຫ້ສິດເທົ່າເກົ່າ;
-// ໄລຍະ 0b-4 ຈະປ່ຽນເປັນສິດລາຍແອັບ (UserAppAccess / ກຸ່ມສິດ).
+// ແຕ່ລະເມນູກຳນົດລະດັບສິດຂັ້ນຕ່ຳໃນແອັບນັ້ນ (VIEW/EDIT/MANAGE). ສິດຈິງມາຈາກ core/access/permissions.ts
 import {
   Archive,
   BookOpen,
@@ -29,7 +28,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import type { Dict } from "@/core/i18n/lo";
-import type { AppRole } from "@/types/next-auth";
+import { canApp, type Access, type AccessLevel } from "@/core/access/permissions";
 
 export type AppKey =
   | "exec"
@@ -50,7 +49,7 @@ export type NavItem = {
   href: string;
   labelKey: MenuKey; // ແປຜ່ານ t.menu[labelKey] ຕອນ render
   icon: LucideIcon;
-  roles?: AppRole[]; // ບໍ່ລະບຸ = ທຸກ role
+  level?: AccessLevel; // ລະດັບຂັ້ນຕ່ຳໃນແອັບນີ້ (ບໍ່ລະບຸ = VIEW)
   mobile?: boolean; // ສະແດງໃນ bottom nav ມືຖື
   exact?: boolean; // active ສະເພາະ URL ກົງກັນ (ໃຊ້ກັບໜ້າ root ຂອງແອັບ)
 };
@@ -66,8 +65,6 @@ export type AppDef = {
   items: NavItem[];
 };
 
-const MGR: AppRole[] = ["OWNER", "ADMIN"];
-
 export const APPS: AppDef[] = [
   {
     key: "retail",
@@ -77,7 +74,7 @@ export const APPS: AppDef[] = [
     phase: 1,
     ready: true,
     items: [
-      { href: "/retail/pos", labelKey: "pos", icon: ShoppingCart, mobile: true },
+      { href: "/retail/pos", labelKey: "pos", icon: ShoppingCart, level: "EDIT", mobile: true },
       { href: "/retail/sales", labelKey: "sales", icon: FileText, mobile: true },
       { href: "/retail/documents", labelKey: "documents", icon: Archive },
     ],
@@ -102,8 +99,8 @@ export const APPS: AppDef[] = [
     phase: 1,
     ready: true,
     items: [
-      { href: "/purchasing/purchases", labelKey: "purchases", icon: Truck, roles: MGR, mobile: true },
-      { href: "/purchasing/suppliers", labelKey: "suppliers", icon: ClipboardList, roles: MGR, mobile: true },
+      { href: "/purchasing/purchases", labelKey: "purchases", icon: Truck, mobile: true },
+      { href: "/purchasing/suppliers", labelKey: "suppliers", icon: ClipboardList, mobile: true },
     ],
   },
   {
@@ -122,7 +119,7 @@ export const APPS: AppDef[] = [
     color: "#1F5F8B",
     phase: 3,
     ready: false,
-    items: [{ href: "/delivery", labelKey: "comingSoon", icon: Route, roles: MGR, exact: true }],
+    items: [{ href: "/delivery", labelKey: "comingSoon", icon: Route, exact: true }],
   },
   {
     key: "accounting",
@@ -131,7 +128,7 @@ export const APPS: AppDef[] = [
     color: "#5B4B8A",
     phase: 2,
     ready: true,
-    items: [{ href: "/accounting/expenses", labelKey: "expenses", icon: Receipt, roles: MGR, mobile: true }],
+    items: [{ href: "/accounting/expenses", labelKey: "expenses", icon: Receipt, mobile: true }],
   },
   {
     key: "hr",
@@ -140,7 +137,7 @@ export const APPS: AppDef[] = [
     color: "#8A3B5B",
     phase: 4,
     ready: false,
-    items: [{ href: "/hr", labelKey: "comingSoon", icon: IdCard, roles: MGR, exact: true }],
+    items: [{ href: "/hr", labelKey: "comingSoon", icon: IdCard, exact: true }],
   },
   {
     key: "exec",
@@ -151,7 +148,7 @@ export const APPS: AppDef[] = [
     ready: true,
     items: [
       { href: "/exec", labelKey: "dashboard", icon: LayoutDashboard, mobile: true, exact: true },
-      { href: "/exec/reports", labelKey: "reports", icon: ChartColumn, roles: MGR, mobile: true },
+      { href: "/exec/reports", labelKey: "reports", icon: ChartColumn, level: "MANAGE", mobile: true },
     ],
   },
   {
@@ -164,7 +161,7 @@ export const APPS: AppDef[] = [
     items: [
       { href: "/master/products", labelKey: "products", icon: Package, mobile: true },
       { href: "/master/customers", labelKey: "customers", icon: Users, mobile: true },
-      { href: "/master/settings", labelKey: "settings", icon: Settings, roles: MGR },
+      { href: "/master/settings", labelKey: "settings", icon: Settings, level: "MANAGE" },
     ],
   },
   {
@@ -174,7 +171,7 @@ export const APPS: AppDef[] = [
     color: "#7A2E1F",
     phase: 0,
     ready: true,
-    items: [{ href: "/access/users", labelKey: "users", icon: UserCog, roles: ["OWNER"], mobile: true }],
+    items: [{ href: "/access/users", labelKey: "users", icon: UserCog, level: "MANAGE", mobile: true }],
   },
   {
     key: "manual",
@@ -187,18 +184,18 @@ export const APPS: AppDef[] = [
   },
 ];
 
-function roleCanSee(item: NavItem, role: AppRole) {
-  return !item.roles || item.roles.includes(role);
+function canSee(app: AppDef, item: NavItem, access: Access) {
+  return canApp(access, app.key, item.level ?? "VIEW");
 }
 
-/** ເມນູຂອງແອັບທີ່ role ນີ້ເຫັນ */
-export function appItemsForRole(app: AppDef, role: AppRole): NavItem[] {
-  return app.items.filter((item) => roleCanSee(item, role));
+/** ເມນູຂອງແອັບທີ່ຜູ້ໃຊ້ເຫັນ */
+export function appItemsFor(app: AppDef, access: Access): NavItem[] {
+  return app.items.filter((item) => canSee(app, item, access));
 }
 
-/** ແອັບທີ່ role ນີ້ເຂົ້າໄດ້ (ມີຢ່າງໜ້ອຍ 1 ເມນູ) — ໃຊ້ໃນ launcher */
-export function appsForRole(role: AppRole): AppDef[] {
-  return APPS.filter((app) => appItemsForRole(app, role).length > 0);
+/** ແອັບທີ່ຜູ້ໃຊ້ເຂົ້າໄດ້ (ມີຢ່າງໜ້ອຍ 1 ເມນູ) — ໃຊ້ໃນ launcher */
+export function appsFor(access: Access): AppDef[] {
+  return APPS.filter((app) => appItemsFor(app, access).length > 0);
 }
 
 /** ຫາແອັບຈາກ URL (ເຊັ່ນ /retail/pos → retail) */
@@ -206,9 +203,9 @@ export function appForPath(pathname: string): AppDef | undefined {
   return APPS.find((a) => pathname === a.href || pathname.startsWith(a.href + "/"));
 }
 
-/** ໜ້າທຳອິດຂອງແອັບທີ່ role ນີ້ເຂົ້າໄດ້ */
-export function appEntryHref(app: AppDef, role: AppRole): string | undefined {
-  return appItemsForRole(app, role)[0]?.href;
+/** ໜ້າທຳອິດຂອງແອັບທີ່ຜູ້ໃຊ້ເຂົ້າໄດ້ */
+export function appEntryHref(app: AppDef, access: Access): string | undefined {
+  return appItemsFor(app, access)[0]?.href;
 }
 
 export function isActive(item: NavItem, pathname: string): boolean {
@@ -216,16 +213,15 @@ export function isActive(item: NavItem, pathname: string): boolean {
   return pathname === item.href || pathname.startsWith(item.href + "/");
 }
 
-/** URL ໃດທີ່ role ນີ້ເຂົ້າບໍ່ໄດ້ — ໃຊ້ໃນ proxy (edge-safe: ບໍ່ import prisma) */
-export function canAccessPath(pathname: string, role: AppRole): boolean {
+/** ຜູ້ໃຊ້ເຂົ້າ URL ນີ້ໄດ້ບໍ່ — ໃຊ້ໃນ proxy */
+export function canAccessPath(pathname: string, access: Access): boolean {
   const app = appForPath(pathname);
   if (!app) return true; // ບໍ່ແມ່ນໜ້າຂອງແອັບ (launcher, print, api…)
-  const items = app.items
-    .filter((i) => isActive(i, pathname) || (i.exact && pathname === app.href))
-    .sort((a, b) => b.href.length - a.href.length);
-  const item = items[0];
-  if (item) return roleCanSee(item, role);
-  // root ຂອງແອັບ (/retail) → ເຂົ້າໄດ້ຖ້າມີຢ່າງໜ້ອຍ 1 ເມນູ (ຈະ redirect ໄປເມນູທຳອິດ)
-  if (pathname === app.href) return appItemsForRole(app, role).length > 0;
+  const item = app.items
+    .filter((i) => isActive(i, pathname))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+  if (item) return canSee(app, item, access);
+  // root ຂອງແອັບ (/retail) → ເຂົ້າໄດ້ຖ້າມີຢ່າງໜ້ອຍ 1 ເມນູ (proxy ຈະສົ່ງໄປເມນູທຳອິດ)
+  if (pathname === app.href) return appItemsFor(app, access).length > 0;
   return false;
 }

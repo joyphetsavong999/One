@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/core/db/prisma";
-import { requireRole, type ActionResult } from "@/core/access/guard";
+import { requireApp, type ActionResult } from "@/core/access/guard";
 
 const expenseSchema = z.object({
   date: z.string().min(1), // yyyy-MM-dd
@@ -22,7 +22,7 @@ export type ExpenseInput = {
 };
 
 export async function saveExpense(input: ExpenseInput): Promise<ActionResult> {
-  const session = await requireRole("OWNER", "ADMIN");
+  const session = await requireApp("accounting", "EDIT");
   const parsed = expenseSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
   const data = {
@@ -42,7 +42,7 @@ export async function saveExpense(input: ExpenseInput): Promise<ActionResult> {
 }
 
 export async function deleteExpense(id: string): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("accounting", "MANAGE");
   await prisma.expense.delete({ where: { id } });
   revalidatePath("/accounting/expenses");
   revalidatePath("/exec/reports");

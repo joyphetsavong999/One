@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/core/db/prisma";
-import { requireRole, type ActionResult } from "@/core/access/guard";
+import { requireApp, type ActionResult } from "@/core/access/guard";
 import { nextCode } from "@/core/codes";
 import { getExchangeRates } from "@/core/settings";
 
@@ -83,7 +83,7 @@ export type SaleResult =
   | { ok: false; error: string };
 
 export async function createSale(input: SaleInput): Promise<SaleResult> {
-  const session = await requireRole();
+  const session = await requireApp("retail", "EDIT");
   const parsed = saleSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
   const {
@@ -332,7 +332,7 @@ export async function updateSaleShipping(
   id: string,
   input: SaleShippingInput
 ): Promise<ActionResult> {
-  await requireRole();
+  await requireApp("retail", "EDIT");
   const parsed = shippingSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຖືກຕ້ອງ" };
   const { customerName, shipAddress, shipPhone, transport, vehicleNo, deliveryDate } =
@@ -370,7 +370,7 @@ export async function updateSaleShipping(
 
 /** ຢືນຢັນວ່າສົ່ງເຄື່ອງແລ້ວ — ພະນັກງານຈັດສົ່ງກົດຫຼັງສົ່ງສຳເລັດ */
 export async function markSaleDelivered(id: string): Promise<ActionResult> {
-  await requireRole();
+  await requireApp("retail", "EDIT");
   try {
     const sale = await prisma.sale.findUniqueOrThrow({
       where: { id },
@@ -415,7 +415,7 @@ export type ReturnResult =
 
 /** ຮັບຄືນສິນຄ້າບາງລາຍການ — ຄືນສະຕັອກ + ຫຼຸດຍອດບິນ + ຄິດເງິນຄືນ */
 export async function returnSaleItems(input: ReturnInput): Promise<ReturnResult> {
-  const session = await requireRole("OWNER", "ADMIN");
+  const session = await requireApp("retail", "MANAGE");
   const parsed = returnSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
   const { saleId, items } = parsed.data;
@@ -512,7 +512,7 @@ export async function returnSaleItems(input: ReturnInput): Promise<ReturnResult>
 }
 
 export async function cancelSale(id: string): Promise<ActionResult> {
-  const session = await requireRole("OWNER", "ADMIN");
+  const session = await requireApp("retail", "MANAGE");
   try {
     await prisma.$transaction(async (tx) => {
       const sale = await tx.sale.findUniqueOrThrow({

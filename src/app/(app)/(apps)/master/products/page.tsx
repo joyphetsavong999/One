@@ -1,4 +1,5 @@
 import { auth } from "@/core/auth/auth";
+import { canApp } from "@/core/access/permissions";
 import { prisma } from "@/core/db/prisma";
 import { serialize } from "@/core/db/serialize";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -16,7 +17,7 @@ export default async function ProductsPage() {
   const t = await getT();
   const session = await auth();
   const canManage =
-    session?.user.role === "OWNER" || session?.user.role === "ADMIN";
+    canApp(session!.user.access, "master", "MANAGE");
 
   const [products, categories, units] = await Promise.all([
     prisma.product.findMany({

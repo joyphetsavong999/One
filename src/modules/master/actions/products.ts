@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/core/db/prisma";
-import { requireRole, type ActionResult } from "@/core/access/guard";
+import { requireApp, type ActionResult } from "@/core/access/guard";
 
 const productUnitSchema = z.object({
   unitId: z.string().min(1),
@@ -53,7 +53,7 @@ export type ProductInput = {
 };
 
 export async function saveProduct(input: ProductInput): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("master", "MANAGE");
   const parsed = productSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
   const { units, ...p } = parsed.data;
@@ -126,7 +126,7 @@ export async function saveProduct(input: ProductInput): Promise<ActionResult> {
 }
 
 export async function deleteProduct(id: string): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("master", "MANAGE");
   const refCount = await prisma.stockMovement.count({
     where: { productId: id },
   });

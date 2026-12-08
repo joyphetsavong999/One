@@ -1,4 +1,5 @@
 import { auth } from "@/core/auth/auth";
+import { canApp } from "@/core/access/permissions";
 import { prisma } from "@/core/db/prisma";
 import { serialize } from "@/core/db/serialize";
 import { getT } from "@/core/i18n/server";
@@ -13,7 +14,7 @@ export default async function CustomersPage() {
   const t = await getT();
   const session = await auth();
   const canDelete =
-    session?.user.role === "OWNER" || session?.user.role === "ADMIN";
+    canApp(session!.user.access, "master", "MANAGE");
   const customers = await prisma.customer.findMany({
     where: { isActive: true },
     orderBy: { name: "asc" },

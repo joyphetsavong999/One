@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/core/db/prisma";
-import { requireRole, type ActionResult } from "@/core/access/guard";
+import { requireApp, type ActionResult } from "@/core/access/guard";
 
 const supplierSchema = z.object({
   name: z.string().trim().min(1),
@@ -19,7 +19,7 @@ export async function saveSupplier(input: {
   address?: string;
   note?: string;
 }): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("purchasing", "EDIT");
   const parsed = supplierSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
   const data = {
@@ -38,7 +38,7 @@ export async function saveSupplier(input: {
 }
 
 export async function deleteSupplier(id: string): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("purchasing", "MANAGE");
   const purchaseCount = await prisma.purchase.count({
     where: { supplierId: id },
   });

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/core/db/prisma";
-import { requireRole, type ActionResult } from "@/core/access/guard";
+import { requireApp, type ActionResult } from "@/core/access/guard";
 
 const settingsSchema = z.object({
   shop_name: z.string().trim().min(1),
@@ -50,7 +50,7 @@ export type SettingsInput = {
 };
 
 export async function saveSettings(input: SettingsInput): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("master", "MANAGE");
   const parsed = settingsSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
 
@@ -76,7 +76,7 @@ const LOGO_MAX_BYTES = 500 * 1024; // 500KB — ພຽງພໍສຳລັບ�
 
 /** ອັບໂຫຼດໂລໂກ້ຮ້ານ — ເກັບເປັນ data URL ໃນ settings */
 export async function saveLogo(formData: FormData): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("master", "MANAGE");
   const file = formData.get("logo");
   if (!(file instanceof File) || file.size === 0)
     return { ok: false, error: "ກະລຸນາເລືອກໄຟລ໌ຮູບ" };
@@ -97,7 +97,7 @@ export async function saveLogo(formData: FormData): Promise<ActionResult> {
 }
 
 export async function removeLogo(): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("master", "MANAGE");
   await prisma.setting.deleteMany({ where: { key: "shop_logo" } });
   revalidatePath("/master/settings");
   return { ok: true };
@@ -105,7 +105,7 @@ export async function removeLogo(): Promise<ActionResult> {
 
 /** ອັບໂຫຼດ QR ຈ່າຍເງິນ — ເກັບເປັນ data URL ໃນ settings, ພິມຄູ່ບັນຊີທະນາຄານ */
 export async function saveQr(formData: FormData): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("master", "MANAGE");
   const file = formData.get("qr");
   if (!(file instanceof File) || file.size === 0)
     return { ok: false, error: "ກະລຸນາເລືອກໄຟລ໌ຮູບ" };
@@ -126,7 +126,7 @@ export async function saveQr(formData: FormData): Promise<ActionResult> {
 }
 
 export async function removeQr(): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("master", "MANAGE");
   await prisma.setting.deleteMany({ where: { key: "payment_qr" } });
   revalidatePath("/master/settings");
   return { ok: true };
@@ -142,7 +142,7 @@ const FONT_MIME: Record<string, string> = {
 
 /** ອັບໂຫຼດຟອນເອງ (.ttf/.otf/.woff/.woff2) ສຳລັບເອກະສານພິມ */
 export async function saveDocFont(formData: FormData): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("master", "MANAGE");
   const file = formData.get("font");
   if (!(file instanceof File) || file.size === 0)
     return { ok: false, error: "ກະລຸນາເລືອກໄຟລ໌ຟອນ" };
@@ -171,7 +171,7 @@ export async function saveDocFont(formData: FormData): Promise<ActionResult> {
 }
 
 export async function removeDocFont(): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("master", "MANAGE");
   await prisma.$transaction([
     prisma.setting.deleteMany({
       where: { key: { in: ["doc_font_custom", "doc_font_custom_name"] } },

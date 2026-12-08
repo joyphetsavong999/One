@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/core/db/prisma";
-import { requireRole, type ActionResult } from "@/core/access/guard";
+import { requireApp, type ActionResult } from "@/core/access/guard";
 
 const nameSchema = z.object({ name: z.string().trim().min(1) });
 
@@ -13,7 +13,7 @@ export async function saveCategory(input: {
   id?: string;
   name: string;
 }): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("master", "MANAGE");
   const parsed = nameSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ກະລຸນາປ້ອນຊື່" };
   try {
@@ -33,7 +33,7 @@ export async function saveCategory(input: {
 }
 
 export async function deleteCategory(id: string): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("master", "MANAGE");
   const count = await prisma.product.count({ where: { categoryId: id } });
   if (count > 0)
     return { ok: false, error: "ລຶບບໍ່ໄດ້ — ມີສິນຄ້າໃນໝວດນີ້" };
@@ -48,7 +48,7 @@ export async function saveUnit(input: {
   id?: string;
   name: string;
 }): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("master", "MANAGE");
   const parsed = nameSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ກະລຸນາປ້ອນຊື່" };
   try {
@@ -68,7 +68,7 @@ export async function saveUnit(input: {
 }
 
 export async function deleteUnit(id: string): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("master", "MANAGE");
   const [baseCount, unitCount] = await Promise.all([
     prisma.product.count({ where: { baseUnitId: id } }),
     prisma.productUnit.count({ where: { unitId: id } }),

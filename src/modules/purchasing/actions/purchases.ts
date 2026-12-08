@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/core/db/prisma";
-import { requireRole, type ActionResult } from "@/core/access/guard";
+import { requireApp, type ActionResult } from "@/core/access/guard";
 import { nextCode } from "@/core/codes";
 
 const itemSchema = z.object({
@@ -86,7 +86,7 @@ async function applyReceive(tx: Tx, purchaseId: string, userId: string) {
 }
 
 export async function createPurchase(input: PurchaseInput): Promise<ActionResult> {
-  const session = await requireRole("OWNER", "ADMIN");
+  const session = await requireApp("purchasing", "EDIT");
   const parsed = purchaseSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
   const { supplierId, supplierInvoiceNo, note, receive, items } = parsed.data;
@@ -151,7 +151,7 @@ export async function createPurchase(input: PurchaseInput): Promise<ActionResult
 }
 
 export async function receivePurchase(id: string): Promise<ActionResult> {
-  const session = await requireRole("OWNER", "ADMIN");
+  const session = await requireApp("purchasing", "EDIT");
   try {
     await prisma.$transaction((tx) => applyReceive(tx, id, session.user.id), {
       timeout: 60_000,
@@ -179,7 +179,7 @@ const MAX_FILE_BYTES = 2 * 1024 * 1024; // 2MB (รูปถูกย่อฝ�
 export async function addPurchaseAttachment(
   formData: FormData
 ): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("purchasing", "EDIT");
   const purchaseId = String(formData.get("purchaseId") ?? "");
   const file = formData.get("file");
   if (!purchaseId || !(file instanceof File) || file.size === 0) {
@@ -211,14 +211,14 @@ export async function addPurchaseAttachment(
 }
 
 export async function deletePurchaseAttachment(id: string): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("purchasing", "MANAGE");
   await prisma.purchaseAttachment.delete({ where: { id } });
   revalidatePath("/purchasing/purchases");
   return { ok: true };
 }
 
 export async function cancelPurchase(id: string): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("purchasing", "MANAGE");
   const purchase = await prisma.purchase.findUnique({ where: { id } });
   if (!purchase) return { ok: false, error: "ບໍ່ພົບໃບຮັບ" };
   if (purchase.status !== "DRAFT") {

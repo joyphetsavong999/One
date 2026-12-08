@@ -21,14 +21,20 @@ export function LoginForm() {
       <CardContent className="pt-6">
         <form action={formAction} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="username">{t.username}</Label>
+            <Label htmlFor="username">{t.employeeCode}</Label>
             <Input
               id="username"
               name="username"
               autoComplete="username"
+              autoCapitalize="characters"
+              placeholder="E-001"
+              aria-describedby="username-hint"
               autoFocus
               required
             />
+            <p id="username-hint" className="text-xs text-muted-foreground">
+              {t.employeeCodeHint}
+            </p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">{t.password}</Label>
@@ -41,12 +47,13 @@ export function LoginForm() {
             />
           </div>
           {errorMessage && (
-            <p className="text-sm text-destructive">{errorMessage}</p>
+            <p className="text-sm text-destructive" role="alert">{errorMessage}</p>
           )}
           <Button type="submit" className="w-full" disabled={isPending}>
             {isPending && <LoaderCircle className="size-4 animate-spin" />}
             {t.login}
           </Button>
+          <p className="text-xs text-muted-foreground">{t.forgotPassword}</p>
         </form>
       </CardContent>
     </Card>

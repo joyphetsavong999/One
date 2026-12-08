@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/core/db/prisma";
-import { requireRole, type ActionResult } from "@/core/access/guard";
+import { requireApp, type ActionResult } from "@/core/access/guard";
 import { nextCode } from "@/core/codes";
 
 const itemSchema = z.object({
@@ -46,7 +46,7 @@ export type QuoteInput = {
 };
 
 export async function createQuotation(input: QuoteInput): Promise<ActionResult> {
-  const session = await requireRole();
+  const session = await requireApp("wholesale", "EDIT");
   const parsed = quoteSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
   const {
@@ -135,7 +135,7 @@ export async function createQuotation(input: QuoteInput): Promise<ActionResult> 
 }
 
 export async function cancelQuotation(id: string): Promise<ActionResult> {
-  await requireRole();
+  await requireApp("wholesale", "EDIT");
   const quote = await prisma.quotation.findUnique({ where: { id } });
   if (!quote) return { ok: false, error: "ບໍ່ພົບໃບສະເໜີ" };
   if (quote.status !== "OPEN")

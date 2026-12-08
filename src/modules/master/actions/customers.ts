@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/core/db/prisma";
-import { requireRole, type ActionResult } from "@/core/access/guard";
+import { requireApp, type ActionResult } from "@/core/access/guard";
 
 const customerSchema = z.object({
   name: z.string().trim().min(1),
@@ -27,7 +27,7 @@ export async function saveCustomer(input: {
   priceTier?: string;
   note?: string;
 }): Promise<ActionResult> {
-  await requireRole();
+  await requireApp("master", "EDIT");
   const parsed = customerSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
   const data = {
@@ -47,7 +47,7 @@ export async function saveCustomer(input: {
 }
 
 export async function deleteCustomer(id: string): Promise<ActionResult> {
-  await requireRole("OWNER", "ADMIN");
+  await requireApp("master", "MANAGE");
   const saleCount = await prisma.sale.count({ where: { customerId: id } });
   if (saleCount > 0) {
     // มีประวัติขาย — ปิดใช้งานแทนลบ

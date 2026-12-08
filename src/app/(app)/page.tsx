@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Warehouse } from "lucide-react";
 import { auth } from "@/core/auth/auth";
-import { appEntryHref, appsForRole } from "@/core/apps";
+import { appEntryHref, appsFor } from "@/core/apps";
 import { getT } from "@/core/i18n/server";
 import { getSettings } from "@/core/settings";
 import { ShopLogo } from "@/components/shared/shop-logo";
@@ -10,9 +10,9 @@ import { ShopLogo } from "@/components/shared/shop-logo";
 // header ມີແຕ່ໂລໂກ້ + ຊື່ຮ້ານ (ກະດິ່ງ, dark/light, ເມນູຜູ້ໃຊ້ ຢູ່ໃນ header ຂອງແຕ່ລະແອັບ)
 export default async function LauncherPage() {
   const session = await auth();
-  const { name, role } = session!.user;
+  const { name, access } = session!.user;
   const [t, settings] = await Promise.all([getT(), getSettings()]);
-  const apps = appsForRole(role);
+  const apps = appsFor(access);
 
   return (
     <div className="min-h-screen bg-background">
@@ -34,7 +34,7 @@ export default async function LauncherPage() {
 
         <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
           {apps.map((app) => {
-            const href = appEntryHref(app, role) ?? app.href;
+            const href = appEntryHref(app, access) ?? app.href;
             return (
               <Link
                 key={app.key}

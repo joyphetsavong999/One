@@ -36,7 +36,10 @@ export const en: Dict = {
   logout: "Log out",
   username: "Username",
   password: "Password",
-  loginError: "Incorrect username or password",
+  employeeCode: "Employee code",
+  employeeCodeHint: "e.g. E-001 · shown on your staff card, or ask HR",
+  forgotPassword: "Forgot your password? Ask an administrator to change it in Access Control.",
+  loginError: "Incorrect employee code or password",
   loginTitle: "Sales + Stock System",
 
   menu: {

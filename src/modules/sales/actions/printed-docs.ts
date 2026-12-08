@@ -3,7 +3,7 @@
 import { gzipSync, gunzipSync } from "node:zlib";
 import { z } from "zod";
 import { prisma } from "@/core/db/prisma";
-import { requireRole, type ActionResult } from "@/core/access/guard";
+import { requireLogin, type ActionResult } from "@/core/access/guard";
 
 const MAX_HTML_BYTES = 3_000_000; // ~3MB HTML ກ່ອນ gzip (ກັນ abuse)
 
@@ -21,7 +21,7 @@ export type SavePrintedDocInput = z.infer<typeof saveSchema>;
 export async function savePrintedDoc(
   input: SavePrintedDocInput
 ): Promise<ActionResult> {
-  const session = await requireRole(); // ທຸກ role ທີ່ login
+  const session = await requireLogin(); // ທຸກ role ທີ່ login
   const parsed = saveSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "INVALID" };
   const { kind, id, docType, variant, html } = parsed.data;
@@ -55,7 +55,7 @@ export async function savePrintedDoc(
 
 /** ດຶງ snapshot ໜຶ່ງ + ຄາຍ gzip ເປັນ HTML string (ໃຊ້ໃນໜ້າ viewer) */
 export async function getPrintedDoc(id: string) {
-  await requireRole();
+  await requireLogin();
   const doc = await prisma.printedDoc.findUnique({ where: { id } });
   if (!doc) return null;
   const html = gunzipSync(doc.html).toString("utf8");

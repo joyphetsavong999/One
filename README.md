@@ -8,7 +8,8 @@
 - **Next.js 16** (App Router) + React 19 + TypeScript
 - **PostgreSQL** (Supabase) + **Prisma 7**
 - **Tailwind CSS v4 + shadcn/ui** — UI components อยู่ที่ `src/components/ui/`
-- **NextAuth v5** — login ด้วย username/password, สิทธิ์ 3 ระดับ (OWNER / ADMIN / STAFF)
+- **NextAuth v5** — login ด้วย **รหัสพนักงาน** (เช่น `E-001`) + รหัสผ่าน (username เดิมยังใช้ได้ช่วงเปลี่ยนผ่าน);
+  สิทธิ์เป็น **กลุ่มสิทธิ์ + สิทธิ์รายคน** ระดับ VIEW / EDIT / MANAGE ต่อแอป (OWNER เข้าได้ทุกแอป)
 
 ## เริ่มใช้งาน
 
@@ -30,7 +31,7 @@ npm run build && npm start
 ตั้งค่าใน `.env` (ไม่ commit): `DATABASE_URL` (pooler :6543), `DIRECT_URL` (session :5432 —
 ใช้กับ migrate/backup), `AUTH_SECRET`
 
-ผู้ใช้เริ่มต้นจาก seed: `admin` / `admin123` — **เปลี่ยนรหัสก่อนใช้จริง**
+ผู้ใช้เริ่มต้นจาก seed: รหัสพนักงาน `E-000` (หรือ `admin`) / `admin123` — **เปลี่ยนรหัสก่อนใช้จริง**
 
 ## เมนูหลัก
 
@@ -46,8 +47,9 @@ npm run build && npm start
 | ລາຍງານ | ยอดขายรายวัน/เดือน สินค้าขายดี กำไร (ต้นทุน/กำไรเห็นเฉพาะ OWNER) | OWNER+ADMIN |
 | ຜູ້ໃຊ້ງານ | จัดการบัญชีพนักงาน | OWNER |
 
-การกันสิทธิ์มี 3 ชั้น: route guard ใน `src/proxy.ts` → เมนู/แอปซ่อนตาม role (`src/core/apps.ts`)
-→ ทุก server action เช็ค `requireRole()` ซ้ำ
+การกันสิทธิ์มี 3 ชั้น: route guard ใน `src/proxy.ts` → เมนู/แอปซ่อนตามสิทธิ์ (`src/core/apps.ts`)
+→ ทุก server action เช็ค `requireApp()` / `requirePermission()` ซ้ำ (`src/core/access/guard.ts`).
+สิทธิ์อ่านใหม่จาก DB ทุก request — ถอนสิทธิ์ / ปิดบัญชี / ลาออก / บังคับออก มีผลทันที
 
 ## งานประจำ
 
@@ -70,7 +72,7 @@ npx tsx scripts/import-prices.ts
 
 ```
 src/app/            routing ເທົ່ານັ້ນ: (app) ໜ້າໃນລະບົບ, (print) ໜ້າພິມ, (auth) login, api
-src/modules/<app>/  ໂຄດຂອງແຕ່ລະແອັບ: actions/ (server actions, ມີ requireRole ທຸກຕົວ), components/, lib/
+src/modules/<app>/  ໂຄດຂອງແຕ່ລະແອັບ: actions/ (server actions, ກວດ requireApp ທຸກຕົວ), components/, lib/
                     sales = domain ຮ່ວມຂອງການຂາຍ (ໃຊ້ໂດຍ retail + wholesale)
 src/core/           ໃຊ້ຮ່ວມ: auth/, access/ (guard), db/ (prisma), i18n/, settings, currency, codes
 src/components/     ui/ (shadcn), shell/ (header, sidebar), shared/ (product-picker…)

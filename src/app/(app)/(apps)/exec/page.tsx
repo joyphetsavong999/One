@@ -10,6 +10,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { auth } from "@/core/auth/auth";
+import { hasPermission } from "@/core/access/permissions";
 import { prisma } from "@/core/db/prisma";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,7 +33,7 @@ export async function generateMetadata() {
 export default async function DashboardPage() {
   const t = await getT();
   const session = await auth();
-  const isOwner = session?.user.role === "OWNER";
+  const isOwner = hasPermission(session!.user.access, "exec.viewProfit");
 
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());

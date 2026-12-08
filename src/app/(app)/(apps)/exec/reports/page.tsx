@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import { auth } from "@/core/auth/auth";
+import { hasPermission } from "@/core/access/permissions";
 import { prisma } from "@/core/db/prisma";
 import { getT } from "@/core/i18n/server";
 import {
@@ -23,7 +24,7 @@ export default async function ReportsPage({
 }) {
   const t = await getT();
   const session = await auth();
-  const showProfit = session?.user.role === "OWNER";
+  const showProfit = hasPermission(session!.user.access, "exec.viewProfit");
 
   const params = await searchParams;
   const today = new Date();

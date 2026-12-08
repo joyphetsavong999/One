@@ -6,7 +6,7 @@ import { APPS, appEntryHref, type AppKey } from "@/core/apps";
 export async function redirectToAppEntry(key: AppKey): Promise<never> {
   const session = await auth();
   const app = APPS.find((a) => a.key === key);
-  const href = app && session?.user ? appEntryHref(app, session.user.role) : undefined;
+  const href = app && session?.user ? appEntryHref(app, session.user.access) : undefined;
   if (!href) notFound();
   redirect(href);
 }

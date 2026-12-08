@@ -1,6 +1,6 @@
 import type { NextAuthConfig } from "next-auth";
 
-// config ส่วนที่ edge-safe (ไม่ import prisma) — ใช้ร่วมกันระหว่าง middleware และ auth.ts
+// config ພື້ນຖານ (ບໍ່ import prisma). ການອ່ານສິດຈາກ DB ຢູ່ auth.ts
 export default {
   // self-host ในร้าน (LAN/localhost) — ไม่ตั้งค่านี้ auth() จะคืน null ตอน production
   trustHost: true,
@@ -13,6 +13,9 @@ export default {
         token.id = user.id ?? "";
         token.role = user.role;
         token.username = user.username;
+        token.employeeCode = user.employeeCode;
+        token.tokenVersion = user.tokenVersion;
+        token.access = user.access;
       }
       return token;
     },
@@ -20,6 +23,8 @@ export default {
       session.user.id = token.id as string;
       session.user.role = token.role;
       session.user.username = token.username;
+      session.user.employeeCode = token.employeeCode ?? null;
+      session.user.access = token.access;
       return session;
     },
   },

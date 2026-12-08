@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/core/db/prisma";
-import { requireRole, type ActionResult } from "@/core/access/guard";
+import { requireApp, type ActionResult } from "@/core/access/guard";
 
 const adjustSchema = z.object({
   productId: z.string().min(1),
@@ -19,7 +19,7 @@ export type AdjustInput = {
 };
 
 export async function adjustStock(input: AdjustInput): Promise<ActionResult> {
-  const session = await requireRole("OWNER", "ADMIN");
+  const session = await requireApp("warehouse", "MANAGE");
   const parsed = adjustSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
   const { productId, actualQty, note } = parsed.data;

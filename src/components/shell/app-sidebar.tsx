@@ -4,17 +4,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutGrid } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { appForPath, appItemsForRole, isActive } from "@/core/apps";
+import { appForPath, appItemsFor, isActive } from "@/core/apps";
 import { useT } from "@/core/i18n/client";
-import type { AppRole } from "@/types/next-auth";
+import type { Access } from "@/core/access/permissions";
 
 /** sidebar ຂອງແອັບປັດຈຸບັນ (ຫາຈາກ URL): ປຸ່ມກັບ launcher + ເມນູຂອງແອັບ (ມີໄອຄອນທຸກລາຍການ) */
-export function AppSidebar({ role }: { role: AppRole }) {
+export function AppSidebar({ access }: { access: Access }) {
   const pathname = usePathname();
   const t = useT();
   const app = appForPath(pathname);
   if (!app) return null;
-  const items = appItemsForRole(app, role);
+  const items = appItemsFor(app, access);
 
   // ໜ້າຂາຍ (POS) → ຫຍໍ້ເມນູເປັນແຖບໄອຄອນ ໃຫ້ພື້ນທີ່ສິນຄ້າກວ້າງຂຶ້ນ (ອັດຕະໂນມັດ)
   const collapsed = pathname === "/retail/pos" || pathname.startsWith("/retail/pos/");

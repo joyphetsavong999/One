@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/core/db/prisma";
-import { requireRole } from "@/core/access/guard";
+import { requireAnyApp } from "@/core/access/guard";
 import { getExchangeRates } from "@/core/settings";
 
 const paymentSchema = z.object({
@@ -29,7 +29,7 @@ export type PaymentResult =
 
 /** ຮັບຊຳລະໜີ້ຈາກລູກໜີ້ — ຈ່າຍບາງສ່ວນ/ຫຼາຍງວດໄດ້ */
 export async function receivePayment(input: PaymentInput): Promise<PaymentResult> {
-  const session = await requireRole();
+  const session = await requireAnyApp(["retail", "EDIT"], ["wholesale", "EDIT"]);
   const parsed = paymentSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
   const { saleId, method, currency, amountReceived, note } = parsed.data;

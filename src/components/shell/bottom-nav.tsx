@@ -4,16 +4,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutGrid } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { appForPath, appItemsForRole, isActive } from "@/core/apps";
+import { appForPath, appItemsFor, isActive } from "@/core/apps";
 import { useT } from "@/core/i18n/client";
-import type { AppRole } from "@/types/next-auth";
+import type { Access } from "@/core/access/permissions";
 
 /** ແຖບລຸ່ມໃນມືຖື: ເມນູຂອງແອັບປັດຈຸບັນ (ສູງສຸດ 4) + ປຸ່ມກັບ launcher */
-export function BottomNav({ role }: { role: AppRole }) {
+export function BottomNav({ access }: { access: Access }) {
   const t = useT();
   const pathname = usePathname();
   const app = appForPath(pathname);
-  const items = app ? appItemsForRole(app, role).filter((i) => i.mobile).slice(0, 4) : [];
+  const items = app ? appItemsFor(app, access).filter((i) => i.mobile).slice(0, 4) : [];
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
