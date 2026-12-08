@@ -26,6 +26,7 @@ export default async function PurchasesPage() {
         suppliers={suppliers.map((s) => ({ id: s.id, name: s.name }))}
         products={serialize(products)}
         canManage={canManage}
+        canEdit={canApp(session!.user.access, "purchasing", "EDIT")}
       />
     </div>
   );

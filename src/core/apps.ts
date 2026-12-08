@@ -2,6 +2,10 @@
 // ແຕ່ລະເມນູກຳນົດລະດັບສິດຂັ້ນຕ່ຳໃນແອັບນັ້ນ (VIEW/EDIT/MANAGE). ສິດຈິງມາຈາກ core/access/permissions.ts
 import {
   Archive,
+  Scale,
+  PackageCheck,
+  Lightbulb,
+  Building2,
   BookOpen,
   Boxes,
   ChartColumn,
@@ -108,7 +112,10 @@ export const APPS: AppDef[] = [
     ready: true,
     items: [
       { href: "/purchasing/purchases", labelKey: "purchases", icon: Truck, mobile: true },
-      { href: "/purchasing/suppliers", labelKey: "suppliers", icon: ClipboardList, mobile: true },
+      { href: "/purchasing/requests", labelKey: "requests", icon: ClipboardList, mobile: true },
+      { href: "/purchasing/reorder", labelKey: "reorder", icon: Lightbulb, mobile: true },
+      { href: "/purchasing/prices", labelKey: "prices", icon: Scale },
+      { href: "/purchasing/suppliers", labelKey: "suppliers", icon: Building2, mobile: true },
     ],
   },
   {
@@ -118,7 +125,10 @@ export const APPS: AppDef[] = [
     color: "#2F6B5E",
     phase: 1,
     ready: true,
-    items: [{ href: "/warehouse/stock", labelKey: "stock", icon: Warehouse, mobile: true }],
+    items: [
+      { href: "/warehouse/stock", labelKey: "stock", icon: Warehouse, mobile: true },
+      { href: "/warehouse/receiving", labelKey: "receiving", icon: PackageCheck, mobile: true },
+    ],
   },
   {
     key: "delivery",

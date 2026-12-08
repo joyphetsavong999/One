@@ -18,6 +18,8 @@ async function countToday(tx: Tx, prefix: CodePrefix, startsWith: string): Promi
       return tx.cashShift.count({ where });
     case "SO":
       return tx.salesOrder.count({ where });
+    case "PR":
+      return tx.purchaseRequest.count({ where });
     default:
       throw new Error(`nextCode: prefix ${prefix} not wired yet`);
   }

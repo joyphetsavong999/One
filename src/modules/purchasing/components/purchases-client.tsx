@@ -42,7 +42,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ProductPicker, type PickerProduct } from "@/components/shared/product-picker";
 import {
   createPurchase,
-  receivePurchase,
+  approvePurchase,
   cancelPurchase,
   addPurchaseAttachment,
   deletePurchaseAttachment,
@@ -57,7 +57,8 @@ type Option = { id: string; name: string };
 type PurchaseRow = {
   id: string;
   code: string;
-  status: "DRAFT" | "RECEIVED" | "CANCELLED";
+  status: "DRAFT" | "PENDING_APPROVAL" | "ORDERED" | "PARTIAL" | "RECEIVED" | "CANCELLED";
+  expectedAt: string | null;
   totalCost: string;
   supplierInvoiceNo: string | null;
   note: string | null;
@@ -95,16 +96,30 @@ function StatusBadge({ status }: { status: PurchaseRow["status"] }) {
   const t = useT();
   const label: Record<PurchaseRow["status"], string> = {
     DRAFT: t.purchase.draft,
+    PENDING_APPROVAL: t.purchase.pendingApproval,
+    ORDERED: t.purchase.ordered,
+    PARTIAL: t.purchase.partial,
     RECEIVED: t.purchase.received,
     CANCELLED: t.purchase.cancelled,
   };
   const variant =
     status === "RECEIVED"
       ? "success"
-      : status === "DRAFT"
+      : status === "DRAFT" || status === "PENDING_APPROVAL"
         ? "warning"
-        : "outline";
+        : status === "CANCELLED"
+          ? "outline"
+          : "secondary";
   return <Badge variant={variant}>{label[status]}</Badge>;
+}
+
+/** ລໍຖ້າຮັບ ແຕ່ກາຍກຳນົດຮັບແລ້ວ */
+function isOverdue(p: PurchaseRow): boolean {
+  if (p.status !== "ORDERED" && p.status !== "PARTIAL") return false;
+  if (!p.expectedAt) return false;
+  const due = new Date(p.expectedAt);
+  due.setHours(23, 59, 59, 999);
+  return due.getTime() < Date.now();
 }
 
 export function PurchasesClient({
@@ -112,11 +127,15 @@ export function PurchasesClient({
   suppliers,
   products,
   canManage,
+  canEdit,
 }: {
   purchases: PurchaseRow[];
   suppliers: Option[];
   products: PickerProduct[];
+  /** ອະນຸມັດ / ຍົກເລີກ (MANAGE) */
   canManage: boolean;
+  /** ສ້າງ PO (EDIT) */
+  canEdit: boolean;
 }) {
   const t = useT();
   const [query, setQuery] = useState("");
@@ -128,7 +147,7 @@ export function PurchasesClient({
     : null;
   const [confirming, setConfirming] = useState<{
     purchase: PurchaseRow;
-    action: "receive" | "cancel";
+    action: "approve" | "cancel";
   } | null>(null);
   const [pending, startTransition] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -136,6 +155,8 @@ export function PurchasesClient({
   const [supplierId, setSupplierId] = useState("");
   const [invoiceNo, setInvoiceNo] = useState("");
   const [note, setNote] = useState("");
+  const [expectedAt, setExpectedAt] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "approval" | "receiving" | "overdue">("all");
   const [items, setItems] = useState<ItemForm[]>([]);
 
   /** แนบไฟล์ใบบิล — ย่อรูปก่อนอัปโหลด */
@@ -160,13 +181,14 @@ export function PurchasesClient({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return purchases;
-    return purchases.filter(
-      (p) =>
-        p.code.toLowerCase().includes(q) ||
-        p.supplier.name.toLowerCase().includes(q)
-    );
-  }, [purchases, query]);
+    return purchases.filter((p) => {
+      if (statusFilter === "approval" && p.status !== "PENDING_APPROVAL" && p.status !== "DRAFT") return false;
+      if (statusFilter === "receiving" && p.status !== "ORDERED" && p.status !== "PARTIAL") return false;
+      if (statusFilter === "overdue" && !isOverdue(p)) return false;
+      if (!q) return true;
+      return p.code.toLowerCase().includes(q) || p.supplier.name.toLowerCase().includes(q);
+    });
+  }, [purchases, query, statusFilter]);
 
   const formTotal = items.reduce(
     (sum, i) => sum + Number(i.qty || 0) * Number(i.unitCost || 0),
@@ -177,6 +199,7 @@ export function PurchasesClient({
     setSupplierId(suppliers[0]?.id ?? "");
     setInvoiceNo("");
     setNote("");
+    setExpectedAt("");
     setItems([]);
     setDialogOpen(true);
   }
@@ -198,7 +221,7 @@ export function PurchasesClient({
     });
   }
 
-  function submit(receive: boolean) {
+  function submit() {
     if (!supplierId) return toast.error(t.required);
     if (items.length === 0 || items.some((i) => !i.productId || !i.qty)) {
       return toast.error(t.required);
@@ -207,7 +230,7 @@ export function PurchasesClient({
       supplierId,
       supplierInvoiceNo: invoiceNo || undefined,
       note: note || undefined,
-      receive,
+      expectedAt: expectedAt || undefined,
       items: items.map((i) => ({
         productId: i.productId,
         unitId: i.unitId,
@@ -229,8 +252,8 @@ export function PurchasesClient({
     const { purchase, action } = confirming;
     startTransition(async () => {
       const res =
-        action === "receive"
-          ? await receivePurchase(purchase.id)
+        action === "approve"
+          ? await approvePurchase(purchase.id)
           : await cancelPurchase(purchase.id);
       if (res.ok) toast.success(t.saveSuccess);
       else toast.error(res.error);
@@ -250,7 +273,26 @@ export function PurchasesClient({
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        {canManage && (
+        <div className="flex flex-wrap gap-1" role="group" aria-label={t.status}>
+          {(["all", "approval", "receiving", "overdue"] as const).map((f) => (
+            <Button
+              key={f}
+              size="sm"
+              variant={statusFilter === f ? "default" : "outline"}
+              aria-pressed={statusFilter === f}
+              onClick={() => setStatusFilter(f)}
+            >
+              {f === "all"
+                ? t.all
+                : f === "approval"
+                  ? t.purchase.pendingApproval
+                  : f === "receiving"
+                    ? t.purchase.ordered
+                    : t.purchase.overdue}
+            </Button>
+          ))}
+        </div>
+        {canEdit && (
           <Button size="sm" className="ml-auto" onClick={openNew}>
             <Plus className="size-4" />
             {t.add}
@@ -290,21 +332,29 @@ export function PurchasesClient({
                 </TableCell>
                 <TableCell>
                   <StatusBadge status={p.status} />
+                  {isOverdue(p) && (
+                    <Badge variant="destructive" className="ml-1">
+                      {t.purchase.overdue}
+                    </Badge>
+                  )}
                 </TableCell>
                 <TableCell className="text-right">
                   <Button variant="ghost" size="icon-sm" onClick={() => setViewingId(p.id)}>
                     <Eye className="size-4" />
                   </Button>
-                  {canManage && p.status === "DRAFT" && (
+                  {canManage && (p.status === "DRAFT" || p.status === "PENDING_APPROVAL") && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      title={t.purchase.approve}
+                      aria-label={t.purchase.approve}
+                      onClick={() => setConfirming({ purchase: p, action: "approve" })}
+                    >
+                      <PackageCheck className="size-4 text-green-600" />
+                    </Button>
+                  )}
+                  {canManage && (p.status === "DRAFT" || p.status === "PENDING_APPROVAL" || p.status === "ORDERED") && (
                     <>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        title={t.purchase.receive}
-                        onClick={() => setConfirming({ purchase: p, action: "receive" })}
-                      >
-                        <PackageCheck className="size-4 text-green-600" />
-                      </Button>
                       <Button
                         variant="ghost"
                         size="icon-sm"
@@ -353,6 +403,10 @@ export function PurchasesClient({
                   value={invoiceNo}
                   onChange={(e) => setInvoiceNo(e.target.value)}
                 />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="po-expected">{t.purchase.expectedAt}</Label>
+                <Input id="po-expected" type="date" value={expectedAt} onChange={(e) => setExpectedAt(e.target.value)} />
               </div>
             </div>
 
@@ -503,17 +557,8 @@ export function PurchasesClient({
               >
                 {t.cancel}
               </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={pending}
-                onClick={() => submit(false)}
-              >
-                {t.save} ({t.purchase.draft})
-              </Button>
-              <Button type="button" disabled={pending} onClick={() => submit(true)}>
-                <PackageCheck className="size-4" />
-                {t.purchase.receive}
+              <Button type="button" disabled={pending} onClick={() => submit()}>
+                {t.purchase.submitForApproval}
               </Button>
             </div>
           </div>
@@ -681,8 +726,8 @@ export function PurchasesClient({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {confirming?.action === "receive"
-                ? `${t.purchase.receive} — ${confirming.purchase.code}?`
+              {confirming?.action === "approve"
+                ? `${t.purchase.approve} — ${confirming.purchase.code}?`
                 : `${t.cancel} — ${confirming?.purchase.code}?`}
             </AlertDialogTitle>
           </AlertDialogHeader>

@@ -6,8 +6,10 @@ import { Prisma } from "@/generated/prisma/client";
 import { receiveStock } from "@/modules/warehouse/server";
 import { audit } from "@/core/audit";
 import { prisma } from "@/core/db/prisma";
-import { requireApp, type ActionResult } from "@/core/access/guard";
-import { nextCode } from "@/core/codes";
+import { requireAnyApp, requireApp, type ActionResult } from "@/core/access/guard";
+import { notify } from "@/core/notify";
+import { buildPurchaseRows, createPurchaseOrder } from "@/modules/purchasing/server";
+import { poStatusAfterReceipt, remainingToReceive } from "@/modules/purchasing/lib/po";
 
 const itemSchema = z.object({
   productId: z.string().min(1),
@@ -20,7 +22,7 @@ const purchaseSchema = z.object({
   supplierId: z.string().min(1),
   supplierInvoiceNo: z.string().trim().optional(),
   note: z.string().trim().optional(),
-  receive: z.boolean().default(false),
+  expectedAt: z.string().trim().optional(), // YYYY-MM-DD ກຳນົດຮັບເຄື່ອງ
   items: z.array(itemSchema).min(1),
 });
 
@@ -28,7 +30,7 @@ export type PurchaseInput = {
   supplierId: string;
   supplierInvoiceNo?: string; // ເລກທີບິນຂອງຜູ້ສະໜອງ
   note?: string;
-  receive?: boolean; // true = ຮັບເຂົ້າສະຕັອກທັນທີ
+  expectedAt?: string;
   items: {
     productId: string;
     unitId: string; // ຫົວໜ່ວຍຖານ ຫຼື ຫົວໜ່ວຍຂາຍຂອງສິນຄ້າ
@@ -37,117 +39,146 @@ export type PurchaseInput = {
   }[];
 };
 
-type Tx = Prisma.TransactionClient;
-
-/** ຮັບໃບສັ່ງຊື້ເຂົ້າສະຕັອກ: ສະຕັອກ/ຕົ້ນທຶນ ຜ່ານ warehouse.receiveStock, ແລ້ວປ່ຽນສະຖານະໃບ */
-async function applyReceive(tx: Tx, purchaseId: string, userId: string) {
-  const purchase = await tx.purchase.findUniqueOrThrow({
-    where: { id: purchaseId },
-    include: { items: true },
-  });
-  if (purchase.status !== "DRAFT") throw new Error("NOT_DRAFT");
-
-  // ສະຕັອກ + ຕົ້ນທຶນສະເລ່ຍ ຈັດການໂດຍ module warehouse
-  for (const item of purchase.items) {
-    await receiveStock(tx, {
-      productId: item.productId,
-      userId,
-      qtyBase: item.qtyBase,
-      totalCost: item.totalCost,
-      purchaseId: purchase.id,
-    });
-  }
-
-  await tx.purchase.update({
-    where: { id: purchaseId },
-    data: { status: "RECEIVED", receivedAt: new Date() },
-  });
+function parseDate(v?: string): Date | null {
+  if (!v) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
+function revalidate() {
+  revalidatePath("/purchasing", "layout");
+  revalidatePath("/warehouse", "layout");
+  revalidatePath("/master/products");
+}
+
+/** ສ້າງໃບສັ່ງຊື້ → ສະຖານະ "ລໍຖ້າອະນຸມັດ" (ທຸກ PO ຕ້ອງອະນຸມັດກ່ອນສົ່ງໃຫ້ຜູ້ສະໜອງ) */
 export async function createPurchase(input: PurchaseInput): Promise<ActionResult> {
   const session = await requireApp("purchasing", "EDIT");
   const parsed = purchaseSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
-  const { supplierId, supplierInvoiceNo, note, receive, items } = parsed.data;
-
-  // ແປງທຸກລາຍການເປັນຫົວໜ່ວຍຖານ + snapshot ຊື່ຫົວໜ່ວຍ
-  const products = await prisma.product.findMany({
-    where: { id: { in: items.map((i) => i.productId) } },
-    include: { baseUnit: true, units: { include: { unit: true } } },
-  });
-  const rows: {
-    productId: string;
-    unitName: string;
-    qty: number;
-    qtyBase: number;
-    unitCost: number;
-    totalCost: number;
-  }[] = [];
-  for (const item of items) {
-    const product = products.find((p) => p.id === item.productId);
-    if (!product) return { ok: false, error: "ບໍ່ພົບສິນຄ້າ" };
-    let factor = 1;
-    let unitName = product.baseUnit.name;
-    if (item.unitId !== product.baseUnitId) {
-      const pu = product.units.find((u) => u.unitId === item.unitId);
-      if (!pu) return { ok: false, error: "ຫົວໜ່ວຍບໍ່ຖືກຕ້ອງ" };
-      factor = Number(pu.factor);
-      unitName = pu.unit.name;
-    }
-    rows.push({
-      productId: item.productId,
-      unitName,
-      qty: item.qty,
-      qtyBase: item.qty * factor,
-      unitCost: item.unitCost,
-      totalCost: item.qty * item.unitCost,
-    });
-  }
-  const totalCost = rows.reduce((sum, r) => sum + r.totalCost, 0);
-
+  const { supplierId, supplierInvoiceNo, note, expectedAt, items } = parsed.data;
+  const built = await buildPurchaseRows(items);
+  if (!built.ok) return built;
   try {
     await prisma.$transaction(async (tx) => {
-      const purchase = await tx.purchase.create({
-        data: {
-          code: await nextCode(tx, "PO"),
-          supplierId,
-          userId: session.user.id,
-          supplierInvoiceNo: supplierInvoiceNo || null,
-          note: note || null,
-          totalCost: new Prisma.Decimal(totalCost.toFixed(2)),
-          items: { create: rows },
-        },
+      const po = await createPurchaseOrder(tx, {
+        userId: session.user.id,
+        supplierId,
+        rows: built.rows,
+        supplierInvoiceNo,
+        note,
+        expectedAt: parseDate(expectedAt),
       });
-      if (receive) await applyReceive(tx, purchase.id, session.user.id);
-    }, { timeout: 60_000, maxWait: 10_000 });
+      await audit(tx, { userId: session.user.id, action: "purchase.create", refType: "purchase", refId: po.id, detail: { code: po.code } });
+    });
   } catch {
     return { ok: false, error: "ບັນທຶກບໍ່ສຳເລັດ" };
   }
-  revalidatePath("/purchasing/purchases");
-  revalidatePath("/master/products");
-  revalidatePath("/warehouse/stock");
+  revalidate();
   return { ok: true };
 }
 
-export async function receivePurchase(id: string): Promise<ActionResult> {
-  const session = await requireApp("purchasing", "EDIT");
-  try {
-    await prisma.$transaction((tx) => applyReceive(tx, id, session.user.id), {
-      timeout: 60_000,
-      maxWait: 10_000,
+/** ອະນຸມັດ PO (ສິດ MANAGE ໃນແອັບຈັດຊື້) → "ສັ່ງແລ້ວ" ລໍຖ້າຮັບເຄື່ອງ + ແຈ້ງເຕືອນສາງ */
+export async function approvePurchase(id: string): Promise<ActionResult> {
+  const session = await requireApp("purchasing", "MANAGE");
+  const po = await prisma.purchase.findUnique({ where: { id } });
+  if (!po) return { ok: false, error: "ບໍ່ພົບໃບສັ່ງຊື້" };
+  if (po.status !== "PENDING_APPROVAL" && po.status !== "DRAFT") {
+    return { ok: false, error: "ໃບນີ້ບໍ່ໄດ້ລໍຖ້າອະນຸມັດ" };
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.purchase.update({
+      where: { id },
+      data: { status: "ORDERED", approvedById: session.user.id, approvedAt: new Date() },
     });
+    await audit(tx, { userId: session.user.id, action: "purchase.approve", refType: "purchase", refId: id, detail: { code: po.code } });
+    await notify(tx, { app: "warehouse", level: "EDIT", type: "po.toReceive", subject: po.code, link: "/warehouse/receiving" });
+  });
+  revalidate();
+  return { ok: true };
+}
+
+const receiveSchema = z.object({
+  purchaseId: z.string().min(1),
+  lines: z.array(z.object({ itemId: z.string().min(1), qty: z.coerce.number().min(0) })).min(1),
+  supplierInvoiceNo: z.string().trim().optional(),
+});
+
+/**
+ * ຮັບເຄື່ອງເຂົ້າສະຕັອກຕາມ PO (ຮັບເປັນງວດໄດ້). ໃຊ້ໄດ້ທັງຈາກແອັບສາງ ແລະແອັບຈັດຊື້.
+ * ສະຕັອກ + ຕົ້ນທຶນສະເລ່ຍ → warehouse.receiveStock · ບັນທຶກລາຄາຜູ້ສະໜອງໄວ້ປຽບທຽບ
+ */
+export async function receivePurchase(input: z.input<typeof receiveSchema>): Promise<ActionResult> {
+  const session = await requireAnyApp(["warehouse", "EDIT"], ["purchasing", "EDIT"]);
+  const parsed = receiveSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
+  const { purchaseId, lines, supplierInvoiceNo } = parsed.data;
+  try {
+    await prisma.$transaction(
+      async (tx) => {
+        const po = await tx.purchase.findUniqueOrThrow({ where: { id: purchaseId }, include: { items: true } });
+        if (po.status !== "ORDERED" && po.status !== "PARTIAL") throw new Error("NOT_ORDERED");
+        let any = false;
+        for (const l of lines) {
+          if (l.qty <= 0) continue;
+          const item = po.items.find((i) => i.id === l.itemId);
+          if (!item) throw new Error("NOT_FOUND");
+          if (l.qty > remainingToReceive(item) + 1e-9) throw new Error("OVER");
+          const perUnitBase = Number(item.qtyBase) / Number(item.qty); // ອັດຕາແປງຂອງຫົວໜ່ວຍທີ່ຊື້
+          const qtyBase = new Prisma.Decimal((l.qty * perUnitBase).toFixed(4));
+          const totalCost = new Prisma.Decimal((l.qty * Number(item.unitCost)).toFixed(2));
+          await receiveStock(tx, { productId: item.productId, userId: session.user.id, qtyBase, totalCost, purchaseId });
+          await tx.purchaseItem.update({
+            where: { id: item.id },
+            data: { qtyReceived: { increment: new Prisma.Decimal(l.qty.toFixed(4)) } },
+          });
+          await tx.supplierPrice.create({
+            data: {
+              supplierId: po.supplierId,
+              productId: item.productId,
+              unitCost: new Prisma.Decimal((Number(item.unitCost) / perUnitBase).toFixed(2)),
+              purchaseId,
+            },
+          });
+          any = true;
+        }
+        if (!any) throw new Error("EMPTY");
+        const items = await tx.purchaseItem.findMany({ where: { purchaseId } });
+        const status = poStatusAfterReceipt(items);
+        await tx.purchase.update({
+          where: { id: purchaseId },
+          data: {
+            status,
+            ...(status === "RECEIVED" ? { receivedAt: new Date() } : {}),
+            ...(supplierInvoiceNo ? { supplierInvoiceNo } : {}),
+          },
+        });
+        await audit(tx, {
+          userId: session.user.id,
+          action: "purchase.receive",
+          refType: "purchase",
+          refId: purchaseId,
+          detail: { code: po.code, status, lines },
+        });
+      },
+      { timeout: 60_000, maxWait: 10_000 }
+    );
   } catch (e) {
+    const m = e instanceof Error ? e.message : "";
     return {
       ok: false,
       error:
-        e instanceof Error && e.message === "NOT_DRAFT"
-          ? "ໃບຮັບນີ້ຖືກຮັບ ຫຼື ຍົກເລີກແລ້ວ"
-          : "ຮັບເຂົ້າສະຕັອກບໍ່ສຳເລັດ",
+        m === "NOT_ORDERED"
+          ? "ໃບນີ້ຍັງບໍ່ໄດ້ອະນຸມັດ ຫຼືຮັບຄົບແລ້ວ"
+          : m === "OVER"
+            ? "ຈຳນວນເກີນທີ່ຍັງເຫຼືອໃນ PO"
+            : m === "EMPTY"
+              ? "ກະລຸນາໃສ່ຈຳນວນຢ່າງໜ້ອຍ 1 ລາຍການ"
+              : "ຮັບເຂົ້າສະຕັອກບໍ່ສຳເລັດ",
     };
   }
-  revalidatePath("/purchasing/purchases");
-  revalidatePath("/master/products");
-  revalidatePath("/warehouse/stock");
+  revalidate();
+  revalidatePath("/retail/pos");
   return { ok: true };
 }
 
@@ -200,9 +231,9 @@ export async function cancelPurchase(id: string): Promise<ActionResult> {
   const session = await requireApp("purchasing", "MANAGE");
   const purchase = await prisma.purchase.findUnique({ where: { id } });
   if (!purchase) return { ok: false, error: "ບໍ່ພົບໃບຮັບ" };
-  if (purchase.status !== "DRAFT") {
-    // ຮັບເຂົ້າແລ້ວຕ້ອງໃຊ້ການປັບປຸງສະຕັອກແກ້ໄຂແທນ
-    return { ok: false, error: "ຍົກເລີກໄດ້ສະເພາະໃບຮ່າງ" };
+  if (!["DRAFT", "PENDING_APPROVAL", "ORDERED"].includes(purchase.status)) {
+    // ຮັບເຂົ້າແລ້ວ (ບາງສ່ວນ ຫຼືຄົບ) ຕ້ອງໃຊ້ການປັບປຸງສະຕັອກແກ້ໄຂແທນ
+    return { ok: false, error: "ຍົກເລີກໄດ້ສະເພາະໃບທີ່ຍັງບໍ່ໄດ້ຮັບເຄື່ອງ" };
   }
   await prisma.$transaction(async (tx) => {
     await tx.purchase.update({ where: { id }, data: { status: "CANCELLED" } });

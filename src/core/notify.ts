@@ -57,4 +57,10 @@ export async function notify(
 }
 
 /** ຊະນິດແຈ້ງເຕືອນ — ແຕ່ລະຊະນິດມີຂໍ້ຄວາມໃນ t.notify */
-export type NotifyType = "stock.low" | "login.failed" | "shift.diff";
+export type NotifyType =
+  | "stock.low"
+  | "login.failed"
+  | "shift.diff"
+  | "po.pending"
+  | "po.toReceive"
+  | "pr.new";

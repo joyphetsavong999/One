@@ -121,16 +121,42 @@ async function main() {
   });
   check("movement ADJUST balance 100", !!adj && near(Number(adj.balance), 100));
 
-  // ── 2. รับของเข้า 50 @8,000 → ต้นทุนเฉลี่ยใหม่ ──
-  console.log("\n2. createPurchase 50 @8,000 (receive)");
+  // ── 2. PO 50 @8,000 → ต้องอนุมัติ → รับเข้า 2 งวด (20 + 30) → ต้นทุนเฉลี่ยใหม่ ──
+  console.log("\n2. createPurchase → approve → receive 20 + 30");
   await callAction("createPurchase", {
-    supplierId: supplier.id, receive: true,
+    supplierId: supplier.id,
     items: [{ productId: product.id, unitId: unit.id, qty: 50, unitCost: 8000 }],
   });
+  const po = await prisma.purchase.findFirstOrThrow({ where: { supplierId: supplier.id }, include: { items: true } });
+  check("PO สร้างเป็น PENDING_APPROVAL", po.status === "PENDING_APPROVAL");
+  const early = await callAction("receivePurchase", { purchaseId: po.id, lines: [{ itemId: po.items[0].id, qty: 50 }] });
+  check("รับของก่อนอนุมัติไม่ได้", early.includes("ຍັງບໍ່ໄດ້ອະນຸມັດ"));
+  await callAction("approvePurchase", po.id);
+  await callAction("receivePurchase", { purchaseId: po.id, lines: [{ itemId: po.items[0].id, qty: 20 }] });
+  let po2 = await prisma.purchase.findUniqueOrThrow({ where: { id: po.id } });
+  check("รับ 20/50 → PARTIAL", po2.status === "PARTIAL", `got ${po2.status}`);
+  const over = await callAction("receivePurchase", { purchaseId: po.id, lines: [{ itemId: po.items[0].id, qty: 31 }] });
+  check("รับเกินที่เหลือไม่ได้ (31 > 30)", over.includes("ເກີນ"));
+  await callAction("receivePurchase", { purchaseId: po.id, lines: [{ itemId: po.items[0].id, qty: 30 }] });
+  po2 = await prisma.purchase.findUniqueOrThrow({ where: { id: po.id } });
+  check("รับครบ → RECEIVED", po2.status === "RECEIVED" && !!po2.receivedAt);
   p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
   check("stockQty = 150", near(Number(p.stockQty), 150), `got ${p.stockQty}`);
-  // (100×6000 + 50×8000) / 150 = 6666.67
-  check("costPrice เฉลี่ย = 6666.67", near(Number(p.costPrice), 6666.67), `got ${p.costPrice}`);
+  // 2 งวด: (100×6000 + 20×8000)/120 = 6333.33 → (120×6333.33 + 30×8000)/150 = 6666.67
+  check("costPrice เฉลี่ย = 6666.67", near(Number(p.costPrice), 6666.67, 0.02), `got ${p.costPrice}`);
+  const prices = await prisma.supplierPrice.count({ where: { supplierId: supplier.id, productId: product.id } });
+  check("บันทึกราคาผู้สะหนอง 2 ครั้ง", prices === 2, `got ${prices}`);
+
+  // ── 2c. ใบขอซื้อ → สร้าง PO (รออนุมัติ) ──
+  console.log("\n2c. purchase request → PO");
+  await callAction("createPurchaseRequest", { note: "E2E PR", items: [{ productId: product.id, qtyBase: 40 }] });
+  const pr = await prisma.purchaseRequest.findFirstOrThrow({ where: { note: "E2E PR" } });
+  await callAction("createPurchaseFromRequest", {
+    requestId: pr.id, supplierId: supplier.id, items: [{ productId: product.id, qty: 40, unitCost: 7500 }],
+  });
+  const pr2 = await prisma.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id }, include: { purchases: true } });
+  check("PR → ORDERED + PO รออนุมัติ", pr2.status === "ORDERED" && pr2.purchases[0]?.status === "PENDING_APPROVAL");
+  await callAction("cancelPurchase", pr2.purchases[0].id);
 
   // ── 2b. กะเงินสด: ขายโดยไม่มีกะต้องถูกปฏิเสธ แล้วเปิดกะ ──
   console.log("\n2b. cash shift (ต้องเปิดกะก่อนขาย)");
@@ -174,7 +200,7 @@ async function main() {
       near(Number(cashPay?.amount ?? 0), 60000) &&
       near(Number(transferPay?.amount ?? 0), 40000)
   );
-  check("costBase snapshot 6666.67", near(Number(sale1.items[0].costBase), 6666.67));
+  check("costBase snapshot 6666.67", near(Number(sale1.items[0].costBase), 6666.67, 0.02));
 
   check("บิลผูกกับกะ + ช่องทาง RETAIL", sale1.shiftId === shift!.id && sale1.channel === "RETAIL");
 
@@ -361,8 +387,16 @@ async function main() {
   await prisma.sale.deleteMany({ where: { id: { in: saleIds } } });
   if (e2eOpenedShift && shift) await prisma.cashShift.delete({ where: { id: shift.id } });
   await prisma.stockMovement.deleteMany({ where: { productId: product.id } });
+  await prisma.supplierPrice.deleteMany({ where: { productId: product.id } });
+  const e2ePos = await prisma.purchase.findMany({ where: { supplierId: supplier.id }, select: { code: true } });
+  await prisma.notification.deleteMany({ where: { title: { in: e2ePos.map((x) => x.code) } } });
+  const e2ePrs = await prisma.purchaseRequest.findMany({ where: { note: "E2E PR" }, select: { id: true, code: true } });
+  await prisma.notification.deleteMany({ where: { title: { in: e2ePrs.map((x) => x.code) } } });
+  await prisma.auditLog.deleteMany({ where: { refId: { in: e2ePrs.map((x) => x.id) } } });
+  await prisma.auditLog.deleteMany({ where: { refType: "purchase", refId: { in: (await prisma.purchase.findMany({ where: { supplierId: supplier.id }, select: { id: true } })).map((x) => x.id) } } });
   await prisma.purchaseItem.deleteMany({ where: { productId: product.id } });
   await prisma.purchase.deleteMany({ where: { supplierId: supplier.id } });
+  await prisma.purchaseRequest.deleteMany({ where: { id: { in: e2ePrs.map((x) => x.id) } } });
   await prisma.product.delete({ where: { id: product.id } });
   await prisma.customer.delete({ where: { id: customer.id } });
   await prisma.supplier.delete({ where: { id: supplier.id } });

@@ -34,6 +34,9 @@ function message(t: Dict, item: Item): string {
   if (item.type === "stock.low") return t.notify.stockLow.replace("{name}", item.title);
   if (item.type === "login.failed") return t.notify.loginFailed.replace("{name}", item.title);
   if (item.type === "shift.diff") return t.notify.shiftDiff.replace("{name}", item.title);
+  if (item.type === "po.pending") return t.notify.poPending.replace("{name}", item.title);
+  if (item.type === "po.toReceive") return t.notify.poToReceive.replace("{name}", item.title);
+  if (item.type === "pr.new") return t.notify.prNew.replace("{name}", item.title);
   return item.title;
 }
 

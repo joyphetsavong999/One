@@ -27,6 +27,8 @@ model User {
   notifications Notification[]
   cashShifts    CashShift[]
   salesOrders   SalesOrder[]
+  purchaseRequests  PurchaseRequest[]
+  approvedPurchases Purchase[] @relation("PurchaseApprover")
 
   sales          Sale[]
   purchases      Purchase[]

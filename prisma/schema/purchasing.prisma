@@ -8,12 +8,18 @@ model Supplier {
   note      String?
   isActive  Boolean    @default(true)
   purchases Purchase[]
+  prices    SupplierPrice[]
 
   @@map("suppliers")
 }
 
+// ຂັ້ນຕອນ PO: (DRAFT ເກົ່າ) → PENDING_APPROVAL → ORDERED → PARTIAL → RECEIVED · CANCELLED
+// ທຸກ PO ຕ້ອງໄດ້ຮັບອະນຸມັດ (ຜູ້ມີສິດ MANAGE ໃນແອັບຈັດຊື້) ກ່ອນສົ່ງໃຫ້ຜູ້ສະໜອງ
 enum PurchaseStatus {
   DRAFT
+  PENDING_APPROVAL
+  ORDERED
+  PARTIAL
   RECEIVED
   CANCELLED
 }
@@ -27,15 +33,22 @@ model Purchase {
   totalCost         Decimal        @default(0) @db.Decimal(16, 2)
   supplierInvoiceNo String? // ເລກທີບິນຂອງຜູ້ສະໜອງ — ໃຊ້ຄົ້ນຫາ/ອ້າງອີງ
   note              String?
-  receivedAt        DateTime?
+  receivedAt        DateTime? // ຮັບຄົບເມື່ອ
+  expectedAt        DateTime? // ກຳນົດຮັບເຄື່ອງ (ໃຊ້ຕິດຕາມ PO ກາຍກຳນົດ)
+  approvedById      String?
+  approvedAt        DateTime?
+  requestId         String? // ສ້າງຈາກໃບຂໍຊື້
   createdAt         DateTime       @default(now())
 
   supplier    Supplier             @relation(fields: [supplierId], references: [id])
   user        User                 @relation(fields: [userId], references: [id])
+  approvedBy  User?                @relation("PurchaseApprover", fields: [approvedById], references: [id])
+  request     PurchaseRequest?     @relation(fields: [requestId], references: [id])
   items       PurchaseItem[]
   attachments PurchaseAttachment[]
 
   @@index([createdAt])
+  @@index([status])
   @@map("purchases")
 }
 
@@ -63,6 +76,7 @@ model PurchaseItem {
   unitName   String // snapshot ຊື່ຫົວໜ່ວຍ ณ ວັນຊື້
   qty        Decimal @db.Decimal(16, 4)
   qtyBase    Decimal @db.Decimal(16, 4)
+  qtyReceived Decimal @default(0) @db.Decimal(16, 4) // ຮັບແລ້ວ (ຫົວໜ່ວຍທີ່ຊື້) — ຮັບເປັນງວດໄດ້
   unitCost   Decimal @db.Decimal(16, 2)
   totalCost  Decimal @db.Decimal(16, 2)
 
@@ -70,4 +84,57 @@ model PurchaseItem {
   product  Product  @relation(fields: [productId], references: [id])
 
   @@map("purchase_items")
+}
+
+enum PurchaseRequestStatus {
+  OPEN // ລໍຖ້າຝ່າຍຈັດຊື້
+  ORDERED // ສ້າງ PO ແລ້ວ
+  REJECTED
+}
+
+// ໃບຂໍຊື້ (ຈາກສາງ / ພະແນກ) → ຝ່າຍຈັດຊື້ເລືອກຜູ້ສະໜອງ ແລ້ວສ້າງ PO
+model PurchaseRequest {
+  id            String                @id @default(cuid())
+  code          String                @unique // PR-20261209-001
+  requestedById String
+  status        PurchaseRequestStatus @default(OPEN)
+  note          String?
+  createdAt     DateTime              @default(now())
+
+  requestedBy User                  @relation(fields: [requestedById], references: [id])
+  items       PurchaseRequestItem[]
+  purchases   Purchase[]
+
+  @@index([status, createdAt])
+  @@map("purchase_requests")
+}
+
+model PurchaseRequestItem {
+  id        String  @id @default(cuid())
+  requestId String
+  productId String
+  qtyBase   Decimal @db.Decimal(16, 4) // ຈຳນວນທີ່ຂໍ (ຫົວໜ່ວຍຖານ)
+  note      String?
+
+  request PurchaseRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  product Product         @relation(fields: [productId], references: [id])
+
+  @@map("purchase_request_items")
+}
+
+// ລາຄາຜູ້ສະໜອງ: ບັນທຶກອັດຕະໂນມັດທຸກຄັ້ງທີ່ຮັບເຄື່ອງ (ຕົ້ນທຶນ/ຫົວໜ່ວຍຖານ) — ໃຊ້ປຽບທຽບລາຄາ
+model SupplierPrice {
+  id         String   @id @default(cuid())
+  supplierId String
+  productId  String
+  unitCost   Decimal  @db.Decimal(16, 2) // ຕໍ່ຫົວໜ່ວຍຖານ (LAK)
+  purchaseId String?
+  createdAt  DateTime @default(now())
+
+  supplier Supplier @relation(fields: [supplierId], references: [id])
+  product  Product  @relation(fields: [productId], references: [id])
+
+  @@index([productId, createdAt])
+  @@index([supplierId, productId])
+  @@map("supplier_prices")
 }
