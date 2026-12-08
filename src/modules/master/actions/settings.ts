@@ -50,7 +50,7 @@ export type SettingsInput = {
 };
 
 export async function saveSettings(input: SettingsInput): Promise<ActionResult> {
-  await requireApp("master", "MANAGE");
+  const session = await requireApp("master", "MANAGE");
   const parsed = settingsSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
 
@@ -58,15 +58,31 @@ export async function saveSettings(input: SettingsInput): Promise<ActionResult> 
     key,
     value: String(value),
   }));
-  await prisma.$transaction(
-    entries.map((e) =>
+  const before = await prisma.setting.findMany({ where: { key: { in: entries.map((e) => e.key) } } });
+  const old = new Map(before.map((b) => [b.key, b.value]));
+  const changed = entries.filter((e) => old.get(e.key) !== e.value);
+  await prisma.$transaction([
+    ...entries.map((e) =>
       prisma.setting.upsert({
         where: { key: e.key },
         update: { value: e.value },
         create: e,
       })
-    )
-  );
+    ),
+    // ບັນທຶກສະເພາະຄ່າທີ່ປ່ຽນ (ເຊັ່ນ ອັດຕາແລກປ່ຽນ) — ເກົ່າ → ໃໝ່
+    ...(changed.length > 0
+      ? [
+          prisma.auditLog.create({
+            data: {
+              userId: session.user.id,
+              action: "settings.update",
+              refType: "settings",
+              detail: Object.fromEntries(changed.map((e) => [e.key, { from: old.get(e.key) ?? null, to: e.value }])),
+            },
+          }),
+        ]
+      : []),
+  ]);
   revalidatePath("/master/settings");
   revalidatePath("/retail/pos");
   return { ok: true };

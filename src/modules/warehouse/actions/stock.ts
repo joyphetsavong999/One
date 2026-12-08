@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { audit } from "@/core/audit";
 import { prisma } from "@/core/db/prisma";
 import { setStockCount } from "@/modules/warehouse/server";
 import { requireApp, type ActionResult } from "@/core/access/guard";
@@ -26,7 +27,16 @@ export async function adjustStock(input: AdjustInput): Promise<ActionResult> {
 
   try {
     await prisma.$transaction(async (tx) => {
-      await setStockCount(tx, { productId, userId: session.user.id, actualQty, note: note || undefined });
+      const diff = await setStockCount(tx, { productId, userId: session.user.id, actualQty, note: note || undefined });
+      if (diff !== 0) {
+        await audit(tx, {
+          userId: session.user.id,
+          action: "stock.adjust",
+          refType: "product",
+          refId: productId,
+          detail: { actualQty, diff, note: note || null },
+        });
+      }
     });
   } catch {
     return { ok: false, error: "ບັນທຶກບໍ່ສຳເລັດ" };

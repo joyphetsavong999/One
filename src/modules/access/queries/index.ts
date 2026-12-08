@@ -96,7 +96,12 @@ export async function listAuditLogs() {
     actor: l.user?.name ?? null,
     action: l.action,
     refType: l.refType,
-    target: l.refId ? (names.get(l.refId) ?? (l.detail as { name?: string } | null)?.name ?? l.refId) : null,
+    target: l.refId
+      ? (names.get(l.refId) ??
+        (l.detail as { name?: string; code?: string } | null)?.name ??
+        (l.detail as { code?: string } | null)?.code ??
+        l.refId)
+      : null,
     detail: l.detail,
   }));
 }

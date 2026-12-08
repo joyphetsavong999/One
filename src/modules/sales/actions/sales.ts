@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { moveStock, moveStockMany } from "@/modules/warehouse/server";
+import { audit } from "@/core/audit";
 import { prisma } from "@/core/db/prisma";
 import { requireApp, type ActionResult } from "@/core/access/guard";
 import { nextCode } from "@/core/codes";
@@ -477,6 +478,13 @@ export async function returnSaleItems(input: ReturnInput): Promise<ReturnResult>
             newPaid >= newTotal ? "PAID" : newPaid > 0 ? "PARTIAL" : "UNPAID",
         },
       });
+      await audit(tx, {
+        userId: session.user.id,
+        action: "sale.return",
+        refType: "sale",
+        refId: sale.id,
+        detail: { code: sale.code, items, returnAmount, refundLak },
+      });
     }, { timeout: 60_000, maxWait: 10_000 });
   } catch (e) {
     const msg =
@@ -530,6 +538,13 @@ export async function cancelSale(id: string): Promise<ActionResult> {
       await tx.sale.update({
         where: { id },
         data: { status: "CANCELLED" },
+      });
+      await audit(tx, {
+        userId: session.user.id,
+        action: "sale.cancel",
+        refType: "sale",
+        refId: sale.id,
+        detail: { code: sale.code, total: Number(sale.total) },
       });
     }, { timeout: 60_000, maxWait: 10_000 });
   } catch (e) {

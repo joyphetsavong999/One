@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { receiveStock } from "@/modules/warehouse/server";
+import { audit } from "@/core/audit";
 import { prisma } from "@/core/db/prisma";
 import { requireApp, type ActionResult } from "@/core/access/guard";
 import { nextCode } from "@/core/codes";
@@ -196,16 +197,22 @@ export async function deletePurchaseAttachment(id: string): Promise<ActionResult
 }
 
 export async function cancelPurchase(id: string): Promise<ActionResult> {
-  await requireApp("purchasing", "MANAGE");
+  const session = await requireApp("purchasing", "MANAGE");
   const purchase = await prisma.purchase.findUnique({ where: { id } });
   if (!purchase) return { ok: false, error: "ບໍ່ພົບໃບຮັບ" };
   if (purchase.status !== "DRAFT") {
     // ຮັບເຂົ້າແລ້ວຕ້ອງໃຊ້ການປັບປຸງສະຕັອກແກ້ໄຂແທນ
     return { ok: false, error: "ຍົກເລີກໄດ້ສະເພາະໃບຮ່າງ" };
   }
-  await prisma.purchase.update({
-    where: { id },
-    data: { status: "CANCELLED" },
+  await prisma.$transaction(async (tx) => {
+    await tx.purchase.update({ where: { id }, data: { status: "CANCELLED" } });
+    await audit(tx, {
+      userId: session.user.id,
+      action: "purchase.cancel",
+      refType: "purchase",
+      refId: id,
+      detail: { code: purchase.code },
+    });
   });
   revalidatePath("/purchasing/purchases");
   return { ok: true };

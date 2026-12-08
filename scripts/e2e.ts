@@ -250,6 +250,15 @@ async function main() {
   check("บิล CANCELLED", s1c.status === "CANCELLED");
   p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
   check("stock = 125 (119 + 6)", near(Number(p.stockQty), 125), `got ${p.stockQty}`);
+  const audits = await prisma.auditLog.findMany({
+    where: { refId: { in: [sale1.id, product.id] } }, select: { action: true },
+  });
+  const actions = new Set(audits.map((a) => a.action));
+  check(
+    "audit log: stock.adjust + sale.return + sale.cancel",
+    ["stock.adjust", "sale.return", "sale.cancel"].every((a) => actions.has(a)),
+    `got ${[...actions].join(",")}`
+  );
 
   // ── ledger สมดุล: balance ล่าสุดต้องเท่า stockQty ──
   const lastMove = await prisma.stockMovement.findFirstOrThrow({
@@ -265,6 +274,7 @@ async function main() {
       where: { items: { some: { productId: product.id } } }, select: { id: true },
     })
   ).map((x) => x.id);
+  await prisma.auditLog.deleteMany({ where: { refId: { in: [...saleIds, product.id] } } });
   await prisma.payment.deleteMany({ where: { saleId: { in: saleIds } } });
   await prisma.quotation.deleteMany({ where: { customerName: "E2E ໂຄງການ" } });
   await prisma.sale.deleteMany({ where: { id: { in: saleIds } } });

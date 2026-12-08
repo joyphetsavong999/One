@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { audit } from "@/core/audit";
 import { prisma } from "@/core/db/prisma";
 import { requireApp, type ActionResult } from "@/core/access/guard";
 
@@ -126,7 +127,8 @@ export async function saveProduct(input: ProductInput): Promise<ActionResult> {
 }
 
 export async function deleteProduct(id: string): Promise<ActionResult> {
-  await requireApp("master", "MANAGE");
+  const session = await requireApp("master", "MANAGE");
+  const product = await prisma.product.findUnique({ where: { id }, select: { name: true, sku: true } });
   const refCount = await prisma.stockMovement.count({
     where: { productId: id },
   });
@@ -136,6 +138,13 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
   } else {
     await prisma.product.delete({ where: { id } });
   }
+  await audit(prisma, {
+    userId: session.user.id,
+    action: refCount > 0 ? "product.deactivate" : "product.delete",
+    refType: "product",
+    refId: id,
+    detail: { name: product?.name ?? null, sku: product?.sku ?? null },
+  });
   revalidatePath("/master/products");
   return { ok: true };
 }
