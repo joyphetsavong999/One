@@ -1,0 +1,33 @@
+// ── HR: ພະນັກງານ (ພື້ນຖານ — ໄລຍະ 0) ──
+// ລົງເວລາ, ລາພັກ, ເງິນເດືອນ ຈະເພີ່ມໃນໄລຍະ 4
+
+enum EmployeeStatus {
+  ACTIVE
+  RESIGNED // ລາອອກ → ບັນຊີ login ຖືກປິດ
+}
+
+model Department {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  employees Employee[]
+
+  @@map("departments")
+}
+
+model Employee {
+  id           String         @id @default(cuid())
+  code         String         @unique // ລະຫັດພະນັກງານ ເຊັ່ນ E-001 (ໃຊ້ login) — ເກັບເປັນຕົວພິມໃຫຍ່
+  name         String
+  departmentId String?
+  position     String?
+  phone        String?
+  status       EmployeeStatus @default(ACTIVE)
+  startDate    DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  department Department? @relation(fields: [departmentId], references: [id])
+  user       User?
+
+  @@map("employees")
+}

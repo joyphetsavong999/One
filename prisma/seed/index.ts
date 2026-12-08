@@ -9,7 +9,7 @@ const prisma = new PrismaClient({ adapter });
 async function main() {
   // ── ຜູ້ໃຊ້ເລີ່ມຕົ້ນ ──
   const passwordHash = await bcrypt.hash("admin123", 10);
-  await prisma.user.upsert({
+  const admin = await prisma.user.upsert({
     where: { username: "admin" },
     update: {},
     create: {
@@ -19,6 +19,20 @@ async function main() {
       role: "OWNER",
     },
   });
+
+  // ເຈົ້າຂອງຮ້ານ = ພະນັກງານ E-000 (login ດ້ວຍລະຫັດພະນັກງານໄດ້). ບໍ່ແຕະຖ້າຜູກໄວ້ແລ້ວ
+  if (!admin.employeeId) {
+    const employee = await prisma.employee.upsert({
+      where: { code: "E-000" },
+      update: {},
+      create: { code: "E-000", name: admin.name },
+    });
+    const taken = await prisma.user.findUnique({ where: { employeeId: employee.id } });
+    if (!taken) {
+      await prisma.user.update({ where: { id: admin.id }, data: { employeeId: employee.id } });
+    }
+  }
+  // ກຸ່ມສິດເລີ່ມຕົ້ນ ("ຜູ້ຈັດການ", "ພະນັກງານຂາຍ") ສ້າງໂດຍ migration 20261208150000
 
   // ── ການຕັ້ງຄ່າ ──
   const settings: Record<string, string> = {

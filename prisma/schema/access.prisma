@@ -1,20 +1,30 @@
-// ── ຜູ້ໃຊ້ງານ ແລະສິດ ──
+// ── ຜູ້ໃຊ້ງານ ແລະສິດ (ແອັບຈັດການສິດ /access) ──
 
 enum Role {
-  OWNER // ເຈົ້າຂອງຮ້ານ — ເຫັນທຸກຢ່າງ ລວມທັງຕົ້ນທຶນ/ກຳໄລ
-  ADMIN // ຜູ້ຈັດການ — ຈັດການສິນຄ້າ ຮັບເຄື່ອງ ເບິ່ງລາຍງານ
-  STAFF // ພະນັກງານຂາຍ — ຂາຍ ເຊັກສະຕັອກ
+  OWNER // ເຈົ້າຂອງຮ້ານ — ເຂົ້າໄດ້ທຸກແອັບສະເໝີ, ເຫັນຕົ້ນທຶນ/ກຳໄລ, ຄົນດຽວທີ່ແກ້ສິດໄດ້
+  ADMIN // (ເດີມ) ຜູ້ຈັດການ — ສິດຈິງມາຈາກກຸ່ມສິດ "ຜູ້ຈັດການ"
+  STAFF // (ເດີມ) ພະນັກງານ — ສິດຈິງມາຈາກກຸ່ມສິດ ທີ່ຜູກໄວ້
 }
 
 model User {
   id           String   @id @default(cuid())
-  username     String   @unique
+  username     String   @unique // ຊ່ວງປ່ຽນຜ່ານ: ຍັງ login ດ້ວຍ username ໄດ້ຄຽງຄູ່ລະຫັດພະນັກງານ
   passwordHash String
   name         String
   role         Role     @default(STAFF)
   isActive     Boolean  @default(true)
+  tokenVersion Int      @default(0) // ເພີ່ມ 1 = ບັງຄັບອອກຈາກລະບົບ (JWT ເກົ່າໃຊ້ບໍ່ໄດ້)
+  employeeId   String?  @unique // ພະນັກງານ 1 ຄົນ = ບັນຊີ login 1 ບັນຊີ
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  employee      Employee?        @relation(fields: [employeeId], references: [id])
+  accessRoles   UserAccessRole[]
+  appAccess     UserAppAccess[]
+  permissions   UserPermission[]
+  loginLogs     LoginLog[]
+  auditLogs     AuditLog[]
+  notifications Notification[]
 
   sales          Sale[]
   purchases      Purchase[]
@@ -25,4 +35,119 @@ model User {
   printedDocs    PrintedDoc[]
 
   @@map("users")
+}
+
+// ແອັບຂອງລະບົບ — ກົງກັບ AppKey ໃນ src/core/apps.ts
+enum AppKey {
+  exec
+  retail
+  wholesale
+  purchasing
+  warehouse
+  delivery
+  accounting
+  hr
+  master
+  access
+  manual
+}
+
+// ລະດັບສິດໃນແອັບ: VIEW = ເບິ່ງ · EDIT = ເຮັດວຽກປະຈຳວັນ · MANAGE = ຍົກເລີກ/ລຶບ/ຕັ້ງຄ່າ ໃນແອັບນັ້ນ
+enum AccessLevel {
+  VIEW
+  EDIT
+  MANAGE
+}
+
+// ກຸ່ມສິດ (role template) ເຊັ່ນ "ພະນັກງານຂາຍ", "ນັກບັນຊີ", "ຫົວໜ້າສາງ"
+model AccessRole {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  apps        AccessRoleApp[]
+  permissions AccessRolePermission[]
+  users       UserAccessRole[]
+
+  @@map("access_roles")
+}
+
+model AccessRoleApp {
+  id     String      @id @default(cuid())
+  roleId String
+  app    AppKey
+  level  AccessLevel
+
+  role AccessRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, app])
+  @@map("access_role_apps")
+}
+
+// ສິດການກະທຳພິເສດ (ລາຍການຄົງທີ່ໃນໂຄດ src/core/access/permissions.ts) ເຊັ່ນ "exec.viewProfit"
+model AccessRolePermission {
+  id         String @id @default(cuid())
+  roleId     String
+  permission String
+
+  role AccessRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permission])
+  @@map("access_role_permissions")
+}
+
+model UserAccessRole {
+  userId String
+  roleId String
+
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role AccessRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_access_roles")
+}
+
+// ສິດລາຍຄົນ (ເພີ່ມເທິງສິດຂອງກຸ່ມ) — ສິດຈິງ = ລະດັບສູງສຸດລະຫວ່າງກຸ່ມ ແລະລາຍຄົນ
+model UserAppAccess {
+  id     String      @id @default(cuid())
+  userId String
+  app    AppKey
+  level  AccessLevel
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, app])
+  @@map("user_app_access")
+}
+
+// ໃຫ້ (allow = true) ຫຼືຖອນ (allow = false) ສິດການກະທຳເປັນລາຍຄົນ — ຖອນ ຊະນະສິດຈາກກຸ່ມ
+model UserPermission {
+  id         String  @id @default(cuid())
+  userId     String
+  permission String
+  allow      Boolean @default(true)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, permission])
+  @@map("user_permissions")
+}
+
+// ປະຫວັດການເຂົ້າລະບົບ (ທັງສຳເລັດ ແລະລົ້ມເຫຼວ)
+model LoginLog {
+  id        String   @id @default(cuid())
+  userId    String? // null = ບໍ່ພົບຜູ້ໃຊ້ຈາກລະຫັດທີ່ປ້ອນ
+  codeTried String // ລະຫັດພະນັກງານ / username ທີ່ປ້ອນ
+  success   Boolean
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@map("login_logs")
 }

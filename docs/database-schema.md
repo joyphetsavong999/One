@@ -373,3 +373,24 @@ model StockMovement {
 - **นำเข้าราคา**: `scripts/import-prices.ts` อ่าน `Product_Price/Price.xlsx`
   upsert ตาม SKU — แถวที่ไม่กรอกราคาแต่มีน้ำหนัก+เลขกลุ่ม คำนวณจากตาราง ບວກຂື້ນ
   (ย่อย = น้ำหนัก × ราคา/กก. ปัดขึ้น 500 กีบ)
+
+## ໂຄງສ້າງສິດ, ພະນັກງານ, audit log, ແຈ້ງເຕືອນ (ໄລຍະ 0b-3, 2026-12-08)
+
+> migration `20261208150000_access_hr_audit_notifications` · schema: `prisma/schema/{access,hr,system}.prisma`
+
+| ຕາຕະລາງ | ໜ້າທີ່ |
+|---|---|
+| `employees`, `departments` | ພະນັກງານ (ລະຫັດ `E-000`… ໃຊ້ login), ພະແນກ. `users.employeeId` ຜູກ 1:1 |
+| `users.tokenVersion` | ເພີ່ມ 1 = ບັງຄັບອອກຈາກລະບົບ |
+| `access_roles` + `access_role_apps` + `access_role_permissions` | ກຸ່ມສິດ: ລະດັບຕໍ່ແອັບ (`VIEW`/`EDIT`/`MANAGE`) + ສິດການກະທຳພິເສດ |
+| `user_access_roles` | user ↔ ກຸ່ມສິດ (ຫຼາຍກຸ່ມໄດ້) |
+| `user_app_access`, `user_permissions` | ສິດລາຍຄົນ (ເພີ່ມ/ຖອນ ເທິງສິດຂອງກຸ່ມ) |
+| `login_logs` | ປະຫວັດການເຂົ້າລະບົບ (ສຳເລັດ/ລົ້ມເຫຼວ, IP) |
+| `audit_logs` | ໃຜເຮັດຫຍັງເມື່ອໃດ ສຳລັບການກະທຳສຳຄັນ |
+| `notifications` | ແຈ້ງເຕືອນລາຍຄົນ ແຍກຕາມແອັບ |
+
+**ການຍ້າຍຂໍ້ມູນເດີມ** (ຢູ່ໃນ migration ດຽວກັນ, ສິດເທົ່າເກົ່າທຸກຄົນ):
+- user ທຸກຄົນໄດ້ລະຫັດພະນັກງານ: OWNER ຄົນທຳອິດ = `E-000`, ຄົນອື່ນຕາມວັນທີສ້າງ.
+- ສ້າງກຸ່ມ "ຜູ້ຈັດການ" (ຈາກ ADMIN: MANAGE ທຸກແອັບ ຍົກເວັ້ນຈັດການສິດ) ແລະ "ພະນັກງານຂາຍ"
+  (ຈາກ STAFF: retail/wholesale/master = EDIT, warehouse/exec/manual = VIEW) ແລ້ວຜູກ user ເດີມເຂົ້າກຸ່ມ.
+- OWNER ບໍ່ມີກຸ່ມ — ເຂົ້າໄດ້ທຸກແອັບສະເໝີ.
