@@ -39,11 +39,8 @@ export function UserMenu({
   const lang = useLang();
   const setLang = useSetLang();
   const [pending, startTransition] = useTransition();
-  const roleLabel: Record<AppRole, string> = {
-    OWNER: t.user.roleOwner,
-    ADMIN: t.user.roleAdmin,
-    STAFF: t.user.roleStaff,
-  };
+  // ສິດຈິງມາຈາກກຸ່ມສິດ — role ເດີມ ADMIN/STAFF ບໍ່ມີຄວາມໝາຍແລ້ວ
+  const roleLabel = role === "OWNER" ? t.user.roleOwner : t.access.employee;
 
   return (
     <DropdownMenu>
@@ -66,7 +63,7 @@ export function UserMenu({
           <span className="flex min-w-0 flex-col">
             <span className="truncate font-semibold">{name}</span>
             <span className="truncate text-xs font-normal text-muted-foreground">
-              {login} · {roleLabel[role]}
+              {login} · {roleLabel}
             </span>
           </span>
         </DropdownMenuLabel>

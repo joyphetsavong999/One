@@ -1,16 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { format } from "date-fns";
+import { LogOut, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,257 +19,260 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { saveUser, deleteUser } from "@/modules/access/actions/users";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { enterAdvance } from "@/core/enter-advance";
 import { useT } from "@/core/i18n/client";
-import type { AppRole } from "@/types/next-auth";
+import { deleteUser, forceLogout, saveUser } from "@/modules/access/actions/users";
+import { ReadOnlyNote } from "./read-only-note";
 
 type UserRow = {
   id: string;
-  username: string;
   name: string;
-  role: AppRole;
+  username: string;
+  code: string | null;
+  isOwner: boolean;
   isActive: boolean;
+  resigned: boolean;
+  roleIds: string[];
+  lastLoginAt: Date | null;
 };
+
+type RoleOption = { id: string; name: string };
 
 type FormState = {
   id?: string;
-  username: string;
   name: string;
-  role: AppRole;
   password: string;
+  isOwner: boolean;
   isActive: boolean;
+  roleIds: string[];
 };
 
-const EMPTY: FormState = {
-  username: "",
-  name: "",
-  role: "STAFF",
-  password: "",
-  isActive: true,
-};
+const EMPTY: FormState = { name: "", password: "", isOwner: false, isActive: true, roleIds: [] };
 
-export function UsersClient({ users }: { users: UserRow[] }) {
+type Confirm = { kind: "delete" | "logout"; user: UserRow } | null;
+
+export function UsersClient({
+  users,
+  roles,
+  canEdit,
+  currentUserId,
+}: {
+  users: UserRow[];
+  roles: RoleOption[];
+  canEdit: boolean;
+  currentUserId: string;
+}) {
   const t = useT();
-  const ROLE_LABELS: Record<AppRole, string> = {
-    OWNER: t.user.roleOwner,
-    ADMIN: t.user.roleAdmin,
-    STAFF: t.user.roleStaff,
-  };
   const [form, setForm] = useState<FormState>(EMPTY);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [deleting, setDeleting] = useState<UserRow | null>(null);
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState<Confirm>(null);
   const [pending, startTransition] = useTransition();
+  const roleName = new Map(roles.map((r) => [r.id, r.name]));
+
+  function edit(u?: UserRow) {
+    setForm(
+      u
+        ? { id: u.id, name: u.name, password: "", isOwner: u.isOwner, isActive: u.isActive, roleIds: u.roleIds }
+        : EMPTY
+    );
+    setOpen(true);
+  }
 
   function submit() {
     startTransition(async () => {
       const res = await saveUser(form);
       if (res.ok) {
         toast.success(t.saveSuccess);
-        setDialogOpen(false);
+        setOpen(false);
       } else toast.error(res.error);
+    });
+  }
+
+  function runConfirm() {
+    if (!confirm) return;
+    const { kind, user } = confirm;
+    startTransition(async () => {
+      const res = kind === "delete" ? await deleteUser(user.id) : await forceLogout(user.id);
+      if (res.ok) toast.success(kind === "logout" ? t.access.forceLogoutDone : t.saveSuccess);
+      else toast.error(res.error);
+      setConfirm(null);
     });
   }
 
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
-        <Button
-          size="sm"
-          onClick={() => {
-            setForm(EMPTY);
-            setDialogOpen(true);
-          }}
-        >
-          <Plus className="size-4" />
-          {t.add}
-        </Button>
-      </div>
+      {canEdit ? (
+        <div className="flex justify-end">
+          <Button size="sm" onClick={() => edit()}>
+            <Plus className="size-4" />
+            {t.add}
+          </Button>
+        </div>
+      ) : (
+        <ReadOnlyNote />
+      )}
 
       <div className="overflow-x-auto rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t.username}</TableHead>
+              <TableHead>{t.employeeCode}</TableHead>
               <TableHead>{t.user.name}</TableHead>
-              <TableHead>{t.user.role}</TableHead>
+              <TableHead>{t.access.groups}</TableHead>
               <TableHead>{t.status}</TableHead>
-              <TableHead className="w-24 text-right">{t.actions}</TableHead>
+              <TableHead>{t.access.lastLogin}</TableHead>
+              {canEdit && <TableHead className="w-32 text-right">{t.actions}</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {users.map((u) => (
-              <TableRow key={u.id} className={!u.isActive ? "opacity-50" : ""}>
-                <TableCell className="font-mono text-xs">{u.username}</TableCell>
-                <TableCell className="font-medium">{u.name}</TableCell>
-                <TableCell>
-                  <Badge variant={u.role === "OWNER" ? "default" : "secondary"}>
-                    {ROLE_LABELS[u.role]}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  {u.isActive ? (
-                    <Badge variant="outline">{t.user.active}</Badge>
-                  ) : (
-                    <Badge variant="secondary">—</Badge>
+            {users.map((u) => {
+              const self = u.id === currentUserId;
+              return (
+                <TableRow key={u.id} className={!u.isActive || u.resigned ? "opacity-50" : ""}>
+                  <TableCell className="font-mono text-xs">{u.code ?? u.username}</TableCell>
+                  <TableCell className="font-medium">{u.name}</TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1">
+                      {u.isOwner ? (
+                        <Badge>{t.user.roleOwner}</Badge>
+                      ) : u.roleIds.length > 0 ? (
+                        u.roleIds.map((id) => (
+                          <Badge key={id} variant="secondary" className="font-normal">
+                            {roleName.get(id) ?? id}
+                          </Badge>
+                        ))
+                      ) : (
+                        <span className="text-xs text-muted-foreground">{t.access.noGroups}</span>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    {u.isActive && !u.resigned ? (
+                      <Badge variant="outline">{t.user.active}</Badge>
+                    ) : (
+                      <Badge variant="secondary">—</Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                    {u.lastLoginAt ? format(u.lastLoginAt, "dd/MM/yyyy HH:mm") : "—"}
+                  </TableCell>
+                  {canEdit && (
+                    <TableCell className="whitespace-nowrap text-right">
+                      <Button variant="ghost" size="icon-sm" aria-label={t.edit} title={t.edit} onClick={() => edit(u)}>
+                        <Pencil className="size-4" />
+                      </Button>
+                      {!self && (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t.access.forceLogout}
+                            title={t.access.forceLogout}
+                            onClick={() => setConfirm({ kind: "logout", user: u })}
+                          >
+                            <LogOut className="size-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t.delete}
+                            title={t.delete}
+                            onClick={() => setConfirm({ kind: "delete", user: u })}
+                          >
+                            <Trash2 className="size-4 text-destructive" />
+                          </Button>
+                        </>
+                      )}
+                    </TableCell>
                   )}
-                </TableCell>
-                <TableCell className="text-right">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => {
-                      setForm({
-                        id: u.id,
-                        username: u.username,
-                        name: u.name,
-                        role: u.role,
-                        password: "",
-                        isActive: u.isActive,
-                      });
-                      setDialogOpen(true);
-                    }}
-                  >
-                    <Pencil className="size-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => setDeleting(u)}
-                  >
-                    <Trash2 className="size-4 text-destructive" />
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </div>
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-md">
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>
-              {form.id ? t.edit : t.add} — {t.user.title}
-            </DialogTitle>
+            <DialogTitle>{form.id ? t.edit : t.add} — {t.access.employee}</DialogTitle>
           </DialogHeader>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              submit();
-            }}
-            onKeyDown={enterAdvance}
-            className="space-y-3"
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>{t.username}</Label>
-                <Input
-                  value={form.username}
-                  onChange={(e) => setForm({ ...form, username: e.target.value })}
-                  required
-                  autoFocus
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>{t.user.name}</Label>
-                <Input
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  required
-                />
-              </div>
+          <div className="space-y-4" onKeyDown={enterAdvance}>
+            <div className="space-y-1.5">
+              <Label htmlFor="user-name">{t.user.name}</Label>
+              <Input id="user-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              {!form.id && <p className="text-xs text-muted-foreground">{t.access.loginHint}</p>}
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            {!form.id && (
               <div className="space-y-1.5">
-                <Label>{t.user.role}</Label>
-                <Select
-                  value={form.role}
-                  onValueChange={(v) => setForm({ ...form, role: v as AppRole })}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(Object.keys(ROLE_LABELS) as AppRole[]).map((r) => (
-                      <SelectItem key={r} value={r}>
-                        {ROLE_LABELS[r]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>{form.id ? t.user.newPassword : t.password}</Label>
+                <Label htmlFor="user-password">{t.password}</Label>
                 <Input
+                  id="user-password"
                   type="password"
+                  autoComplete="new-password"
                   value={form.password}
                   onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  placeholder={form.id ? "(ບໍ່ປ່ຽນ)" : ""}
                 />
+                <p className="text-xs text-muted-foreground">{t.access.passwordMin}</p>
               </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Switch
-                checked={form.isActive}
-                onCheckedChange={(v) => setForm({ ...form, isActive: v })}
-              />
-              <Label>{t.user.active}</Label>
-            </div>
+            )}
+            <label className="flex min-h-10 items-center justify-between gap-3 text-sm">
+              <span>
+                {t.access.isOwner}
+                <span className="block text-xs text-muted-foreground">{t.access.ownerHint}</span>
+              </span>
+              <Switch checked={form.isOwner} onCheckedChange={(v) => setForm({ ...form, isOwner: v })} />
+            </label>
+            {!form.isOwner && (
+              <fieldset className="space-y-1">
+                <legend className="text-sm font-medium">{t.access.groups}</legend>
+                {roles.map((r) => (
+                  <label key={r.id} className="flex min-h-10 items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={form.roleIds.includes(r.id)}
+                      onCheckedChange={(v) =>
+                        setForm((f) => ({
+                          ...f,
+                          roleIds: v ? [...f.roleIds, r.id] : f.roleIds.filter((x) => x !== r.id),
+                        }))
+                      }
+                    />
+                    {r.name}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            <label className="flex min-h-10 items-center justify-between gap-3 text-sm">
+              {t.user.active}
+              <Switch checked={form.isActive} onCheckedChange={(v) => setForm({ ...form, isActive: v })} />
+            </label>
             <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setDialogOpen(false)}
-              >
+              <Button variant="outline" onClick={() => setOpen(false)}>
                 {t.cancel}
               </Button>
-              <Button type="submit" disabled={pending}>
+              <Button onClick={submit} disabled={pending || !form.name.trim()}>
                 {t.save}
               </Button>
             </div>
-          </form>
+          </div>
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
+      <AlertDialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {t.deleteConfirm} — {deleting?.name}
+              {confirm?.kind === "logout"
+                ? t.access.forceLogoutConfirm.replace("{name}", confirm.user.name)
+                : `${t.deleteConfirm} ${confirm?.user.name ?? ""}`}
             </AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={pending}
-              onClick={() => {
-                if (!deleting) return;
-                startTransition(async () => {
-                  const res = await deleteUser(deleting.id);
-                  if (res.ok) toast.success(t.saveSuccess);
-                  else toast.error(res.error);
-                  setDeleting(null);
-                });
-              }}
-            >
-              {t.delete}
+            <AlertDialogAction onClick={runConfirm} disabled={pending}>
+              {confirm?.kind === "logout" ? t.access.forceLogout : t.delete}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -9,8 +9,3 @@ export function nextEmployeeCode(existing: string[]): string {
   return `E-${String(n).padStart(3, "0")}`;
 }
 
-/** ກຸ່ມສິດທີ່ migration ສ້າງໃຫ້ (ໃຊ້ຄູ່ກັບ role ເດີມ ADMIN/STAFF ຈົນກວ່າໜ້າຈັດການສິດຈະພ້ອມ) */
-export const LEGACY_ROLE_GROUP = {
-  ADMIN: "role_manager",
-  STAFF: "role_sales_staff",
-} as const;
