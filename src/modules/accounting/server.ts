@@ -99,6 +99,8 @@ export {
   cashDiffLines,
   expenseLines,
   paymentLines,
+  payrollAccrualLines,
+  payrollPaymentLines,
   receiptLines,
   returnLines,
   saleLines,

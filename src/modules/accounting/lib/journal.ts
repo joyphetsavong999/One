@@ -111,6 +111,16 @@ export function expenseLines(expenseAccount: string, method: "CASH" | "TRANSFER"
   return normalize([dr(expenseAccount, amount), cr(moneyAccount(method), amount)]);
 }
 
+/** ອະນຸມັດເງິນເດືອນ: Dr ເງິນເດືອນ / Cr ເງິນເດືອນຄ້າງຈ່າຍ */
+export function payrollAccrualLines(total: number): JLine[] {
+  return normalize([dr(ACC.SALARY, total), cr(ACC.PAYROLL_PAYABLE, total)]);
+}
+
+/** ຈ່າຍເງິນເດືອນ: Dr ເງິນເດືອນຄ້າງຈ່າຍ / Cr ເງິນສົດ ຫຼື ທະນາຄານ */
+export function payrollPaymentLines(method: "CASH" | "TRANSFER" | "OTHER", total: number): JLine[] {
+  return normalize([dr(ACC.PAYROLL_PAYABLE, total), cr(moneyAccount(method), total)]);
+}
+
 /** ປັບສະຕັອກ (ມູນຄ່າ = ຜົນຕ່າງ × ຕົ້ນທຶນ): ເພີ່ມ → Dr ສິນຄ້າ / Cr ສະຕັອກຂາດເກີນ, ຫຼຸດ → ກັບຝັ່ງ */
 export function stockAdjustLines(value: number): JLine[] {
   return normalize([dr(ACC.INVENTORY, value), cr(ACC.STOCK_DIFF, value)]);

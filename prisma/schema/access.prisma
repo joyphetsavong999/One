@@ -35,6 +35,7 @@ model User {
   drivenTrips       DeliveryTrip[] @relation("TripDriver")
   createdTrips      DeliveryTrip[] @relation("TripCreator")
   vehicleCosts      VehicleCost[]
+  payrollRuns       PayrollRun[]
 
   sales          Sale[]
   purchases      Purchase[]

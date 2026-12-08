@@ -6,7 +6,7 @@ import { z } from "zod";
 import { prisma } from "@/core/db/prisma";
 import { audit } from "@/core/audit";
 import { requireOwner, type ActionResult } from "@/core/access/guard";
-import { nextEmployeeCode } from "@/modules/access/lib/employee-code";
+import { nextEmployeeCode } from "@/core/employee-code";
 
 const userSchema = z.object({
   id: z.string().optional(),

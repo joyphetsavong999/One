@@ -82,3 +82,15 @@ describe("journal builders always balance", () => {
     expect(isBalanced(normalize([{ account: ACC.CASH, debit: 0, credit: 0 }]))).toBe(false);
   });
 });
+
+describe("payroll lines", () => {
+  it("accrual and payment balance and clear the payable", async () => {
+    const { payrollAccrualLines, payrollPaymentLines, isBalanced } = await import("./journal");
+    const a = payrollAccrualLines(3_000_000);
+    const p = payrollPaymentLines("TRANSFER", 3_000_000);
+    expect(isBalanced(a) && isBalanced(p)).toBe(true);
+    const payable = [...a, ...p].filter((l) => l.account === "2201").reduce((s, l) => s + l.debit - l.credit, 0);
+    expect(payable).toBe(0);
+    expect(p.find((l) => l.credit > 0)?.account).toBe("1102");
+  });
+});

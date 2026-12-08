@@ -410,6 +410,50 @@ async function main() {
   const vcJe = await prisma.journalEntry.findFirst({ where: { refType: "vehicleCost", refId: vc.id }, include: { lines: { include: { account: true } } } });
   check("ค่าน้ำมัน → ลงบัญชี Dr 5301", !!vcJe && vcJe.lines.some((l) => l.account.code === "5301" && near(Number(l.debit), 50000)));
 
+  // ── 15. HR: พนักงาน → บัญชี login, ลงเวลา, ลาพัก, เงินเดือน → ลงบัญชี ──
+  console.log("\n15. hr");
+  await callAction("saveDepartment", { name: "E2E ພະແນກ" });
+  const dept = await prisma.department.findUniqueOrThrow({ where: { name: "E2E ພະແນກ" } });
+  await callAction("saveEmployee", { name: "E2E ພະນັກງານ", departmentId: dept.id, baseSalary: 2600000 });
+  const emp = await prisma.employee.findFirstOrThrow({ where: { name: "E2E ພະນັກງານ" }, include: { user: true } });
+  check(`พนักงานใหม่ ${emp.code} + บัญชี login อัตโนมัติ`, /^E-\d{3}$/.test(emp.code) && !!emp.user && emp.user.username === emp.code.toLowerCase());
+  const todayUtc = new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()));
+  const hadAttendance = admin.employeeId ? await prisma.attendance.findUnique({ where: { employeeId_date: { employeeId: admin.employeeId, date: todayUtc } } }) : null;
+  if (admin.employeeId && !hadAttendance) {
+    await callAction("checkIn", null);
+    const again = await callAction("checkIn", null);
+    await callAction("checkOut", null);
+    const att = await prisma.attendance.findUnique({ where: { employeeId_date: { employeeId: admin.employeeId, date: todayUtc } } });
+    check("ลงเวลาเข้า/ออก (เข้าซ้ำไม่ได้)", !!att?.checkOut && again.includes("ລົງເວລາເຂົ້າແລ້ວ"));
+  }
+  await callAction("requestLeave", { type: "SICK", startDate: "2027-03-01", endDate: "2027-03-03", reason: "E2E LEAVE" });
+  const myLeave = await prisma.leaveRequest.findFirstOrThrow({ where: { reason: "E2E LEAVE" } });
+  await callAction("decideLeave", { id: myLeave.id, approve: true });
+  const myLeave2 = await prisma.leaveRequest.findUniqueOrThrow({ where: { id: myLeave.id } });
+  check("ขอลา 3 วันทำงาน → อนุมัติ", Number(myLeave.days) === 3 && myLeave2.status === "APPROVED");
+  await prisma.leaveRequest.create({
+    data: { employeeId: emp.id, type: "UNPAID", startDate: new Date("2027-02-01T00:00:00Z"), endDate: new Date("2027-02-02T00:00:00Z"), days: 2, status: "APPROVED", reason: "E2E UNPAID" },
+  });
+  await callAction("createPayrollRun", { year: 2027, month: 2 });
+  const prun = await prisma.payrollRun.findUniqueOrThrow({ where: { year_month: { year: 2027, month: 2 } }, include: { payslips: true } });
+  const slip = prun.payslips.find((x) => x.employeeId === emp.id)!;
+  check("สลิป: 2,600,000 − 2 วันลาไม่รับเงิน = 2,400,000", !!slip && near(Number(slip.net), 2400000), `got ${slip?.net}`);
+  await callAction("updatePayslip", { id: slip.id, additions: 100000, deductions: 0 });
+  const slip2 = await prisma.payslip.findUniqueOrThrow({ where: { id: slip.id } });
+  check("เพิ่มค่าคอม 100,000 → 2,500,000", near(Number(slip2.net), 2500000));
+  await callAction("approvePayrollRun", prun.id);
+  await callAction("payPayrollRun", { id: prun.id, method: "TRANSFER" });
+  const prun2 = await prisma.payrollRun.findUniqueOrThrow({ where: { id: prun.id }, include: { payslips: true } });
+  const runTotal = prun2.payslips.reduce((sum, x) => sum + Number(x.net), 0);
+  const pje = await prisma.journalEntry.findMany({ where: { refType: "payroll", refId: prun.id }, include: { lines: { include: { account: true } } } });
+  const pl = pje.flatMap((e) => e.lines);
+  const sumAcc = (code: string) => pl.filter((l) => l.account.code === code).reduce((sum, l) => sum + Number(l.debit) - Number(l.credit), 0);
+  check("อนุมัติ+จ่าย → Dr เงินเดือน, เงินเดือนค้างจ่าย = 0", prun2.status === "PAID" && near(sumAcc("5401"), runTotal) && near(sumAcc("2201"), 0) && near(sumAcc("1102"), -runTotal));
+  const tv = emp.user!.tokenVersion;
+  await callAction("saveEmployee", { id: emp.id, name: emp.name, departmentId: dept.id, baseSalary: 2600000, status: "RESIGNED" });
+  const resignedUser = await prisma.user.findUniqueOrThrow({ where: { id: emp.user!.id } });
+  check("ลาออก → บังคับออกจากระบบ (tokenVersion +1)", resignedUser.tokenVersion === tv + 1);
+
   // ── 10. ปิดกะ: นับได้เท่ากับที่ระบบคิด → ผลต่าง 0 ──
   if (e2eOpenedShift) {
     console.log("\n10. closeShift");
@@ -509,6 +553,17 @@ async function main() {
   await prisma.expense.deleteMany({ where: { note: "E2E EXP" } });
   await prisma.auditLog.deleteMany({ where: { action: { in: ["supplierPayment.create", "expense.delete", "expense.create"] }, createdAt: { gte: t0 } } });
   await prisma.product.delete({ where: { id: product.id } });
+  await prisma.payrollRun.deleteMany({ where: { year: 2027, month: 2, createdAt: { gte: t0 } } });
+  await prisma.leaveRequest.deleteMany({ where: { reason: { in: ["E2E LEAVE", "E2E UNPAID"] } } });
+  await prisma.notification.deleteMany({ where: { type: { in: ["leave.request", "leave.decided"] }, createdAt: { gte: t0 } } });
+  await prisma.auditLog.deleteMany({ where: { action: { startsWith: "hr." }, createdAt: { gte: t0 } } });
+  const e2eEmp = await prisma.employee.findFirst({ where: { name: "E2E ພະນັກງານ" } });
+  if (e2eEmp) {
+    await prisma.user.deleteMany({ where: { employeeId: e2eEmp.id } });
+    await prisma.employee.delete({ where: { id: e2eEmp.id } });
+  }
+  await prisma.department.deleteMany({ where: { name: "E2E ພະແນກ" } });
+  if (admin.employeeId && !hadAttendance) await prisma.attendance.deleteMany({ where: { employeeId: admin.employeeId, date: todayUtc } });
   await prisma.customer.delete({ where: { id: customer.id } });
   await prisma.supplier.delete({ where: { id: supplier.id } });
   console.log("cleanup done");

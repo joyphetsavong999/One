@@ -3,7 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 type Tx = Prisma.TransactionClient;
 
 /** ຄຳນຳໜ້າເລກທີເອກະສານ → ຕາຕະລາງທີ່ນັບ */
-export type CodePrefix = "PO" | "INV" | "QT" | "SH" | "SO" | "PR" | "SC" | "JV" | "PAY" | "DLV";
+export type CodePrefix = "PO" | "INV" | "QT" | "SH" | "SO" | "PR" | "SC" | "JV" | "PAY" | "DLV" | "PY";
 
 async function countToday(tx: Tx, prefix: CodePrefix, startsWith: string): Promise<number> {
   const where = { code: { startsWith } };
@@ -28,6 +28,8 @@ async function countToday(tx: Tx, prefix: CodePrefix, startsWith: string): Promi
       return tx.supplierPayment.count({ where });
     case "DLV":
       return tx.deliveryTrip.count({ where });
+    case "PY":
+      return tx.payrollRun.count({ where });
   }
 }
 
