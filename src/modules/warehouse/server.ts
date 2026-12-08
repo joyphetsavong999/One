@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { notify } from "@/core/notify";
+import { weightedAverageCost } from "@/modules/warehouse/lib/costing";
 
 // Public API ຝັ່ງ server ຂອງ module warehouse — module ອື່ນ (sales, purchasing) ປ່ຽນສະຕັອກຜ່ານບ່ອນນີ້ເທົ່ານັ້ນ
 
@@ -24,7 +25,10 @@ const dec4 = (n: number | Prisma.Decimal) =>
 
 const PRODUCT_AFTER = { stockQty: true, minStock: true, name: true } as const;
 
-/** ສະຕັອກຫຼຸດລົງຜ່ານຈຸດສັ່ງຊື້ (ຈາກ > minStock ມາ <= minStock) → ແຈ້ງເຕືອນຄົນທີ່ມີສິດໃນແອັບສາງ */
+/**
+ * ສະຕັອກຫຼຸດລົງຕ່ຳກວ່າຈຸດສັ່ງຊື້ (ຈາກ >= minStock ມາ < minStock) → ແຈ້ງເຕືອນຄົນທີ່ມີສິດໃນແອັບສາງ.
+ * ເງື່ອນໄຂດຽວກັບ "ສິນຄ້າໃກ້ໝົດ" ໃນພາບລວມ (stockQty < minStock)
+ */
 async function notifyIfLow(
   tx: Tx,
   qtyBase: Prisma.Decimal,
@@ -33,7 +37,7 @@ async function notifyIfLow(
   const min = Number(p.minStock);
   const after = Number(p.stockQty);
   const before = after - Number(qtyBase);
-  if (min > 0 && Number(qtyBase) < 0 && after <= min && before > min) {
+  if (min > 0 && Number(qtyBase) < 0 && after < min && before >= min) {
     await notify(tx, { app: "warehouse", type: "stock.low", subject: p.name, link: "/warehouse/stock" });
   }
 }
@@ -106,4 +110,32 @@ export async function setStockCount(
   if (Math.abs(diff) < 1e-9) return 0;
   await moveStock(tx, { productId: m.productId, userId: m.userId, type: "ADJUST", qtyBase: diff, note: m.note });
   return diff;
+}
+
+/**
+ * ຮັບສິນຄ້າເຂົ້າສະຕັອກ (ຈາກໃບຮັບເຄື່ອງ / PO): ບວກສະຕັອກ + ຄິດຕົ້ນທຶນສະເລ່ຍໃໝ່ + ບັນທຶກ ledger
+ */
+export async function receiveStock(
+  tx: Tx,
+  r: { productId: string; userId: string; qtyBase: Prisma.Decimal; totalCost: Prisma.Decimal; purchaseId: string }
+): Promise<void> {
+  const product = await tx.product.findUniqueOrThrow({
+    where: { id: r.productId },
+    select: { stockQty: true, costPrice: true },
+  });
+  const newCost = weightedAverageCost(
+    Number(product.stockQty),
+    Number(product.costPrice),
+    Number(r.qtyBase),
+    Number(r.totalCost)
+  );
+  await moveStock(tx, {
+    productId: r.productId,
+    userId: r.userId,
+    type: "PURCHASE",
+    qtyBase: r.qtyBase,
+    refType: "purchase",
+    refId: r.purchaseId,
+    productData: { costPrice: new Prisma.Decimal(newCost.toFixed(2)) },
+  });
 }

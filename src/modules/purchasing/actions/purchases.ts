@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
-import { moveStock } from "@/modules/warehouse/server";
+import { receiveStock } from "@/modules/warehouse/server";
 import { prisma } from "@/core/db/prisma";
 import { requireApp, type ActionResult } from "@/core/access/guard";
 import { nextCode } from "@/core/codes";
@@ -38,7 +38,7 @@ export type PurchaseInput = {
 
 type Tx = Prisma.TransactionClient;
 
-/** ຮັບເຂົ້າສະຕັອກ: ບວກ stockQty + ຄິດຕົ້ນທຶນສະເລ່ຍໃໝ່ + ບັນທຶກ ledger */
+/** ຮັບໃບສັ່ງຊື້ເຂົ້າສະຕັອກ: ສະຕັອກ/ຕົ້ນທຶນ ຜ່ານ warehouse.receiveStock, ແລ້ວປ່ຽນສະຖານະໃບ */
 async function applyReceive(tx: Tx, purchaseId: string, userId: string) {
   const purchase = await tx.purchase.findUniqueOrThrow({
     where: { id: purchaseId },
@@ -46,26 +46,14 @@ async function applyReceive(tx: Tx, purchaseId: string, userId: string) {
   });
   if (purchase.status !== "DRAFT") throw new Error("NOT_DRAFT");
 
+  // ສະຕັອກ + ຕົ້ນທຶນສະເລ່ຍ ຈັດການໂດຍ module warehouse
   for (const item of purchase.items) {
-    const product = await tx.product.findUniqueOrThrow({
-      where: { id: item.productId },
-      select: { stockQty: true, costPrice: true },
-    });
-    const qtyBase = Number(item.qtyBase);
-    const costPerBase = Number(item.totalCost) / qtyBase;
-    // ຕົ້ນທຶນສະເລ່ຍແບບຖ່ວງນ້ຳໜັກ (ສະຕັອກຕິດລົບໃຫ້ຖືວ່າ 0)
-    const oldQty = Math.max(Number(product.stockQty), 0);
-    const newCost =
-      (oldQty * Number(product.costPrice) + qtyBase * costPerBase) /
-      (oldQty + qtyBase);
-    await moveStock(tx, {
+    await receiveStock(tx, {
       productId: item.productId,
       userId,
-      type: "PURCHASE",
       qtyBase: item.qtyBase,
-      refType: "purchase",
-      refId: purchase.id,
-      productData: { costPrice: new Prisma.Decimal(newCost.toFixed(2)) },
+      totalCost: item.totalCost,
+      purchaseId: purchase.id,
     });
   }
 
