@@ -109,12 +109,15 @@ export default async function ReportsPage({
     }
   }
 
-  const daily = [...dailyMap.values()];
-  const topProducts = [...topMap.values()]
-    .sort((a, b) => b.revenue - a.revenue)
-    .slice(0, 30);
-  const byStaff = [...staffMap.values()].sort((a, b) => b.total - a.total);
-  const byCustomer = [...custMap.values()].sort((a, b) => b.total - a.total);
+  // ບໍ່ມີສິດເບິ່ງກຳໄລ → ບໍ່ສົ່ງຕົວເລກກຳໄລໄປ browser ເລີຍ (ບໍ່ແມ່ນແຕ່ເຊື່ອງໃນໜ້າຈໍ)
+  const hide = <T extends { profit: number }>(rows: T[]) =>
+    showProfit ? rows : rows.map((r) => ({ ...r, profit: 0 }));
+  const daily = hide([...dailyMap.values()]);
+  const topProducts = hide(
+    [...topMap.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 30)
+  );
+  const byStaff = hide([...staffMap.values()].sort((a, b) => b.total - a.total));
+  const byCustomer = hide([...custMap.values()].sort((a, b) => b.total - a.total));
 
   return (
     <div className="space-y-4">

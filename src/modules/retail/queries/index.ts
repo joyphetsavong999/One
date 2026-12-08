@@ -8,7 +8,8 @@ export function listSalesHistory() {
     include: {
       customer: { select: { name: true } },
       user: { select: { name: true } },
-      items: { include: { product: { select: { name: true } } } },
+      // ບໍ່ສົ່ງຕົ້ນທຶນ (costBase) ໄປ browser — ໜ້ານີ້ບໍ່ສະແດງ
+      items: { omit: { costBase: true }, include: { product: { select: { name: true } } } },
       payments: { orderBy: { paidAt: "asc" } },
     },
     orderBy: { createdAt: "desc" },

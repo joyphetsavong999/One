@@ -34,7 +34,8 @@ export type PickerProduct = {
     barcode: string | null;
     unit: { name: string };
   }[];
-  costPrice: string;
+  /** ມີສະເພາະໜ້າທີ່ຕ້ອງໃຊ້ຕົ້ນທຶນ (ໃບຮັບເຄື່ອງ) — ໜ້າຂາຍບໍ່ສົ່ງມາ */
+  costPrice?: string;
   sellPrice: string;
   stockQty: string;
 };

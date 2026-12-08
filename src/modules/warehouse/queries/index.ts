@@ -5,6 +5,7 @@ export async function getStockPageData() {
   const [products, movements] = await Promise.all([
     prisma.product.findMany({
       where: { isActive: true },
+      omit: { costPrice: true }, // ໜ້າສະຕັອກບໍ່ສະແດງຕົ້ນທຶນ — ບໍ່ສົ່ງໄປ browser
       include: {
         category: { select: { name: true } },
         baseUnit: { select: { name: true } },

@@ -21,6 +21,11 @@ export default async function ProductsPage() {
 
   const { products, categories, units } = await getProductsPageData();
 
+  // ຕົ້ນທຶນສົ່ງໄປສະເພາະຄົນທີ່ແກ້ໄຂສິນຄ້າໄດ້ (ຟອມແກ້ໄຂໃຊ້) — ຄົນອື່ນບໍ່ໄດ້ຮັບຕົວເລກຈິງ
+  const productRows = canManage
+    ? serialize(products)
+    : serialize(products).map((p) => ({ ...p, costPrice: "0" }));
+
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">{t.menu.products}</h1>
@@ -36,7 +41,7 @@ export default async function ProductsPage() {
         </TabsList>
         <TabsContent value="products">
           <ProductsClient
-            products={serialize(products)}
+            products={productRows}
             categories={categories}
             units={units}
             canManage={canManage}

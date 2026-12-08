@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/core/db/prisma";
-import { listActiveProductsWithUnits } from "@/modules/master/server";
+import { listActiveProductsWithCost } from "@/modules/master/server";
 
 export function listSuppliers() {
   return prisma.supplier.findMany({ where: { isActive: true }, orderBy: { name: "asc" } });
@@ -23,7 +23,7 @@ export async function getPurchasesPageData() {
       take: 200,
     }),
     listSuppliers(),
-    listActiveProductsWithUnits(),
+    listActiveProductsWithCost(),
   ]);
   return { purchases, suppliers, products };
 }
