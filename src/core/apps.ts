@@ -5,6 +5,7 @@ import {
   BookOpen,
   Boxes,
   ChartColumn,
+  ClipboardCheck,
   ClipboardList,
   Clock,
   Contact,
@@ -94,6 +95,7 @@ export const APPS: AppDef[] = [
     ready: true,
     items: [
       { href: "/wholesale/quotes", labelKey: "quotes", icon: FilePen, mobile: true },
+      { href: "/wholesale/orders", labelKey: "orders", icon: ClipboardCheck, mobile: true },
       { href: "/wholesale/debtors", labelKey: "debtors", icon: Wallet, mobile: true },
     ],
   },

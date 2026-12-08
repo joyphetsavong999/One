@@ -52,3 +52,18 @@ export async function getQuotesPageData() {
   );
   return { quotes, customers, products, transportOptions };
 }
+
+/** ໃບສັ່ງຂາຍ + ລາຍການ (ສັ່ງ / ອອກບິນແລ້ວ) + ບິນທີ່ອອກຈາກໃບນັ້ນ */
+export function listSalesOrders() {
+  return prisma.salesOrder.findMany({
+    include: {
+      customer: { select: { name: true, creditLimit: true } },
+      user: { select: { name: true } },
+      quotation: { select: { code: true } },
+      items: { include: { product: { select: { name: true } } } },
+      sales: { select: { id: true, code: true, total: true, createdAt: true, status: true }, orderBy: { createdAt: "asc" } },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+  });
+}

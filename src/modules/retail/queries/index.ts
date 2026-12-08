@@ -1,5 +1,7 @@
 import "server-only";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/core/db/prisma";
+import { reservedByProduct } from "@/modules/sales/server";
 import { getExchangeRates } from "@/core/settings";
 import { computeShiftSummary, getOpenShift } from "@/modules/retail/server";
 import { listActiveProductsWithUnits, listCategories, listCustomerOptions } from "@/modules/master/server";
@@ -95,7 +97,14 @@ export async function getPosPageData(quoteId: string | undefined) {
     }
   }
 
-  return { products, categories, customers, rates, hotIds, initialQuote };
+  // ສະຕັອກທີ່ສະແດງ/ກວດໃນ POS = ພ້ອມຂາຍ (ຫັກສ່ວນທີ່ໃບສັ່ງຂາຍຈອງໄວ້)
+  const reserved = await reservedByProduct(prisma);
+  const sellable = products.map((p) =>
+    reserved.has(p.id)
+      ? { ...p, stockQty: new Prisma.Decimal((Number(p.stockQty) - reserved.get(p.id)!).toFixed(4)) }
+      : p
+  );
+  return { products: sellable, categories, customers, rates, hotIds, initialQuote };
 }
 
 /** ເອກະສານທີ່ພິມ (ສຳເນົາ) — ກັ່ນຕອງຕາມບິນຂາຍ / ໃບສະເໜີລາຄາ */

@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
-import { Eye, Plus, Printer, Search, ShoppingCart, X } from "lucide-react";
+import { ClipboardCheck, Eye, Plus, Printer, Search, ShoppingCart, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/table";
 import { ProductPicker, type PickerProduct } from "@/components/shared/product-picker";
 import { createQuotation, cancelQuotation, type QuoteInput } from "@/modules/wholesale/actions/quotes";
+import { createSalesOrderFromQuote } from "@/modules/wholesale/actions/orders";
 import { formatMoney, formatQty } from "@/core/currency";
 import { useT } from "@/core/i18n/client";
 
@@ -57,6 +58,7 @@ type QuoteRow = {
   id: string;
   code: string;
   status: "OPEN" | "ACCEPTED" | "CANCELLED";
+  customerId: string | null;
   customerName: string | null;
   customerPhone: string | null;
   customerAddress: string | null;
@@ -292,6 +294,24 @@ export function QuotesClient({
                   </Button>
                   {x.status === "OPEN" && (
                     <>
+                      {x.customerId && (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          title={t.order.fromQuote}
+                          aria-label={t.order.fromQuote}
+                          disabled={pending}
+                          onClick={() =>
+                            startTransition(async () => {
+                              const res = await createSalesOrderFromQuote(x.id);
+                              if (res.ok) toast.success(`${t.order.created} ${res.code ?? ""}`);
+                              else toast.error(res.error);
+                            })
+                          }
+                        >
+                          <ClipboardCheck className="size-4 text-primary" />
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="icon-sm"

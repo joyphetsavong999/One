@@ -279,6 +279,49 @@ async function main() {
     `got ${[...actions].join(",")}`
   );
 
+  // ── 11. ใบสั่งขาย: จองสต็อก → POS ขายส่วนที่จองไม่ได้ → ออกบินบางส่วน → ยกเลิก ปล่อยจอง ──
+  console.log("\n11. sales order (จองสต็อก + ส่งเป็นงวด)");
+  await callAction("adjustStock", { productId: product.id, actualQty: 20 });
+  await callAction("createQuotation", {
+    customerId: customer.id, discount: 0,
+    items: [{ productId: product.id, unitId: unit.id, qty: 20, unitPrice: 10000 }],
+  });
+  const soQuote = await prisma.quotation.findFirstOrThrow({
+    where: { customerId: customer.id, status: "OPEN" }, orderBy: { createdAt: "desc" },
+  });
+  await callAction("createSalesOrderFromQuote", soQuote.id);
+  const so = await prisma.salesOrder.findFirstOrThrow({ where: { quotationId: soQuote.id }, include: { items: true } });
+  const soQuote2 = await prisma.quotation.findUniqueOrThrow({ where: { id: soQuote.id } });
+  check("SO OPEN 20 เส้น + quote ACCEPTED", so.status === "OPEN" && near(Number(so.items[0].qtyBase), 20) && soQuote2.status === "ACCEPTED");
+  const blocked = await callAction("createSale", {
+    customerId: null, discount: 0,
+    items: [{ productId: product.id, unitId: unit.id, qty: 1, unitPrice: 10000 }],
+    payments: [{ method: "CASH", currency: "LAK", amountReceived: 10000 }],
+  });
+  check("POS ขายสต็อกที่ถูกจองไม่ได้ (20 − 20 = 0)", blocked.includes("ສິນຄ້າໝົດ"));
+  await callAction("invoiceSalesOrder", {
+    orderId: so.id, lines: [{ itemId: so.items[0].id, qty: 8 }],
+    payments: [{ method: "TRANSFER", currency: "LAK", amountReceived: 30000 }],
+  });
+  const soAfter = await prisma.salesOrder.findUniqueOrThrow({ where: { id: so.id }, include: { items: true, sales: true } });
+  const soSale = soAfter.sales[0];
+  check(
+    "ออกบิน 8/20 → PARTIAL, บิล WHOLESALE 80,000 ค้าง 50,000",
+    soAfter.status === "PARTIAL" && near(Number(soAfter.items[0].deliveredQty), 8) && !!soSale &&
+      soSale.channel === "WHOLESALE" && near(Number(soSale.total), 80000) && soSale.paymentStatus === "PARTIAL",
+    `status ${soAfter.status} sale ${soSale?.total}`
+  );
+  p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
+  check("stock = 12 หลังส่ง 8", near(Number(p.stockQty), 12), `got ${p.stockQty}`);
+  await callAction("cancelSalesOrder", so.id);
+  await callAction("createSale", {
+    customerId: null, discount: 0,
+    items: [{ productId: product.id, unitId: unit.id, qty: 1, unitPrice: 10000 }],
+    payments: [{ method: "CASH", currency: "LAK", amountReceived: 10000 }],
+  });
+  p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
+  check("ยกเลิก SO → ปล่อยจอง ขายหน้าร้านได้ (stock 11)", near(Number(p.stockQty), 11), `got ${p.stockQty}`);
+
   // ── 10. ปิดกะ: นับได้เท่ากับที่ระบบคิด → ผลต่าง 0 ──
   if (e2eOpenedShift) {
     console.log("\n10. closeShift");
@@ -311,7 +354,10 @@ async function main() {
   ).map((x) => x.id);
   await prisma.auditLog.deleteMany({ where: { refId: { in: [...saleIds, product.id, ...(e2eOpenedShift && shift ? [shift.id] : [])] } } });
   await prisma.payment.deleteMany({ where: { saleId: { in: saleIds } } });
-  await prisma.quotation.deleteMany({ where: { customerName: "E2E ໂຄງການ" } });
+  const soIds = (await prisma.salesOrder.findMany({ where: { customerId: customer.id }, select: { id: true } })).map((x) => x.id);
+  await prisma.auditLog.deleteMany({ where: { refId: { in: soIds } } });
+  await prisma.salesOrder.deleteMany({ where: { id: { in: soIds } } });
+  await prisma.quotation.deleteMany({ where: { OR: [{ customerName: "E2E ໂຄງການ" }, { customerId: customer.id }] } });
   await prisma.sale.deleteMany({ where: { id: { in: saleIds } } });
   if (e2eOpenedShift && shift) await prisma.cashShift.delete({ where: { id: shift.id } });
   await prisma.stockMovement.deleteMany({ where: { productId: product.id } });

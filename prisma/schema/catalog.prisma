@@ -59,6 +59,7 @@ model Product {
   purchaseItems  PurchaseItem[]
   stockMovements StockMovement[]
   quotationItems QuotationItem[]
+  salesOrderItems SalesOrderItem[]
 
   @@index([categoryId])
   @@index([name])

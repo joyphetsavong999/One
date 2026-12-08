@@ -12,6 +12,7 @@ model Customer {
   isActive    Boolean   @default(true)
   sales       Sale[]
   quotations  Quotation[]
+  salesOrders SalesOrder[]
 
   @@index([phone])
   @@map("customers")
@@ -48,6 +49,7 @@ model Sale {
   userId        String
   channel       SaleChannel   @default(RETAIL)
   shiftId       String? // ກະເງິນສົດທີ່ຂາຍ (ບິນ POS)
+  salesOrderId  String? // ບິນທີ່ອອກຈາກໃບສັ່ງຂາຍ (ສົ່ງເປັນງວດໄດ້ຫຼາຍບິນ)
   status        SaleStatus    @default(COMPLETED)
   paymentStatus PaymentStatus @default(PAID)
 
@@ -72,6 +74,7 @@ model Sale {
   customer    Customer?    @relation(fields: [customerId], references: [id])
   user        User         @relation(fields: [userId], references: [id])
   shift       CashShift?   @relation(fields: [shiftId], references: [id])
+  salesOrder  SalesOrder?  @relation(fields: [salesOrderId], references: [id])
   items       SaleItem[]
   payments    Payment[]
   printedDocs PrintedDoc[]
@@ -80,6 +83,62 @@ model Sale {
   @@index([customerId, paymentStatus])
   @@index([channel, createdAt])
   @@map("sales")
+}
+
+enum SalesOrderStatus {
+  OPEN // ຢືນຢັນແລ້ວ ຈອງສະຕັອກ ລໍຖ້າສົ່ງ
+  PARTIAL // ສົ່ງ/ອອກບິນແລ້ວບາງສ່ວນ
+  DELIVERED // ສົ່ງຄົບ
+  CANCELLED
+}
+
+// ໃບສັ່ງຂາຍ (ຂາຍສົ່ງ): ຈອງສະຕັອກຕັ້ງແຕ່ຢືນຢັນ, ອອກບິນ/ສົ່ງເປັນງວດໄດ້
+// ສະຕັອກພ້ອມຂາຍ = stockQty − ຈຳນວນທີ່ຈອງໄວ້ (ໃບ OPEN/PARTIAL ສ່ວນທີ່ຍັງບໍ່ສົ່ງ)
+model SalesOrder {
+  id           String           @id @default(cuid())
+  code         String           @unique // SO-20261209-001
+  customerId   String
+  quotationId  String?          @unique // ສ້າງຈາກໃບສະເໜີລາຄາ
+  userId       String
+  status       SalesOrderStatus @default(OPEN)
+  subtotal     Decimal          @db.Decimal(16, 2)
+  discount     Decimal          @default(0) @db.Decimal(16, 2)
+  total        Decimal          @db.Decimal(16, 2)
+  shipAddress  String?
+  shipPhone    String?
+  transport    String?
+  deliveryDate DateTime?
+  note         String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  customer  Customer         @relation(fields: [customerId], references: [id])
+  quotation Quotation?       @relation(fields: [quotationId], references: [id])
+  user      User             @relation(fields: [userId], references: [id])
+  items     SalesOrderItem[]
+  sales     Sale[]
+
+  @@index([status, createdAt])
+  @@map("sales_orders")
+}
+
+model SalesOrderItem {
+  id           String  @id @default(cuid())
+  orderId      String
+  productId    String
+  unitId       String
+  unitName     String
+  qty          Decimal @db.Decimal(16, 4) // ຫົວໜ່ວຍທີ່ສັ່ງ
+  qtyBase      Decimal @db.Decimal(16, 4) // ຫົວໜ່ວຍຖານ (ໃຊ້ຈອງສະຕັອກ)
+  deliveredQty Decimal @default(0) @db.Decimal(16, 4) // ອອກບິນແລ້ວ (ຫົວໜ່ວຍທີ່ສັ່ງ)
+  unitPrice    Decimal @db.Decimal(16, 2)
+  total        Decimal @db.Decimal(16, 2)
+
+  order   SalesOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product    @relation(fields: [productId], references: [id])
+
+  @@index([productId])
+  @@map("sales_order_items")
 }
 
 enum ShiftStatus {
@@ -189,6 +248,7 @@ model Quotation {
   user        User            @relation(fields: [userId], references: [id])
   items       QuotationItem[]
   printedDocs PrintedDoc[]
+  salesOrder  SalesOrder?
 
   @@index([createdAt])
   @@map("quotations")

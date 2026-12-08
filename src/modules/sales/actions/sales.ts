@@ -7,323 +7,35 @@ import { moveStock, moveStockMany } from "@/modules/warehouse/server";
 import { audit } from "@/core/audit";
 import { prisma } from "@/core/db/prisma";
 import { requireApp, type ActionResult } from "@/core/access/guard";
-import { nextCode } from "@/core/codes";
-import { getExchangeRates } from "@/core/settings";
 import { getOpenShift } from "@/modules/retail/server";
+import { recordSale, reservedByProduct, type SaleResult } from "@/modules/sales/server";
+import {
+  parseDeliveryDate,
+  saleSchema,
+  shippingSchema,
+  type SaleInput,
+  type SaleShippingInput,
+} from "@/modules/sales/lib/sale-schema";
 
-const itemSchema = z.object({
-  productId: z.string().min(1),
-  unitId: z.string().min(1),
-  qty: z.coerce.number().positive(),
-  unitPrice: z.coerce.number().min(0),
-  weightActual: z.coerce.number().min(0).optional(), // ນ້ຳໜັກຊັ່ງຈິງ (ບໍ່ໃສ່ = ຄິດເອງ)
-});
+export type { SaleInput, SalePaymentLine, SaleShippingInput } from "@/modules/sales/lib/sale-schema";
+export type { SaleResult } from "@/modules/sales/server";
 
-const shippingSchema = z.object({
-  customerName: z.string().trim().optional(), // ຊື່ລູກຄ້າພິມເອງ (ບໍ່ຢູ່ໃນລະບົບ)
-  shipAddress: z.string().trim().optional(),
-  shipPhone: z.string().trim().optional(),
-  transport: z.string().trim().optional(),
-  vehicleNo: z.string().trim().optional(),
-  deliveryDate: z.string().trim().optional(), // ວັນນັດສົ່ງ (YYYY-MM-DD ຈາກ input date)
-});
-
-// ວັນນັດສົ່ງ: string ຫວ່າງ/ຜິດຮູບແບບ = ບໍ່ນັດ
-function parseDeliveryDate(value?: string): Date | null {
-  if (!value) return null;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
-const paymentLineSchema = z.object({
-  method: z.enum(["CASH", "TRANSFER"]),
-  currency: z.enum(["LAK", "THB", "USD"]).default("LAK"),
-  amountReceived: z.coerce.number().min(0).default(0), // ຕາມສະກຸນທີ່ຮັບ
-});
-
-const saleSchema = shippingSchema.extend({
-  customerId: z.string().nullable().optional(),
-  quoteId: z.string().optional(), // ຂາຍຈາກໃບສະເໜີລາຄາ
-  discount: z.coerce.number().min(0).default(0),
-  note: z.string().trim().optional(),
-  items: z.array(itemSchema).min(1),
-  // ຊຳລະໄດ້ຫຼາຍຊ່ອງທາງໃນບິນດຽວ (ສົດ+ໂອນ) — ຮັບບໍ່ຄົບຍອດ = ຕິດໜີ້
-  payments: z.array(paymentLineSchema).max(4).default([]),
-});
-
-export type SaleShippingInput = {
-  customerName?: string;
-  shipAddress?: string;
-  shipPhone?: string;
-  transport?: string;
-  vehicleNo?: string;
-  deliveryDate?: string;
-};
-
-export type SalePaymentLine = {
-  method: "CASH" | "TRANSFER";
-  currency?: "LAK" | "THB" | "USD";
-  amountReceived?: number | string;
-};
-
-export type SaleInput = SaleShippingInput & {
-  customerId?: string | null;
-  quoteId?: string;
-  discount?: number | string;
-  note?: string;
-  items: {
-    productId: string;
-    unitId: string;
-    qty: number | string;
-    unitPrice: number | string; // ລາຄາ/ຫົວໜ່ວຍທີ່ເລືອກ (LAK)
-    weightActual?: number | string;
-  }[];
-  payments: SalePaymentLine[];
-};
-
-export type SaleResult =
-  | { ok: true; code: string; changeLak: number }
-  | { ok: false; error: string };
-
+/** ຂາຍໃນ POS: ຕ້ອງມີກະເປີດ · ສະຕັອກທີ່ໃບສັ່ງຂາຍຈອງໄວ້ ຂາຍໜ້າຮ້ານບໍ່ໄດ້ */
 export async function createSale(input: SaleInput): Promise<SaleResult> {
   const session = await requireApp("retail", "EDIT");
   const parsed = saleSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
-  const {
-    customerId,
-    customerName,
-    quoteId,
-    discount,
-    note,
-    items,
-    payments,
-    shipAddress,
-    shipPhone,
-    transport,
-    vehicleNo,
-    deliveryDate,
-  } = parsed.data;
 
-  // ມີຂໍ້ມູນຈັດສົ່ງ/ວັນນັດ = ບິນນີ້ຕ້ອງຈັດສົ່ງ → ເຂົ້າຄິວລໍຖ້າສົ່ງ
-  const deliveryDateAt = parseDeliveryDate(deliveryDate);
-  const needsDelivery = Boolean(
-    deliveryDateAt || shipAddress || transport || vehicleNo
-  );
-
-  // ແປງລາຍການເປັນຫົວໜ່ວຍຖານ + snapshot ຊື່ຫົວໜ່ວຍ/ຕົ້ນທຶນ
-  const products = await prisma.product.findMany({
-    where: { id: { in: items.map((i) => i.productId) } },
-    include: { baseUnit: true, units: { include: { unit: true } } },
-  });
-  const rows: {
-    productId: string;
-    unitName: string;
-    qty: number;
-    qtyBase: number;
-    unitPrice: number;
-    costBase: number;
-    total: number;
-    weightActual: number | null;
-  }[] = [];
-  for (const item of items) {
-    const product = products.find((p) => p.id === item.productId);
-    if (!product) return { ok: false, error: "ບໍ່ພົບສິນຄ້າ" };
-    // ຂອງໝົດ (ສະຕັອກ ≤ 0) → ຂາຍບໍ່ໄດ້
-    if (Number(product.stockQty) <= 0) {
-      return { ok: false, error: `ສິນຄ້າໝົດ ຂາຍບໍ່ໄດ້: ${product.name}` };
-    }
-    let factor = 1;
-    let unitName = product.baseUnit.name;
-    if (item.unitId !== product.baseUnitId) {
-      const pu = product.units.find((u) => u.unitId === item.unitId);
-      if (!pu) return { ok: false, error: "ຫົວໜ່ວຍບໍ່ຖືກຕ້ອງ" };
-      factor = Number(pu.factor);
-      unitName = pu.unit.name;
-    }
-    rows.push({
-      productId: item.productId,
-      unitName,
-      qty: item.qty,
-      qtyBase: item.qty * factor,
-      unitPrice: item.unitPrice,
-      costBase: Number(product.costPrice),
-      total: item.qty * item.unitPrice,
-      weightActual: item.weightActual ? item.weightActual : null,
-    });
-  }
-
-  const subtotal = rows.reduce((sum, r) => sum + r.total, 0);
-  const total = subtotal - discount;
-  if (total < 0) return { ok: false, error: "ສ່ວນຫຼຸດເກີນຍອດບິນ" };
-
-  // ແປງທຸກຊ່ອງທາງຊຳລະເປັນ LAK
-  type PayLine = {
-    method: "CASH" | "TRANSFER";
-    currency: "LAK" | "THB" | "USD";
-    amountForeign: number | null;
-    exchangeRate: number | null;
-    lak: number;
-  };
-  let rates: { THB: number; USD: number } | null = null;
-  const payLines: PayLine[] = [];
-  for (const pl of payments) {
-    if (pl.amountReceived <= 0) continue;
-    let lak = pl.amountReceived;
-    let exchangeRate: number | null = null;
-    let amountForeign: number | null = null;
-    if (pl.currency !== "LAK") {
-      rates ??= await getExchangeRates();
-      exchangeRate = rates[pl.currency];
-      if (!exchangeRate) return { ok: false, error: "ຍັງບໍ່ຕັ້ງເຣດແລກປ່ຽນ" };
-      amountForeign = pl.amountReceived;
-      lak = pl.amountReceived * exchangeRate;
-    }
-    payLines.push({
-      method: pl.method,
-      currency: pl.currency,
-      amountForeign,
-      exchangeRate,
-      lak,
-    });
-  }
-
-  // ຮັບເກີນຍອດ = ເງິນທອນ / ຮັບບໍ່ຄົບ = ຕິດໜີ້ (ຕ້ອງມີລູກຄ້າ + ຢູ່ໃນວົງເງິນ)
-  const receivedLak = payLines.reduce((sum, l) => sum + l.lak, 0);
-  const paidLak = Math.min(receivedLak, total);
-  const changeLak = Math.max(receivedLak - total, 0);
-
-  if (paidLak < total) {
-    if (!customerId) return { ok: false, error: "ຂາຍຕິດໜີ້ຕ້ອງເລືອກລູກຄ້າ" };
-    // ກວດວົງເງິນເຄຣດິດ: ໜີ້ຄ້າງ + ໜີ້ໃໝ່ ຕ້ອງບໍ່ເກີນ creditLimit
-    const customer = await prisma.customer.findUnique({
-      where: { id: customerId },
-      select: { creditLimit: true },
-    });
-    if (!customer) return { ok: false, error: "ບໍ່ພົບລູກຄ້າ" };
-    const agg = await prisma.sale.aggregate({
-      where: {
-        customerId,
-        status: "COMPLETED",
-        paymentStatus: { in: ["UNPAID", "PARTIAL"] },
-      },
-      _sum: { total: true, paidAmount: true },
-    });
-    const outstanding =
-      Number(agg._sum.total ?? 0) - Number(agg._sum.paidAmount ?? 0);
-    if (outstanding + (total - paidLak) > Number(customer.creditLimit)) {
-      return { ok: false, error: "ເກີນວົງເງິນເຄຣດິດຂອງລູກຄ້າ" };
-    }
-  }
-
-  const paymentStatus =
-    paidLak >= total ? "PAID" : paidLak > 0 ? "PARTIAL" : "UNPAID";
-
-  // ຂາຍໃນ POS ຕ້ອງມີກະເງິນສົດທີ່ເປີດຢູ່ (ເງິນສົດທີ່ຮັບຈະນັບເຂົ້າກະນີ້)
+  // ເງິນສົດທີ່ຮັບຈະນັບເຂົ້າກະນີ້
   const shift = await getOpenShift(prisma, session.user.id);
   if (!shift) return { ok: false, error: "ກະລຸນາເປີດກະກ່ອນຂາຍ" };
 
-  // ຊ່ອງທາງ: ລູກຄ້າທີ່ໃຊ້ລາຄາສົ່ງ/ໂຄງການ = ຂາຍສົ່ງ, ນອກນັ້ນ = ຂາຍໜ້າຮ້ານ
-  const tier = customerId
-    ? (await prisma.customer.findUnique({ where: { id: customerId }, select: { priceTier: true } }))?.priceTier
-    : null;
-  const channel = tier && tier !== "RETAIL" ? "WHOLESALE" : "RETAIL";
-
-  let code = "";
-  try {
-    await prisma.$transaction(async (tx) => {
-      code = await nextCode(tx, "INV");
-      const sale = await tx.sale.create({
-        data: {
-          code,
-          customerId: customerId || null,
-          userId: session.user.id,
-          channel,
-          shiftId: shift.id,
-          paymentStatus,
-          subtotal: new Prisma.Decimal(subtotal.toFixed(2)),
-          discount: new Prisma.Decimal(discount.toFixed(2)),
-          total: new Prisma.Decimal(total.toFixed(2)),
-          paidAmount: new Prisma.Decimal(paidLak.toFixed(2)),
-          customerName: customerId ? null : customerName || null,
-          shipAddress: shipAddress || null,
-          shipPhone: shipPhone || null,
-          transport: transport || null,
-          vehicleNo: vehicleNo || null,
-          deliveryStatus: needsDelivery ? "PENDING" : "NONE",
-          deliveryDate: deliveryDateAt,
-          note: note || null,
-          items: {
-            create: rows.map((r) => ({
-              productId: r.productId,
-              unitName: r.unitName,
-              qty: r.qty,
-              qtyBase: r.qtyBase,
-              unitPrice: new Prisma.Decimal(r.unitPrice.toFixed(2)),
-              costBase: new Prisma.Decimal(r.costBase.toFixed(2)),
-              total: new Prisma.Decimal(r.total.toFixed(2)),
-              weightActual:
-                r.weightActual != null
-                  ? new Prisma.Decimal(r.weightActual.toFixed(4))
-                  : null,
-            })),
-          },
-        },
-      });
-
-      // ຕັດສະຕັອກ + ledger (ຜ່ານ module warehouse)
-      await moveStockMany(
-        tx,
-        rows.map((r) => ({
-          productId: r.productId,
-          userId: session.user.id,
-          type: "SALE" as const,
-          qtyBase: -r.qtyBase,
-          refType: "sale" as const,
-          refId: sale.id,
-        }))
-      );
-
-      // ຂາຍຈາກໃບສະເໜີ → mark ເປັນ ACCEPTED
-      if (quoteId) {
-        await tx.quotation.updateMany({
-          where: { id: quoteId, status: "OPEN" },
-          data: { status: "ACCEPTED", saleId: sale.id },
-        });
-      }
-
-      // ບັນທຶກແຕ່ລະຊ່ອງທາງ — ຕັດສ່ວນເກີນ (ເງິນທອນ) ອອກຈາກຊ່ອງທາງທ້າຍ
-      let remaining = total;
-      for (const line of payLines) {
-        const rec = Math.min(line.lak, remaining);
-        remaining -= rec;
-        if (rec <= 0.005) continue;
-        // ຖືກຕັດບາງສ່ວນ → ຫຼຸດຍອດສະກຸນຕ່າງປະເທດຕາມສັດສ່ວນ
-        const foreign =
-          line.amountForeign !== null
-            ? line.amountForeign * (rec / line.lak)
-            : null;
-        await tx.payment.create({
-          data: {
-            saleId: sale.id,
-            userId: session.user.id,
-            method: line.method,
-            currency: line.currency,
-            amount: new Prisma.Decimal(rec.toFixed(2)),
-            amountForeign:
-              foreign !== null ? new Prisma.Decimal(foreign.toFixed(2)) : null,
-            exchangeRate:
-              line.exchangeRate !== null
-                ? new Prisma.Decimal(line.exchangeRate.toFixed(4))
-                : null,
-          },
-        });
-      }
-      // DB ຢູ່ຄລາວ + ບິນລາຍການຫຼາຍ → ຕ້ອງໃຫ້ເວລາຫຼາຍກວ່າ default 5 ວິນາທີ
-    }, { timeout: 60_000, maxWait: 10_000 });
-  } catch (e) {
-    console.error("createSale failed:", e);
-    return { ok: false, error: "ບັນທຶກການຂາຍບໍ່ສຳເລັດ" };
-  }
+  const reserved = await reservedByProduct(
+    prisma,
+    parsed.data.items.map((i) => i.productId)
+  );
+  const res = await recordSale(session.user.id, parsed.data, { shiftId: shift.id, reserved });
+  if (!res.ok) return res;
 
   revalidatePath("/retail/pos");
   revalidatePath("/retail/sales");
@@ -332,7 +44,7 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
   revalidatePath("/warehouse/stock");
   revalidatePath("/wholesale/debtors");
   revalidatePath("/exec");
-  return { ok: true, code, changeLak };
+  return res;
 }
 
 /** ແກ້ໄຂຂໍ້ມູນຈັດສົ່ງຍ້ອນຫຼັງ — ກໍລະນີລືມປ້ອນຕອນຂາຍ ບໍ່ຕ້ອງຍົກເລີກບິນ */
