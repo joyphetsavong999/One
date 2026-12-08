@@ -109,6 +109,12 @@ export const th: Dict = {
   },
 
   launcher: {
+    countRetail: "{n} บิลวันนี้",
+    countWholesale: "{n} ใบสั่งขายเปิด",
+    countPurchasing: "{n} PO รออนุมัติ",
+    countWarehouse: "{n} สินค้าใกล้หมด",
+    countDelivery: "{n} บิลรอส่ง",
+    countHr: "{n} คำขอลา",
     greeting: "สวัสดี, {name}",
     subtitle: "เลือกแอปที่จะใช้ · แสดงเฉพาะแอปที่คุณมีสิทธิ์",
     allApps: "แอปทั้งหมด",
@@ -431,6 +437,15 @@ export const th: Dict = {
     workDays: "วันทำงานต่อเดือน: 26",
   },
 
+  man: {
+    title: "คู่มือการใช้งาน",
+    search: "ค้นหาในคู่มือ…",
+    noResult: "ไม่พบหัวข้อที่ค้นหา",
+    langNote: "คู่มือนี้เขียนเป็นภาษาลาว",
+    help: "คู่มือแอปนี้",
+    back: "คู่มือทั้งหมด",
+  },
+
   access: {
     readOnly: "คุณดูได้อย่างเดียว — เฉพาะเจ้าของร้านแก้ไขได้",
     employee: "พนักงาน",
@@ -697,6 +712,17 @@ export const th: Dict = {
 
   // Dashboard
   dashboard: {
+    overview: "ภาพรวมทุกแอป",
+    cashBank: "เงินสด + ธนาคาร (บัญชี)",
+    payables: "เจ้าหนี้ค้างจ่าย",
+    inventoryValue: "มูลค่าสต็อก (ต้นทุน)",
+    monthProfit: "กำไรเดือนนี้ (บัญชี)",
+    lastPayroll: "เงินเดือนงวดล่าสุด",
+    pendingPo: "PO รออนุมัติ",
+    pendingDelivery: "บิลรอส่ง",
+    activeTrips: "เที่ยวที่กำลังส่ง",
+    onTime: "ส่งทันนัด (เดือนนี้)",
+    pendingLeave: "คำขอลารออนุมัติ",
     byChannel: "หน้าร้าน / ขายส่ง วันนี้",
     todaySales: "ยอดขายวันนี้",
     todayProfit: "กำไรวันนี้",

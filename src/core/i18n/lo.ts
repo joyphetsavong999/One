@@ -108,6 +108,12 @@ export const t = {
   },
 
   launcher: {
+    countRetail: "{n} ບິນມື້ນີ້",
+    countWholesale: "{n} ໃບສັ່ງຂາຍເປີດ",
+    countPurchasing: "{n} PO ລໍຖ້າອະນຸມັດ",
+    countWarehouse: "{n} ສິນຄ້າໃກ້ໝົດ",
+    countDelivery: "{n} ບິນລໍຖ້າສົ່ງ",
+    countHr: "{n} ຂໍລາພັກ",
     greeting: "ສະບາຍດີ, {name}",
     subtitle: "ເລືອກແອັບທີ່ຈະໃຊ້ · ສະແດງສະເພາະແອັບທີ່ທ່ານມີສິດ",
     allApps: "ແອັບທັງໝົດ",
@@ -430,6 +436,15 @@ export const t = {
     workDays: "ມື້ເຮັດວຽກຕໍ່ເດືອນ: 26",
   },
 
+  man: {
+    title: "ຄູ່ມືການໃຊ້ງານ",
+    search: "ຄົ້ນຫາໃນຄູ່ມື…",
+    noResult: "ບໍ່ພົບຫົວຂໍ້ທີ່ຄົ້ນຫາ",
+    langNote: "",
+    help: "ຄູ່ມືແອັບນີ້",
+    back: "ຄູ່ມືທັງໝົດ",
+  },
+
   access: {
     readOnly: "ທ່ານເບິ່ງໄດ້ຢ່າງດຽວ — ສະເພາະເຈົ້າຂອງຮ້ານແກ້ໄຂໄດ້",
     employee: "ພະນັກງານ",
@@ -696,6 +711,17 @@ export const t = {
 
   // Dashboard
   dashboard: {
+    overview: "ພາບລວມທຸກແອັບ",
+    cashBank: "ເງິນສົດ + ທະນາຄານ (ບັນຊີ)",
+    payables: "ເຈົ້າໜີ້ຄ້າງຈ່າຍ",
+    inventoryValue: "ມູນຄ່າສະຕັອກ (ຕົ້ນທຶນ)",
+    monthProfit: "ກຳໄລເດືອນນີ້ (ບັນຊີ)",
+    lastPayroll: "ເງິນເດືອນງວດລ່າສຸດ",
+    pendingPo: "PO ລໍຖ້າອະນຸມັດ",
+    pendingDelivery: "ບິນລໍຖ້າສົ່ງ",
+    activeTrips: "ຖ້ຽວກຳລັງສົ່ງ",
+    onTime: "ສົ່ງທັນນັດ (ເດືອນນີ້)",
+    pendingLeave: "ຂໍລາພັກລໍຖ້າ",
     byChannel: "ໜ້າຮ້ານ / ຂາຍສົ່ງ ມື້ນີ້",
     todaySales: "ຍອດຂາຍມື້ນີ້",
     todayProfit: "ກຳໄລມື້ນີ້",

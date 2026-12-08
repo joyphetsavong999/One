@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/table";
 import { formatMoney, formatQty } from "@/core/currency";
 import { getT } from "@/core/i18n/server";
-import { getDashboardData } from "@/modules/exec/queries";
+import { getDashboardData, getOverview } from "@/modules/exec/queries";
 
 export async function generateMetadata() {
   const t = await getT();
@@ -36,7 +36,28 @@ export default async function DashboardPage() {
   const session = await auth();
   const isOwner = hasPermission(session!.user.access, "exec.viewProfit");
 
-  const { todaySales, lowStockProducts, lowStockCount, debtAgg, recentSales } = await getDashboardData();
+  const [{ todaySales, lowStockProducts, lowStockCount, debtAgg, recentSales }, overview] = await Promise.all([
+    getDashboardData(),
+    getOverview(isOwner),
+  ]);
+  const overviewItems: { label: string; value: string; href: string; warn?: boolean }[] = [
+    ...(overview.money
+      ? [
+          { label: t.dashboard.cashBank, value: `${formatMoney(overview.money.cash)} ₭`, href: "/accounting/cash" },
+          { label: t.dashboard.monthProfit, value: `${formatMoney(overview.money.monthProfit)} ₭`, href: "/accounting/statements?tab=pl", warn: overview.money.monthProfit < 0 },
+          { label: t.dashboard.payables, value: `${formatMoney(overview.money.ap)} ₭`, href: "/accounting/payables" },
+          { label: t.dashboard.inventoryValue, value: `${formatMoney(overview.money.inventory)} ₭`, href: "/warehouse/stock" },
+          ...(overview.money.lastPayroll !== null
+            ? [{ label: t.dashboard.lastPayroll, value: `${formatMoney(overview.money.lastPayroll)} ₭`, href: "/hr/payroll" }]
+            : []),
+        ]
+      : []),
+    { label: t.dashboard.pendingPo, value: String(overview.pendingPo), href: "/purchasing/purchases", warn: overview.pendingPo > 0 },
+    { label: t.dashboard.pendingDelivery, value: String(overview.pendingDelivery), href: "/delivery" },
+    { label: t.dashboard.activeTrips, value: String(overview.activeTrips), href: "/delivery/trips" },
+    { label: t.dashboard.onTime, value: overview.onTimePct === null ? "—" : `${overview.onTimePct}%`, href: "/delivery/trips" },
+    { label: t.dashboard.pendingLeave, value: String(overview.pendingLeave), href: "/hr/leave", warn: overview.pendingLeave > 0 },
+  ];
 
   const todayTotal = todaySales.reduce((sum, s) => sum + Number(s.total), 0);
   const todayWholesale = todaySales
@@ -131,6 +152,16 @@ export default async function DashboardPage() {
               </div>
             </CardContent>
           </Card>
+        ))}
+      </div>
+
+      <h2 className="pt-2 font-semibold">{t.dashboard.overview}</h2>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {overviewItems.map((o) => (
+          <Link key={o.label} href={o.href} className="rounded-xl border bg-card p-3 transition-colors hover:border-primary">
+            <div className="truncate text-xs text-muted-foreground">{o.label}</div>
+            <div className={`mt-0.5 truncate text-lg font-bold tabular-nums ${o.warn ? "text-amber-600 dark:text-amber-500" : ""}`}>{o.value}</div>
+          </Link>
         ))}
       </div>
 

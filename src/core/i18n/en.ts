@@ -106,6 +106,12 @@ export const en: Dict = {
   },
 
   launcher: {
+    countRetail: "{n} bills today",
+    countWholesale: "{n} open orders",
+    countPurchasing: "{n} POs to approve",
+    countWarehouse: "{n} low stock",
+    countDelivery: "{n} to deliver",
+    countHr: "{n} leave requests",
     greeting: "Hello, {name}",
     subtitle: "Choose an app · only apps you have access to are shown",
     allApps: "All apps",
@@ -428,6 +434,15 @@ export const en: Dict = {
     workDays: "Working days per month: 26",
   },
 
+  man: {
+    title: "User manual",
+    search: "Search the manual…",
+    noResult: "No matching topics",
+    langNote: "This manual is written in Lao",
+    help: "Help for this app",
+    back: "All manuals",
+  },
+
   access: {
     readOnly: "View only — only the shop owner can make changes",
     employee: "Employee",
@@ -680,6 +695,17 @@ export const en: Dict = {
   },
 
   dashboard: {
+    overview: "Across apps",
+    cashBank: "Cash + bank (ledger)",
+    payables: "Payables",
+    inventoryValue: "Inventory value (cost)",
+    monthProfit: "Profit this month (ledger)",
+    lastPayroll: "Last payroll",
+    pendingPo: "POs to approve",
+    pendingDelivery: "Bills to deliver",
+    activeTrips: "Active trips",
+    onTime: "On-time delivery (month)",
+    pendingLeave: "Leave to approve",
     byChannel: "Today retail / wholesale",
     todaySales: "Today's sales",
     todayProfit: "Today's profit",

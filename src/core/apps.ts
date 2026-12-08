@@ -21,7 +21,6 @@ import {
   ClipboardCheck,
   ClipboardList,
   Clock,
-  Contact,
   Database,
   FilePen,
   FileText,
@@ -82,6 +81,8 @@ export type AppDef = {
   color: string;
   phase: number; // ໄລຍະທີ່ສ້າງແອັບນີ້ (ສະແດງ "ກຳລັງພັດທະນາ" ຖ້າຍັງບໍ່ພ້ອມ)
   ready: boolean;
+  /** ທຸກຄົນທີ່ login ເປີດໄດ້ (ບໍ່ຕ້ອງໃຫ້ສິດ) — ໃຊ້ກັບຄູ່ມື */
+  everyone?: boolean;
   items: NavItem[];
 };
 
@@ -237,12 +238,14 @@ export const APPS: AppDef[] = [
     icon: BookOpen,
     color: "#2E6A8A",
     phase: 5,
-    ready: false,
-    items: [{ href: "/manual", labelKey: "comingSoon", icon: Contact, exact: true }],
+    ready: true,
+    everyone: true,
+    items: [{ href: "/manual", labelKey: "manual", icon: BookOpen, mobile: true }],
   },
 ];
 
 function canSee(app: AppDef, item: NavItem, access: Access) {
+  if (app.everyone && (item.level ?? "VIEW") === "VIEW") return true;
   return canApp(access, app.key, item.level ?? "VIEW");
 }
 

@@ -106,6 +106,12 @@ export const zh: Dict = {
   },
 
   launcher: {
+    countRetail: "今日 {n} 张单据",
+    countWholesale: "{n} 个未完成销售订单",
+    countPurchasing: "{n} 个采购单待审批",
+    countWarehouse: "{n} 个商品库存不足",
+    countDelivery: "{n} 张待配送",
+    countHr: "{n} 个请假申请",
     greeting: "您好，{name}",
     subtitle: "选择要使用的应用 · 仅显示您有权限的应用",
     allApps: "全部应用",
@@ -428,6 +434,15 @@ export const zh: Dict = {
     workDays: "每月工作日：26",
   },
 
+  man: {
+    title: "使用手册",
+    search: "搜索手册…",
+    noResult: "未找到相关内容",
+    langNote: "本手册以老挝语编写",
+    help: "本应用手册",
+    back: "全部手册",
+  },
+
   access: {
     readOnly: "您只能查看 — 仅店主可以修改",
     employee: "员工",
@@ -680,6 +695,17 @@ export const zh: Dict = {
   },
 
   dashboard: {
+    overview: "各应用概览",
+    cashBank: "现金 + 银行（账簿）",
+    payables: "应付账款",
+    inventoryValue: "库存价值（成本）",
+    monthProfit: "本月利润（账簿）",
+    lastPayroll: "最近一期工资",
+    pendingPo: "待审批采购单",
+    pendingDelivery: "待配送单据",
+    activeTrips: "进行中的行程",
+    onTime: "按时送达（本月）",
+    pendingLeave: "待审批请假",
     byChannel: "今日 门店 / 批发",
     todaySales: "今日销售额",
     todayProfit: "今日利润",
