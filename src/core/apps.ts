@@ -2,6 +2,12 @@
 // ແຕ່ລະເມນູກຳນົດລະດັບສິດຂັ້ນຕ່ຳໃນແອັບນັ້ນ (VIEW/EDIT/MANAGE). ສິດຈິງມາຈາກ core/access/permissions.ts
 import {
   Archive,
+  FileSpreadsheet,
+  Lock,
+  HandCoins,
+  Banknote,
+  ListTree,
+  NotebookPen,
   TriangleAlert,
   ListChecks,
   Scale,
@@ -151,7 +157,15 @@ export const APPS: AppDef[] = [
     color: "#5B4B8A",
     phase: 2,
     ready: true,
-    items: [{ href: "/accounting/expenses", labelKey: "expenses", icon: Receipt, mobile: true }],
+    items: [
+      { href: "/accounting/journal", labelKey: "journal", icon: NotebookPen, mobile: true },
+      { href: "/accounting/accounts", labelKey: "accounts", icon: ListTree },
+      { href: "/accounting/cash", labelKey: "cashbank", icon: Banknote, mobile: true },
+      { href: "/accounting/payables", labelKey: "payables", icon: HandCoins },
+      { href: "/accounting/expenses", labelKey: "expenses", icon: Receipt, mobile: true },
+      { href: "/accounting/statements", labelKey: "statements", icon: FileSpreadsheet, mobile: true },
+      { href: "/accounting/periods", labelKey: "periods", icon: Lock, level: "MANAGE" },
+    ],
   },
   {
     key: "hr",

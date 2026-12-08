@@ -29,6 +29,8 @@ model User {
   salesOrders   SalesOrder[]
   purchaseRequests  PurchaseRequest[]
   stockCounts       StockCount[]
+  journalEntries    JournalEntry[]
+  supplierPayments  SupplierPayment[]
   approvedPurchases Purchase[] @relation("PurchaseApprover")
 
   sales          Sale[]

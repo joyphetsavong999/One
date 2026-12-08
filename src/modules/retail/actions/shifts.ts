@@ -6,6 +6,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/core/db/prisma";
 import { audit } from "@/core/audit";
 import { notify } from "@/core/notify";
+import { cashDiffLines, postJournal } from "@/modules/accounting/server";
 import { nextCode } from "@/core/codes";
 import { canApp } from "@/core/access/permissions";
 import { requireApp, type ActionResult } from "@/core/access/guard";
@@ -92,6 +93,14 @@ export async function closeShift(input: {
       detail: { code: shift.code, expectedCash: summary.expectedCash, closingCash, difference },
     });
     if (difference !== 0) {
+      // ລົງບັນຊີ: ເງິນສົດຂາດ / ເກີນ
+      await postJournal(tx, {
+        refType: "shift",
+        refId: shift.id,
+        memo: `ເງິນສົດຂາດ/ເກີນ ກະ ${shift.code}`,
+        userId: session.user.id,
+        lines: cashDiffLines(difference),
+      });
       await notify(tx, {
         app: "retail",
         level: "MANAGE",

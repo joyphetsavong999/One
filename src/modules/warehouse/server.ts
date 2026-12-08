@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { notify } from "@/core/notify";
+import { postJournal, stockAdjustLines } from "@/modules/accounting/server";
 import { weightedAverageCost } from "@/modules/warehouse/lib/costing";
 
 // Public API ຝັ່ງ server ຂອງ module warehouse — module ອື່ນ (sales, purchasing) ປ່ຽນສະຕັອກຜ່ານບ່ອນນີ້ເທົ່ານັ້ນ
@@ -104,11 +105,19 @@ export async function setStockCount(
 ): Promise<number> {
   const product = await tx.product.findUniqueOrThrow({
     where: { id: m.productId },
-    select: { stockQty: true },
+    select: { stockQty: true, costPrice: true, name: true },
   });
   const diff = m.actualQty - Number(product.stockQty);
   if (Math.abs(diff) < 1e-9) return 0;
   await moveStock(tx, { productId: m.productId, userId: m.userId, type: "ADJUST", qtyBase: diff, note: m.note });
+  // ລົງບັນຊີ: ມູນຄ່າຜົນຕ່າງ = ຜົນຕ່າງ × ຕົ້ນທຶນສະເລ່ຍ
+  await postJournal(tx, {
+    refType: "stock",
+    refId: m.productId,
+    memo: `ປັບສະຕັອກ ${product.name}${m.note ? ` (${m.note})` : ""}`,
+    userId: m.userId,
+    lines: stockAdjustLines(Number((diff * Number(product.costPrice)).toFixed(2))),
+  });
   return diff;
 }
 

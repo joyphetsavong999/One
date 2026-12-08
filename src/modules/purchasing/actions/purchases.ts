@@ -6,6 +6,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { receiveStock } from "@/modules/warehouse/server";
 import { audit } from "@/core/audit";
 import { prisma } from "@/core/db/prisma";
+import { AccountingError, postJournal, receiptLines } from "@/modules/accounting/server";
 import { requireAnyApp, requireApp, type ActionResult } from "@/core/access/guard";
 import { notify } from "@/core/notify";
 import { buildPurchaseRows, createPurchaseOrder } from "@/modules/purchasing/server";
@@ -119,6 +120,7 @@ export async function receivePurchase(input: z.input<typeof receiveSchema>): Pro
         const po = await tx.purchase.findUniqueOrThrow({ where: { id: purchaseId }, include: { items: true } });
         if (po.status !== "ORDERED" && po.status !== "PARTIAL") throw new Error("NOT_ORDERED");
         let any = false;
+        let receivedCost = 0;
         for (const l of lines) {
           if (l.qty <= 0) continue;
           const item = po.items.find((i) => i.id === l.itemId);
@@ -128,6 +130,7 @@ export async function receivePurchase(input: z.input<typeof receiveSchema>): Pro
           const qtyBase = new Prisma.Decimal((l.qty * perUnitBase).toFixed(4));
           const totalCost = new Prisma.Decimal((l.qty * Number(item.unitCost)).toFixed(2));
           await receiveStock(tx, { productId: item.productId, userId: session.user.id, qtyBase, totalCost, purchaseId });
+          receivedCost += Number(totalCost);
           await tx.purchaseItem.update({
             where: { id: item.id },
             data: { qtyReceived: { increment: new Prisma.Decimal(l.qty.toFixed(4)) } },
@@ -143,6 +146,14 @@ export async function receivePurchase(input: z.input<typeof receiveSchema>): Pro
           any = true;
         }
         if (!any) throw new Error("EMPTY");
+        // ລົງບັນຊີ: Dr ສິນຄ້າຄົງເຫຼືອ / Cr ເຈົ້າໜີ້
+        await postJournal(tx, {
+          refType: "purchase",
+          refId: purchaseId,
+          memo: `ຮັບເຄື່ອງ ${po.code}`,
+          userId: session.user.id,
+          lines: receiptLines(receivedCost),
+        });
         const items = await tx.purchaseItem.findMany({ where: { purchaseId } });
         const status = poStatusAfterReceipt(items);
         await tx.purchase.update({
@@ -174,7 +185,9 @@ export async function receivePurchase(input: z.input<typeof receiveSchema>): Pro
             ? "ຈຳນວນເກີນທີ່ຍັງເຫຼືອໃນ PO"
             : m === "EMPTY"
               ? "ກະລຸນາໃສ່ຈຳນວນຢ່າງໜ້ອຍ 1 ລາຍການ"
-              : "ຮັບເຂົ້າສະຕັອກບໍ່ສຳເລັດ",
+              : e instanceof AccountingError
+                ? e.message
+                : "ຮັບເຂົ້າສະຕັອກບໍ່ສຳເລັດ",
     };
   }
   revalidate();

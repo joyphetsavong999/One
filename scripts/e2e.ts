@@ -93,6 +93,7 @@ const near = (a: number, b: number, eps = 0.01) => Math.abs(a - b) < eps;
 async function main() {
   await login();
   console.log("login ok");
+  const t0 = new Date();
 
   // ── เตรียมข้อมูลทดสอบ ──
   const cat = await prisma.category.findFirstOrThrow();
@@ -380,6 +381,35 @@ async function main() {
     );
   }
 
+  // ── 13. บัญชีคู่: ทุกเหตุการณ์ลงบัญชีอัตโนมัติ + จ่ายผู้สะหนอง + ค่าใช้จ่าย ──
+  console.log("\n13. accounting (double-entry)");
+  await callAction("paySupplier", { supplierId: supplier.id, method: "TRANSFER", amount: 100000 });
+  const expAcc = await prisma.account.findUniqueOrThrow({ where: { code: "5301" } });
+  await callAction("saveExpense", { date: new Date().toISOString().slice(0, 10), accountId: expAcc.id, method: "CASH", amount: 25000, note: "E2E EXP" });
+  const exp = await prisma.expense.findFirstOrThrow({ where: { note: "E2E EXP" } });
+  await callAction("deleteExpense", exp.id);
+  const entries = await prisma.journalEntry.findMany({
+    where: { createdAt: { gte: t0 } },
+    include: { lines: { include: { account: { select: { code: true } } } } },
+  });
+  const unbalanced = entries.filter((e) => {
+    const d = e.lines.reduce((s, l) => s + Number(l.debit), 0);
+    const c = e.lines.reduce((s, l) => s + Number(l.credit), 0);
+    return Math.abs(d - c) > 0.005;
+  });
+  check(`ทุกรายการ Dr = Cr (${entries.length} รายการ)`, entries.length > 0 && unbalanced.length === 0, unbalanced.map((e) => e.code).join(","));
+  const refs = (type: string, id: string) => entries.filter((e) => e.refType === type && e.refId === id).length;
+  check("บิลแรก: ขาย + รับคืน + ยกเลิก = 3 รายการ", refs("sale", sale1.id) === 3, `got ${refs("sale", sale1.id)}`);
+  check("บิลเชื่อ: ขาย + รับชำระ 2 ครั้ง = 3 รายการ", refs("sale", sale2.id) === 3, `got ${refs("sale", sale2.id)}`);
+  check("รับเครื่อง 2 งวด = 2 รายการ", refs("purchase", po.id) === 2, `got ${refs("purchase", po.id)}`);
+  check("ปรับสต็อก/นับสต็อก ลงบัญชี", refs("stock", product.id) >= 3, `got ${refs("stock", product.id)}`);
+  const net = (code: string) =>
+    Math.round(entries.flatMap((e) => e.lines).filter((l) => l.account.code === code).reduce((s, l) => s + Number(l.debit) - Number(l.credit), 0) * 100) / 100;
+  check("เจ้าหนี้ = รับ 400,000 − จ่าย 100,000", near(net("2101"), -300000), `got ${net("2101")}`);
+  check("ลบค่าใช้จ่าย → กลับรายการ (สุทธิ 0)", near(net("5301"), 0) && refs("expense", exp.id) === 2);
+  const all = await prisma.journalLine.aggregate({ _sum: { debit: true, credit: true } });
+  check("งบทดลองทั้งระบบสมดุล", near(Number(all._sum.debit ?? 0), Number(all._sum.credit ?? 0)));
+
   // ── ledger สมดุล: balance ล่าสุดต้องเท่า stockQty ──
   const lastMove = await prisma.stockMovement.findFirstOrThrow({
     where: { productId: product.id }, orderBy: { createdAt: "desc" },
@@ -416,6 +446,11 @@ async function main() {
   const e2eCounts = await prisma.stockCount.findMany({ where: { note: "E2E COUNT" }, select: { id: true } });
   await prisma.auditLog.deleteMany({ where: { refId: { in: e2eCounts.map((x) => x.id) } } });
   await prisma.stockCount.deleteMany({ where: { id: { in: e2eCounts.map((x) => x.id) } } });
+  await prisma.journalEntry.deleteMany({ where: { createdAt: { gte: t0 }, reversalOfId: { not: null } } });
+  await prisma.journalEntry.deleteMany({ where: { createdAt: { gte: t0 } } });
+  await prisma.supplierPayment.deleteMany({ where: { supplierId: supplier.id } });
+  await prisma.expense.deleteMany({ where: { note: "E2E EXP" } });
+  await prisma.auditLog.deleteMany({ where: { action: { in: ["supplierPayment.create", "expense.delete", "expense.create"] }, createdAt: { gte: t0 } } });
   await prisma.product.delete({ where: { id: product.id } });
   await prisma.customer.delete({ where: { id: customer.id } });
   await prisma.supplier.delete({ where: { id: supplier.id } });

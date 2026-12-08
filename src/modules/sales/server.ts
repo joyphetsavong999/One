@@ -5,6 +5,7 @@ import { nextCode } from "@/core/codes";
 import { getExchangeRates } from "@/core/settings";
 import { moveStockMany } from "@/modules/warehouse/server";
 import { parseDeliveryDate, type SaleData } from "@/modules/sales/lib/sale-schema";
+import { AccountingError, postJournal, saleLines } from "@/modules/accounting/server";
 
 // Public API ຝັ່ງ server ຂອງ domain ການຂາຍ (ໃຊ້ໂດຍ retail ແລະ wholesale)
 
@@ -265,10 +266,12 @@ export async function recordSale(
 
       // ບັນທຶກແຕ່ລະຊ່ອງທາງ — ຕັດສ່ວນເກີນ (ເງິນທອນ) ອອກຈາກຊ່ອງທາງທ້າຍ
       let remaining = total;
+      const booked: { method: "CASH" | "TRANSFER"; amount: number }[] = [];
       for (const line of payLines) {
         const rec = Math.min(line.lak, remaining);
         remaining -= rec;
         if (rec <= 0.005) continue;
+        booked.push({ method: line.method, amount: Number(rec.toFixed(2)) });
         // ຖືກຕັດບາງສ່ວນ → ຫຼຸດຍອດສະກຸນຕ່າງປະເທດຕາມສັດສ່ວນ
         const foreign =
           line.amountForeign !== null
@@ -290,9 +293,23 @@ export async function recordSale(
           },
         });
       }
+
+      // ລົງບັນຊີອັດຕະໂນມັດ: ລາຍຮັບ / ເງິນ / ລູກໜີ້ + ຕົ້ນທຶນຂາຍ
+      await postJournal(tx, {
+        refType: "sale",
+        refId: sale.id,
+        memo: `ຂາຍ ${code}`,
+        userId,
+        lines: saleLines({
+          total: Number(total.toFixed(2)),
+          payments: booked,
+          cogs: rows.reduce((sum, r) => sum + Number((r.costBase * r.qtyBase).toFixed(2)), 0),
+        }),
+      });
       // DB ຢູ່ຄລາວ + ບິນລາຍການຫຼາຍ → ຕ້ອງໃຫ້ເວລາຫຼາຍກວ່າ default 5 ວິນາທີ
     }, { timeout: 60_000, maxWait: 10_000 });
   } catch (e) {
+    if (e instanceof AccountingError) return { ok: false, error: e.message };
     console.error("createSale failed:", e);
     return { ok: false, error: "ບັນທຶກການຂາຍບໍ່ສຳເລັດ" };
   }

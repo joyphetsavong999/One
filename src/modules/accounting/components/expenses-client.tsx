@@ -46,6 +46,8 @@ type ExpenseRow = {
   id: string;
   date: string;
   category: string;
+  accountId: string | null;
+  method: "CASH" | "TRANSFER" | "OTHER";
   amount: string;
   note: string | null;
   user: { name: string };
@@ -54,23 +56,30 @@ type ExpenseRow = {
 type FormState = {
   id?: string;
   date: string;
-  category: string;
+  accountId: string;
+  method: "CASH" | "TRANSFER";
   amount: string;
   note: string;
 };
 
-function emptyForm(defaultCategory: string): FormState {
+type AccountOption = { id: string; code: string; name: string };
+
+function emptyForm(defaultAccount: string): FormState {
   return {
     date: format(new Date(), "yyyy-MM-dd"),
-    category: defaultCategory,
+    accountId: defaultAccount,
+    method: "CASH",
     amount: "",
     note: "",
   };
 }
 
-export function ExpensesClient({ expenses }: { expenses: ExpenseRow[] }) {
+/** ຄ່າໃຊ້ຈ່າຍ: ເລືອກບັນຊີຄ່າໃຊ້ຈ່າຍຈາກຜັງບັນຊີ (ບໍ່ຂຶ້ນກັບພາສາ) + ຈ່າຍສົດ/ໂອນ → ລົງບັນຊີອັດຕະໂນມັດ */
+export function ExpensesClient({ expenses, accounts }: { expenses: ExpenseRow[]; accounts: AccountOption[] }) {
   const t = useT();
-  const [form, setForm] = useState<FormState>(emptyForm(t.expense.categories[0]));
+  const defaultAccount = accounts.find((a) => a.code === "5399")?.id ?? accounts[0]?.id ?? "";
+  const accountName = new Map(accounts.map((a) => [a.id, a.name]));
+  const [form, setForm] = useState<FormState>(emptyForm(defaultAccount));
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState<ExpenseRow | null>(null);
   const [pending, startTransition] = useTransition();
@@ -105,7 +114,7 @@ export function ExpensesClient({ expenses }: { expenses: ExpenseRow[] }) {
           size="sm"
           className="ml-auto"
           onClick={() => {
-            setForm(emptyForm(t.expense.categories[0]));
+            setForm(emptyForm(defaultAccount));
             setDialogOpen(true);
           }}
         >
@@ -139,7 +148,7 @@ export function ExpensesClient({ expenses }: { expenses: ExpenseRow[] }) {
                 <TableCell className="whitespace-nowrap">
                   {format(new Date(e.date), "dd/MM/yyyy")}
                 </TableCell>
-                <TableCell>{e.category}</TableCell>
+                <TableCell>{(e.accountId && accountName.get(e.accountId)) ?? e.category}</TableCell>
                 <TableCell className="text-right">{formatMoney(e.amount)}</TableCell>
                 <TableCell className="hidden text-muted-foreground md:table-cell">
                   {e.note ?? ""}
@@ -153,7 +162,8 @@ export function ExpensesClient({ expenses }: { expenses: ExpenseRow[] }) {
                       setForm({
                         id: e.id,
                         date: format(new Date(e.date), "yyyy-MM-dd"),
-                        category: e.category,
+                        accountId: e.accountId ?? defaultAccount,
+                        method: e.method === "CASH" ? "CASH" : "TRANSFER",
                         amount: e.amount,
                         note: e.note ?? "",
                       });
@@ -200,18 +210,33 @@ export function ExpensesClient({ expenses }: { expenses: ExpenseRow[] }) {
               <div className="space-y-1.5">
                 <Label>{t.expense.category}</Label>
                 <Select
-                  value={form.category}
-                  onValueChange={(v) => setForm({ ...form, category: v })}
+                  value={form.accountId}
+                  onValueChange={(v) => setForm({ ...form, accountId: v })}
                 >
                   <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {t.expense.categories.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {c}
+                    {accounts.map((a) => (
+                      <SelectItem key={a.id} value={a.id}>
+                        {a.code} · {a.name}
                       </SelectItem>
                     ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>{t.sale.payment}</Label>
+                <Select
+                  value={form.method}
+                  onValueChange={(v) => setForm({ ...form, method: v as FormState["method"] })}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="CASH">{t.sale.cash}</SelectItem>
+                    <SelectItem value="TRANSFER">{t.sale.transfer}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -251,7 +276,7 @@ export function ExpensesClient({ expenses }: { expenses: ExpenseRow[] }) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {t.deleteConfirm} — {deleting?.category} {deleting && formatMoney(deleting.amount)} ₭
+              {t.deleteConfirm} — {deleting && ((deleting.accountId && accountName.get(deleting.accountId)) ?? deleting.category)} {deleting && formatMoney(deleting.amount)} ₭
             </AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogFooter>

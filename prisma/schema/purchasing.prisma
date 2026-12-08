@@ -9,6 +9,7 @@ model Supplier {
   isActive  Boolean    @default(true)
   purchases Purchase[]
   prices    SupplierPrice[]
+  payments  SupplierPayment[]
 
   @@map("suppliers")
 }
@@ -46,6 +47,7 @@ model Purchase {
   request     PurchaseRequest?     @relation(fields: [requestId], references: [id])
   items       PurchaseItem[]
   attachments PurchaseAttachment[]
+  payments    SupplierPayment[]
 
   @@index([createdAt])
   @@index([status])

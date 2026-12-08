@@ -1,16 +1,127 @@
-// ── ຄ່າໃຊ້ຈ່າຍ ──
+// ── ບັນຊີ (ບັນຊີຄູ່) + ຄ່າໃຊ້ຈ່າຍ ──
 
 model Expense {
   id        String   @id @default(cuid())
   date      DateTime @default(now())
-  category  String // ຄ່າຂົນສົ່ງ, ຄ່າແຮງ, ຄ່າໄຟ, ອື่นໆ
+  category  String // ຊື່ປະເພດ (snapshot) — ບັນຊີຈິງຢູ່ accountId
+  accountId String? // ບັນຊີຄ່າໃຊ້ຈ່າຍ (ຜັງບັນຊີ)
   amount    Decimal  @db.Decimal(16, 2) // LAK
+  method    PaymentMethod @default(CASH) // ຈ່າຍດ້ວຍເງິນສົດ ຫຼື ໂອນ
   note      String?
   userId    String
   createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id])
+  user    User     @relation(fields: [userId], references: [id])
+  account Account? @relation(fields: [accountId], references: [id])
 
   @@index([date])
   @@map("expenses")
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+// ຜັງບັນຊີ — ບັນຊີທີ່ລະບົບໃຊ້ລົງອັດຕະໂນມັດ (isSystem) ຖືກອ້າງດ້ວຍ code ໃນ src/modules/accounting/lib/accounts.ts
+model Account {
+  id       String      @id @default(cuid())
+  code     String      @unique // ເຊັ່ນ 1101
+  name     String
+  type     AccountType
+  parentId String?
+  isSystem Boolean     @default(false) // ລຶບ/ປ່ຽນ code ບໍ່ໄດ້
+  isActive Boolean     @default(true)
+
+  parent   Account?      @relation("AccountTree", fields: [parentId], references: [id])
+  children Account[]     @relation("AccountTree")
+  lines    JournalLine[]
+  expenses Expense[]
+
+  @@map("accounts")
+}
+
+enum PeriodStatus {
+  OPEN
+  CLOSED
+}
+
+// ງວດບັນຊີລາຍເດືອນ — ງວດທີ່ປິດແລ້ວ ລົງລາຍການເພີ່ມ/ແກ້ໄຂບໍ່ໄດ້
+model FiscalPeriod {
+  id       String       @id @default(cuid())
+  year     Int
+  month    Int // 1–12
+  status   PeriodStatus @default(OPEN)
+  closedAt DateTime?
+  closedById String?
+
+  @@unique([year, month])
+  @@map("fiscal_periods")
+}
+
+enum JournalSource {
+  AUTO // ລົງອັດຕະໂນມັດຈາກເຫດການ (ຂາຍ, ຮັບຊຳລະ, ຮັບເຄື່ອງ…)
+  MANUAL // ບັນທຶກເອງ
+  OPENING // ຍອດຍົກມາ
+}
+
+// ບັນທຶກປະຈຳວັນ: Σdebit = Σcredit ທຸກລາຍການ (ກວດໃນ postJournal)
+model JournalEntry {
+  id           String        @id @default(cuid())
+  code         String        @unique // JV-20261209-001
+  date         DateTime
+  source       JournalSource @default(AUTO)
+  refType      String? // sale | payment | purchase | supplierPayment | expense | stock | shift | payroll
+  refId        String?
+  memo         String
+  userId       String
+  reversalOfId String?       @unique // ລາຍການນີ້ກັບລາຍການໃດ
+  createdAt    DateTime      @default(now())
+
+  user       User          @relation(fields: [userId], references: [id])
+  lines      JournalLine[]
+  reversalOf JournalEntry? @relation("Reversal", fields: [reversalOfId], references: [id])
+  reversedBy JournalEntry? @relation("Reversal")
+
+  @@index([date])
+  @@index([refType, refId])
+  @@map("journal_entries")
+}
+
+model JournalLine {
+  id        String  @id @default(cuid())
+  entryId   String
+  accountId String
+  debit     Decimal @default(0) @db.Decimal(16, 2)
+  credit    Decimal @default(0) @db.Decimal(16, 2)
+  note      String?
+
+  entry   JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  account Account      @relation(fields: [accountId], references: [id])
+
+  @@index([accountId])
+  @@map("journal_lines")
+}
+
+// ຈ່າຍເງິນຜູ້ສະໜອງ (ຫຼຸດເຈົ້າໜີ້)
+model SupplierPayment {
+  id         String        @id @default(cuid())
+  code       String        @unique // PAY-20261209-001
+  supplierId String
+  purchaseId String? // ຈ່າຍສຳລັບ PO ໃດ (ບໍ່ລະບຸ = ຈ່າຍລວມ)
+  method     PaymentMethod
+  amount     Decimal       @db.Decimal(16, 2)
+  paidAt     DateTime      @default(now())
+  note       String?
+  userId     String
+
+  supplier Supplier  @relation(fields: [supplierId], references: [id])
+  purchase Purchase? @relation(fields: [purchaseId], references: [id])
+  user     User      @relation(fields: [userId], references: [id])
+
+  @@index([supplierId, paidAt])
+  @@map("supplier_payments")
 }

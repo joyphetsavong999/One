@@ -5,6 +5,7 @@ import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { moveStock, moveStockMany } from "@/modules/warehouse/server";
 import { audit } from "@/core/audit";
+import { cancelLines, postJournal, returnLines } from "@/modules/accounting/server";
 import { prisma } from "@/core/db/prisma";
 import { requireApp, type ActionResult } from "@/core/access/guard";
 import { getOpenShift } from "@/modules/retail/server";
@@ -150,6 +151,7 @@ export async function returnSaleItems(input: ReturnInput): Promise<ReturnResult>
       if (sale.status !== "COMPLETED") throw new Error("CANCELLED");
 
       let returnAmount = 0;
+      let costReturned = 0;
       for (const ret of items) {
         const si = sale.items.find((x) => x.id === ret.saleItemId);
         if (!si) throw new Error("NOT_FOUND");
@@ -159,6 +161,7 @@ export async function returnSaleItems(input: ReturnInput): Promise<ReturnResult>
         // ຄືນສະຕັອກຕາມສັດສ່ວນຫົວໜ່ວຍຖານ
         const qtyBaseReturn = (Number(si.qtyBase) / Number(si.qty)) * ret.qty;
         returnAmount += Number(si.unitPrice) * ret.qty;
+        costReturned += Number((Number(si.costBase) * qtyBaseReturn).toFixed(2));
 
         await tx.saleItem.update({
           where: { id: si.id },
@@ -202,6 +205,21 @@ export async function returnSaleItems(input: ReturnInput): Promise<ReturnResult>
           paymentStatus:
             newPaid >= newTotal ? "PAID" : newPaid > 0 ? "PARTIAL" : "UNPAID",
         },
+      });
+      // ລົງບັນຊີ: ລາຍຮັບຫຼຸດ / ຄືນເງິນ + ໜີ້ຫຼຸດ · ສິນຄ້າກັບເຂົ້າ / ຕົ້ນທຶນຂາຍຫຼຸດ
+      await postJournal(tx, {
+        refType: "sale",
+        refId: sale.id,
+        memo: `ຮັບຄືນສິນຄ້າ ${sale.code}`,
+        userId: session.user.id,
+        lines: returnLines({
+          oldTotal: Number(sale.total),
+          oldPaid: Number(sale.paidAmount),
+          newTotal: Number(newTotal.toFixed(2)),
+          newPaid: Number(newPaid.toFixed(2)),
+          refund: Number(refundLak.toFixed(2)),
+          costReturned,
+        }),
       });
       await audit(tx, {
         userId: session.user.id,
@@ -263,6 +281,21 @@ export async function cancelSale(id: string): Promise<ActionResult> {
       await tx.sale.update({
         where: { id },
         data: { status: "CANCELLED" },
+      });
+      // ລົງບັນຊີ: ກັບລາຍຮັບທີ່ເຫຼືອເຂົ້າລູກໜີ້ (ເງິນທີ່ຮັບແລ້ວ = ເຄຣດິດລູກຄ້າ) + ຕົ້ນທຶນສ່ວນທີ່ຍັງບໍ່ຄືນ ກັບເຂົ້າສະຕັອກ
+      await postJournal(tx, {
+        refType: "sale",
+        refId: sale.id,
+        memo: `ຍົກເລີກບິນ ${sale.code}`,
+        userId: session.user.id,
+        lines: cancelLines({
+          total: Number(sale.total),
+          costUnreturned: sale.items.reduce((sum, item) => {
+            const qty = Number(item.qty);
+            const notReturned = qty > 0 ? (qty - Number(item.returnedQty)) / qty : 0;
+            return sum + Number((Number(item.costBase) * Number(item.qtyBase) * notReturned).toFixed(2));
+          }, 0),
+        }),
       });
       await audit(tx, {
         userId: session.user.id,

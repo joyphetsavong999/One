@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/core/db/prisma";
+import { AccountingError, paymentLines, postJournal } from "@/modules/accounting/server";
 import { requireAnyApp } from "@/core/access/guard";
 import { getExchangeRates } from "@/core/settings";
 
@@ -48,7 +49,7 @@ export async function receivePayment(input: PaymentInput): Promise<PaymentResult
     await prisma.$transaction(async (tx) => {
       const sale = await tx.sale.findUniqueOrThrow({
         where: { id: saleId },
-        select: { status: true, total: true, paidAmount: true },
+        select: { status: true, total: true, paidAmount: true, code: true },
       });
       if (sale.status !== "COMPLETED") throw new Error("CANCELLED");
       const outstanding = Number(sale.total) - Number(sale.paidAmount);
@@ -84,6 +85,14 @@ export async function receivePayment(input: PaymentInput): Promise<PaymentResult
           paymentStatus: newPaid >= Number(sale.total) ? "PAID" : "PARTIAL",
         },
       });
+      // ລົງບັນຊີ: Dr ເງິນສົດ/ທະນາຄານ / Cr ລູກໜີ້
+      await postJournal(tx, {
+        refType: "sale",
+        refId: saleId,
+        memo: `ຮັບຊຳລະໜີ້ ${sale.code}`,
+        userId: session.user.id,
+        lines: paymentLines(method, Number(paidLak.toFixed(2))),
+      });
     });
   } catch (e) {
     const msg =
@@ -91,7 +100,9 @@ export async function receivePayment(input: PaymentInput): Promise<PaymentResult
         ? "ບິນນີ້ຈ່າຍຄົບແລ້ວ"
         : e instanceof Error && e.message === "CANCELLED"
           ? "ບິນນີ້ຖືກຍົກເລີກແລ້ວ"
-          : "ບັນທຶກບໍ່ສຳເລັດ";
+          : e instanceof AccountingError
+            ? e.message
+            : "ບັນທຶກບໍ່ສຳເລັດ";
     return { ok: false, error: msg };
   }
 
