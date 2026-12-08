@@ -4,14 +4,20 @@ import { auth } from "@/core/auth/auth";
 import { appEntryHref, appsFor } from "@/core/apps";
 import { getT } from "@/core/i18n/server";
 import { getSettings } from "@/core/settings";
+import { prisma } from "@/core/db/prisma";
 import { ShopLogo } from "@/components/shared/shop-logo";
 
 // App Launcher: ກ່ອງແອັບໃຫຍ່ ສະແດງສະເພາະແອັບທີ່ຜູ້ໃຊ້ມີສິດ.
 // header ມີແຕ່ໂລໂກ້ + ຊື່ຮ້ານ (ກະດິ່ງ, dark/light, ເມນູຜູ້ໃຊ້ ຢູ່ໃນ header ຂອງແຕ່ລະແອັບ)
 export default async function LauncherPage() {
   const session = await auth();
-  const { name, access } = session!.user;
-  const [t, settings] = await Promise.all([getT(), getSettings()]);
+  const { id: userId, name, access } = session!.user;
+  const [t, settings, unreadByApp] = await Promise.all([
+    getT(),
+    getSettings(),
+    prisma.notification.groupBy({ by: ["app"], where: { userId, readAt: null }, _count: true }),
+  ]);
+  const unread = new Map(unreadByApp.map((r) => [r.app, r._count]));
   const apps = appsFor(access);
 
   return (
@@ -48,6 +54,11 @@ export default async function LauncherPage() {
                   <app.icon className="size-6" aria-hidden />
                 </span>
                 <span className="text-base font-semibold">{t.apps[app.key]}</span>
+                {(unread.get(app.key) ?? 0) > 0 && (
+                  <span className="rounded-full bg-destructive px-2 py-0.5 text-xs font-semibold text-white">
+                    {t.notify.unreadBadge.replace("{n}", String(unread.get(app.key)))}
+                  </span>
+                )}
                 {!app.ready && (
                   <span className="mt-auto rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
                     {t.launcher.comingSoonPhase.replace("{phase}", String(app.phase))}

@@ -93,6 +93,16 @@ export const en: Dict = {
     themeToggle: "Toggle dark / light mode",
   },
 
+  notify: {
+    bell: "Notifications",
+    bellUnread: "Notifications, {n} unread",
+    empty: "No notifications in this app",
+    markAllRead: "Mark all as read",
+    stockLow: "{name} is below its reorder point",
+    loginFailed: "Code {name} entered a wrong password several times",
+    unreadBadge: "{n} new",
+  },
+
   access: {
     readOnly: "View only — only the shop owner can make changes",
     employee: "Employee",

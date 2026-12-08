@@ -93,6 +93,16 @@ export const zh: Dict = {
     themeToggle: "切换深色 / 浅色模式",
   },
 
+  notify: {
+    bell: "通知",
+    bellUnread: "通知，{n} 条未读",
+    empty: "此应用没有通知",
+    markAllRead: "全部标为已读",
+    stockLow: "{name} 已低于再订货点",
+    loginFailed: "编号 {name} 多次输错密码",
+    unreadBadge: "{n} 条新通知",
+  },
+
   access: {
     readOnly: "您只能查看 — 仅店主可以修改",
     employee: "员工",

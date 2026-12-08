@@ -1,5 +1,6 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma/client";
+import { notify } from "@/core/notify";
 
 // Public API ຝັ່ງ server ຂອງ module warehouse — module ອື່ນ (sales, purchasing) ປ່ຽນສະຕັອກຜ່ານບ່ອນນີ້ເທົ່ານັ້ນ
 
@@ -21,6 +22,22 @@ export type StockMove = {
 const dec4 = (n: number | Prisma.Decimal) =>
   n instanceof Prisma.Decimal ? n : new Prisma.Decimal(n.toFixed(4));
 
+const PRODUCT_AFTER = { stockQty: true, minStock: true, name: true } as const;
+
+/** ສະຕັອກຫຼຸດລົງຜ່ານຈຸດສັ່ງຊື້ (ຈາກ > minStock ມາ <= minStock) → ແຈ້ງເຕືອນຄົນທີ່ມີສິດໃນແອັບສາງ */
+async function notifyIfLow(
+  tx: Tx,
+  qtyBase: Prisma.Decimal,
+  p: { stockQty: Prisma.Decimal; minStock: Prisma.Decimal; name: string }
+) {
+  const min = Number(p.minStock);
+  const after = Number(p.stockQty);
+  const before = after - Number(qtyBase);
+  if (min > 0 && Number(qtyBase) < 0 && after <= min && before > min) {
+    await notify(tx, { app: "warehouse", type: "stock.low", subject: p.name, link: "/warehouse/stock" });
+  }
+}
+
 /**
  * ປ່ຽນສະຕັອກ 1 ລາຍການ: ອັບເດດ Product.stockQty (cache) + ບັນທຶກ StockMovement (ledger, append-only)
  * ໃນ transaction ດຽວກັນ. ຄືນຍອດຄົງເຫຼືອໃໝ່.
@@ -30,8 +47,9 @@ export async function moveStock(tx: Tx, m: StockMove): Promise<Prisma.Decimal> {
   const product = await tx.product.update({
     where: { id: m.productId },
     data: { ...m.productData, stockQty: { increment: qtyBase } },
-    select: { stockQty: true },
+    select: PRODUCT_AFTER,
   });
+  await notifyIfLow(tx, qtyBase, product);
   await tx.stockMovement.create({
     data: {
       productId: m.productId,
@@ -58,8 +76,9 @@ export async function moveStockMany(tx: Tx, moves: StockMove[]): Promise<void> {
     const product = await tx.product.update({
       where: { id: m.productId },
       data: { ...m.productData, stockQty: { increment: qtyBase } },
-      select: { stockQty: true },
+      select: PRODUCT_AFTER,
     });
+    await notifyIfLow(tx, qtyBase, product);
     rows.push({
       productId: m.productId,
       userId: m.userId,

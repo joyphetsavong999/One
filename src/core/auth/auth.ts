@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/core/db/prisma";
 import authConfig from "@/core/auth/auth.config";
 import { findUserIdByLogin, loadAuthUser } from "@/core/access/load";
+import { notify } from "@/core/notify";
 import {
   isLoginLocked,
   recordLoginFail,
@@ -39,6 +40,28 @@ async function logLogin(
       },
     })
     .catch(() => {}); // ບັນທຶກບໍ່ໄດ້ ບໍ່ຄວນກັນການ login
+}
+
+/** ລະຫັດດຽວກັນ login ຜິດຄົບ 5 ຄັ້ງໃນ 15 ນາທີ → ແຈ້ງເຕືອນຜູ້ດູແລ (ສິດ MANAGE ໃນແອັບຈັດການສິດ) */
+const FAILED_ALERT_AT = 5;
+async function alertRepeatedFailures(login: string) {
+  try {
+    const since = new Date(Date.now() - 15 * 60 * 1000);
+    const fails = await prisma.loginLog.count({
+      where: { codeTried: login.slice(0, 100), success: false, createdAt: { gte: since } },
+    });
+    if (fails === FAILED_ALERT_AT) {
+      await notify(prisma, {
+        app: "access",
+        level: "MANAGE",
+        type: "login.failed",
+        subject: login.slice(0, 100),
+        link: "/access/login-history?failed=1",
+      });
+    }
+  } catch {
+    // ແຈ້ງເຕືອນບໍ່ໄດ້ ບໍ່ຄວນກະທົບການ login
+  }
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -87,6 +110,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         await logLogin(login, user?.id ?? null, ok, request);
         if (!user || !ok) {
           recordLoginFail(key);
+          await alertRepeatedFailures(login);
           return null;
         }
 
