@@ -34,12 +34,20 @@ enum DeliveryStatus {
   DELIVERED // ສົ່ງແລ້ວ
 }
 
+// ຊ່ອງທາງຂາຍ — ແຍກຍອດຂາຍໜ້າຮ້ານ / ຂາຍສົ່ງ
+enum SaleChannel {
+  RETAIL // ຂາຍໜ້າຮ້ານ (POS)
+  WHOLESALE // ຂາຍສົ່ງ (ລູກຄ້າລະດັບລາຄາສົ່ງ/ໂຄງການ, ໃບສັ່ງຂາຍ)
+}
+
 model Sale {
   id            String        @id @default(cuid())
   code          String        @unique // INV-20260711-001
   customerId    String? // null = ລູກຄ້າທົ່ວໄປ
   customerName  String? // ຊື່ລູກຄ້າພິມເອງ (ລູກຄ້າທົ່ວໄປທີ່ບໍ່ຢູ່ໃນລະບົບ) — ພິມລົງບິນ
   userId        String
+  channel       SaleChannel   @default(RETAIL)
+  shiftId       String? // ກະເງິນສົດທີ່ຂາຍ (ບິນ POS)
   status        SaleStatus    @default(COMPLETED)
   paymentStatus PaymentStatus @default(PAID)
 
@@ -63,13 +71,41 @@ model Sale {
 
   customer    Customer?    @relation(fields: [customerId], references: [id])
   user        User         @relation(fields: [userId], references: [id])
+  shift       CashShift?   @relation(fields: [shiftId], references: [id])
   items       SaleItem[]
   payments    Payment[]
   printedDocs PrintedDoc[]
 
   @@index([createdAt])
   @@index([customerId, paymentStatus])
+  @@index([channel, createdAt])
   @@map("sales")
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+// ກະເງິນສົດຂອງພະນັກງານໜ້າຮ້ານ: ຕ້ອງເປີດກະກ່ອນຂາຍໃນ POS, ປິດກະນັບເງິນຈິງທຽບກັບທີ່ລະບົບຄິດ
+model CashShift {
+  id           String      @id @default(cuid())
+  code         String      @unique // SH-20261208-001
+  userId       String
+  status       ShiftStatus @default(OPEN)
+  openedAt     DateTime    @default(now())
+  closedAt     DateTime?
+  openingCash  Decimal     @db.Decimal(16, 2) // ເງິນທອນຕັ້ງຕົ້ນ (LAK)
+  expectedCash Decimal?    @db.Decimal(16, 2) // ລະບົບຄິດ = ຕັ້ງຕົ້ນ + ເງິນສົດຮັບ − ເງິນສົດຄືນ (LAK)
+  closingCash  Decimal?    @db.Decimal(16, 2) // ນັບໄດ້ຈິງຕອນປິດ (LAK)
+  note         String?
+
+  user  User   @relation(fields: [userId], references: [id])
+  sales Sale[]
+
+  @@index([userId, status])
+  @@index([openedAt])
+  @@map("cash_shifts")
 }
 
 model SaleItem {

@@ -53,6 +53,7 @@ export type SaleRow = {
   id: string;
   code: string;
   status: "COMPLETED" | "CANCELLED";
+  channel: "RETAIL" | "WHOLESALE";
   paymentStatus: "PAID" | "PARTIAL" | "UNPAID";
   subtotal: string;
   discount: string;
@@ -299,7 +300,14 @@ export function SalesClient({
             )}
             {filtered.map((s) => (
               <TableRow key={s.id} className={s.status === "CANCELLED" ? "opacity-50" : ""}>
-                <TableCell className="font-mono text-xs">{s.code}</TableCell>
+                <TableCell className="font-mono text-xs">
+                  {s.code}
+                  {s.channel === "WHOLESALE" && (
+                    <Badge variant="secondary" className="ml-1 font-sans font-normal">
+                      {t.sale.channelWholesale}
+                    </Badge>
+                  )}
+                </TableCell>
                 <TableCell className="whitespace-nowrap">
                   {format(new Date(s.createdAt), "dd/MM/yyyy HH:mm")}
                 </TableCell>

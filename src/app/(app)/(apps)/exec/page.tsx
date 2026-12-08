@@ -5,6 +5,7 @@ import {
   Coins,
   FileText,
   ReceiptText,
+  Store,
   TrendingUp,
   TriangleAlert,
   Wallet,
@@ -38,6 +39,10 @@ export default async function DashboardPage() {
   const { todaySales, lowStockProducts, lowStockCount, debtAgg, recentSales } = await getDashboardData();
 
   const todayTotal = todaySales.reduce((sum, s) => sum + Number(s.total), 0);
+  const todayWholesale = todaySales
+    .filter((s) => s.channel === "WHOLESALE")
+    .reduce((sum, s) => sum + Number(s.total), 0);
+  const todayRetail = todayTotal - todayWholesale;
   const todayProfit = todaySales.reduce(
     (sum, s) =>
       sum +
@@ -69,6 +74,14 @@ export default async function DashboardPage() {
           },
         ]
       : []),
+    {
+      label: t.dashboard.byChannel,
+      value: `${formatMoney(todayRetail)} / ${formatMoney(todayWholesale)} ₭`,
+      Icon: Store,
+      iconBg: "bg-sky-500/10",
+      iconColor: "text-sky-600 dark:text-sky-400",
+      valueColor: "",
+    },
     {
       label: t.dashboard.billCount,
       value: String(todaySales.length),

@@ -60,6 +60,7 @@ export const t = {
     settings: "ຕັ້ງຄ່າ",
     users: "ຜູ້ໃຊ້ງານ",
     comingSoon: "ກຳລັງພັດທະນາ",
+    shifts: "ເປີດ / ປິດກະ",
     accessRoles: "ກຸ່ມສິດ",
     userAccess: "ສິດລາຍຄົນ",
     passwords: "ປ່ຽນ / ຣີເຊັດລະຫັດຜ່ານ",
@@ -96,6 +97,7 @@ export const t = {
   },
 
   notify: {
+    shiftDiff: "ກະ {name} ປິດແລ້ວ ເງິນບໍ່ກົງ",
     bell: "ການແຈ້ງເຕືອນ",
     bellUnread: "ການແຈ້ງເຕືອນ, ຍັງບໍ່ໄດ້ອ່ານ {n} ລາຍການ",
     empty: "ບໍ່ມີການແຈ້ງເຕືອນໃນແອັບນີ້",
@@ -103,6 +105,34 @@ export const t = {
     stockLow: "{name} ເຫຼືອຕ່ຳກວ່າຈຸດສັ່ງຊື້",
     loginFailed: "ລະຫັດ {name} ໃສ່ລະຫັດຜ່ານຜິດຫຼາຍຄັ້ງ",
     unreadBadge: "{n} ລາຍການໃໝ່",
+  },
+
+  shift: {
+    title: "ກະເງິນສົດ",
+    open: "ເປີດກະ",
+    close: "ປິດກະ",
+    openingCash: "ເງິນທອນຕັ້ງຕົ້ນ (ກີບ)",
+    openHint: "ຕ້ອງເປີດກະກ່ອນຂາຍໃນ POS · ເງິນສົດທີ່ຮັບຈະນັບເຂົ້າກະນີ້",
+    mustOpen: "ກະລຸນາເປີດກະກ່ອນຂາຍ",
+    current: "ກະປັດຈຸບັນ",
+    openedAt: "ເປີດເມື່ອ",
+    closedAt: "ປິດເມື່ອ",
+    cashIn: "ເງິນສົດຮັບ − ຄືນ",
+    transfers: "ເງິນໂອນ (ບໍ່ຢູ່ໃນລິ້ນຊັກ)",
+    expected: "ລະບົບຄິດວ່າຄວນມີ",
+    closingCash: "ນັບໄດ້ຈິງ (ກີບ)",
+    closingHint: "ນັບທຸກສະກຸນ ແລ້ວແປງເປັນກີບລວມ",
+    byCurrency: "ເງິນສົດແຍກຕາມສະກຸນ",
+    difference: "ຂາດ / ເກີນ",
+    short: "ຂາດ",
+    over: "ເກີນ",
+    balanced: "ກົງ",
+    history: "ປະຫວັດກະ",
+    staff: "ພະນັກງານ",
+    openStatus: "ເປີດຢູ່",
+    closedStatus: "ປິດແລ້ວ",
+    closeFor: "ປິດແທນ",
+    closedResult: "ປິດກະແລ້ວ · ຜົນຕ່າງ {diff} ກີບ",
   },
 
   access: {
@@ -243,6 +273,8 @@ export const t = {
 
   // ຂາຍ
   sale: {
+    channelRetail: "ໜ້າຮ້ານ",
+    channelWholesale: "ຂາຍສົ່ງ",
     title: "ການຂາຍ",
     code: "ເລກທີບິນ",
     cart: "ກະຕ່າ",
@@ -358,6 +390,7 @@ export const t = {
 
   // Dashboard
   dashboard: {
+    byChannel: "ໜ້າຮ້ານ / ຂາຍສົ່ງ ມື້ນີ້",
     todaySales: "ຍອດຂາຍມື້ນີ້",
     todayProfit: "ກຳໄລມື້ນີ້",
     billCount: "ຈຳນວນບິນ",

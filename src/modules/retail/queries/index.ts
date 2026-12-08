@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/core/db/prisma";
 import { getExchangeRates } from "@/core/settings";
+import { computeShiftSummary, getOpenShift } from "@/modules/retail/server";
 import { listActiveProductsWithUnits, listCategories, listCustomerOptions } from "@/modules/master/server";
 
 export function listSalesHistory() {
@@ -117,4 +118,30 @@ export function listPrintedDocs(filter: "SALE" | "QUOTE" | null) {
     orderBy: { createdAt: "desc" },
     take: 300,
   });
+}
+
+/** ໜ້າກະເງິນສົດ: ກະທີ່ເປີດຢູ່ຂອງຂ້ອຍ (+ ສະຫຼຸບສົດ) ແລະປະຫວັດກະ (ທຸກຄົນ ຖ້າເປັນຜູ້ຈັດການ) */
+export async function getShiftsPageData(userId: string, seeAll: boolean) {
+  const [open, history] = await Promise.all([
+    getOpenShift(prisma, userId),
+    prisma.cashShift.findMany({
+      where: seeAll ? {} : { userId },
+      include: { user: { select: { name: true } } },
+      orderBy: { openedAt: "desc" },
+      take: 100,
+    }),
+  ]);
+  const openSummary = open ? await computeShiftSummary(prisma, open) : null;
+  // ກະເປີດຂອງຄົນອື່ນ (ຜູ້ຈັດການປິດແທນໄດ້): ຄິດຍອດສົດໃຫ້
+  const others = await Promise.all(
+    history
+      .filter((h) => h.status === "OPEN" && h.userId !== userId)
+      .map(async (h) => ({ id: h.id, summary: await computeShiftSummary(prisma, h) }))
+  );
+  return { open, openSummary, history, othersOpen: Object.fromEntries(others.map((o) => [o.id, o.summary])) };
+}
+
+/** ກະທີ່ເປີດຢູ່ຂອງຜູ້ໃຊ້ (ໜ້າ POS ໃຊ້ກວດວ່າຕ້ອງເປີດກະກ່ອນ) */
+export function getMyOpenShift(userId: string) {
+  return getOpenShift(prisma, userId);
 }

@@ -132,6 +132,23 @@ async function main() {
   // (100×6000 + 50×8000) / 150 = 6666.67
   check("costPrice เฉลี่ย = 6666.67", near(Number(p.costPrice), 6666.67), `got ${p.costPrice}`);
 
+  // ── 2b. กะเงินสด: ขายโดยไม่มีกะต้องถูกปฏิเสธ แล้วเปิดกะ ──
+  console.log("\n2b. cash shift (ต้องเปิดกะก่อนขาย)");
+  const admin = await prisma.user.findUniqueOrThrow({ where: { username: "admin" } });
+  let shift = await prisma.cashShift.findFirst({ where: { userId: admin.id, status: "OPEN" } });
+  const e2eOpenedShift = !shift;
+  if (!shift) {
+    const noShift = await callAction("createSale", {
+      customerId: null, discount: 0,
+      items: [{ productId: product.id, unitId: unit.id, qty: 1, unitPrice: 10000 }],
+      payments: [{ method: "CASH", currency: "LAK", amountReceived: 10000 }],
+    });
+    check("ขายไม่ได้ถ้ายังไม่เปิดกะ", noShift.includes("ກະລຸນາເປີດກະກ່ອນຂາຍ"));
+    await callAction("openShift", { openingCash: 100000 });
+    shift = await prisma.cashShift.findFirst({ where: { userId: admin.id, status: "OPEN" } });
+    check("เปิดกะ opening 100,000", !!shift && near(Number(shift.openingCash), 100000));
+  }
+
   // ── 3. ขายจ่ายผสม: สด 60,000 + โอน 40,000 ──
   console.log("\n3. createSale จ่ายผสม สด+โอน 10 เส้น");
   await callAction("createSale", {
@@ -158,6 +175,8 @@ async function main() {
       near(Number(transferPay?.amount ?? 0), 40000)
   );
   check("costBase snapshot 6666.67", near(Number(sale1.items[0].costBase), 6666.67));
+
+  check("บิลผูกกับกะ + ช่องทาง RETAIL", sale1.shiftId === shift!.id && sale1.channel === "RETAIL");
 
   // ── 4. ขายเชื่อเกินวงเงิน → ต้องถูกปฏิเสธ ──
   console.log("\n4. createSale CREDIT 600,000 > วงเงิน 500,000");
@@ -260,6 +279,22 @@ async function main() {
     `got ${[...actions].join(",")}`
   );
 
+  // ── 10. ปิดกะ: นับได้เท่ากับที่ระบบคิด → ผลต่าง 0 ──
+  if (e2eOpenedShift) {
+    console.log("\n10. closeShift");
+    const cashPays = await prisma.payment.findMany({
+      where: { userId: admin.id, method: "CASH", paidAt: { gte: shift!.openedAt } },
+    });
+    const expected = 100000 + cashPays.reduce((sum, x) => sum + Number(x.amount), 0);
+    await callAction("closeShift", { shiftId: shift!.id, closingCash: expected });
+    const closed = await prisma.cashShift.findUniqueOrThrow({ where: { id: shift!.id } });
+    check(
+      `ปิดกะ expected = ${expected} และนับได้ตรง`,
+      closed.status === "CLOSED" && near(Number(closed.expectedCash), expected) && near(Number(closed.closingCash), expected),
+      `got expected ${closed.expectedCash}`
+    );
+  }
+
   // ── ledger สมดุล: balance ล่าสุดต้องเท่า stockQty ──
   const lastMove = await prisma.stockMovement.findFirstOrThrow({
     where: { productId: product.id }, orderBy: { createdAt: "desc" },
@@ -274,10 +309,11 @@ async function main() {
       where: { items: { some: { productId: product.id } } }, select: { id: true },
     })
   ).map((x) => x.id);
-  await prisma.auditLog.deleteMany({ where: { refId: { in: [...saleIds, product.id] } } });
+  await prisma.auditLog.deleteMany({ where: { refId: { in: [...saleIds, product.id, ...(e2eOpenedShift && shift ? [shift.id] : [])] } } });
   await prisma.payment.deleteMany({ where: { saleId: { in: saleIds } } });
   await prisma.quotation.deleteMany({ where: { customerName: "E2E ໂຄງການ" } });
   await prisma.sale.deleteMany({ where: { id: { in: saleIds } } });
+  if (e2eOpenedShift && shift) await prisma.cashShift.delete({ where: { id: shift.id } });
   await prisma.stockMovement.deleteMany({ where: { productId: product.id } });
   await prisma.purchaseItem.deleteMany({ where: { productId: product.id } });
   await prisma.purchase.deleteMany({ where: { supplierId: supplier.id } });

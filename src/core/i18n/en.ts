@@ -59,6 +59,7 @@ export const en: Dict = {
     settings: "Settings",
     users: "Users",
     comingSoon: "Coming soon",
+    shifts: "Open / close shift",
     accessRoles: "Permission groups",
     userAccess: "Per-user access",
     passwords: "Change / reset password",
@@ -94,6 +95,7 @@ export const en: Dict = {
   },
 
   notify: {
+    shiftDiff: "Shift {name} closed with a cash difference",
     bell: "Notifications",
     bellUnread: "Notifications, {n} unread",
     empty: "No notifications in this app",
@@ -101,6 +103,34 @@ export const en: Dict = {
     stockLow: "{name} is below its reorder point",
     loginFailed: "Code {name} entered a wrong password several times",
     unreadBadge: "{n} new",
+  },
+
+  shift: {
+    title: "Cash shifts",
+    open: "Open shift",
+    close: "Close shift",
+    openingCash: "Opening float (LAK)",
+    openHint: "A shift must be open before selling in POS · cash received counts toward it",
+    mustOpen: "Open a shift before selling",
+    current: "Current shift",
+    openedAt: "Opened",
+    closedAt: "Closed",
+    cashIn: "Cash in − refunds",
+    transfers: "Transfers (not in the drawer)",
+    expected: "Expected in drawer",
+    closingCash: "Counted (LAK)",
+    closingHint: "Count every currency and enter the LAK total",
+    byCurrency: "Cash by currency",
+    difference: "Short / over",
+    short: "Short",
+    over: "Over",
+    balanced: "Balanced",
+    history: "Shift history",
+    staff: "Staff",
+    openStatus: "Open",
+    closedStatus: "Closed",
+    closeFor: "Close for them",
+    closedResult: "Shift closed · difference {diff} LAK",
   },
 
   access: {
@@ -234,6 +264,8 @@ export const en: Dict = {
   },
 
   sale: {
+    channelRetail: "Retail",
+    channelWholesale: "Wholesale",
     title: "Sales",
     code: "Invoice no.",
     cart: "Cart",
@@ -342,6 +374,7 @@ export const en: Dict = {
   },
 
   dashboard: {
+    byChannel: "Today retail / wholesale",
     todaySales: "Today's sales",
     todayProfit: "Today's profit",
     billCount: "Invoices",

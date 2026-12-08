@@ -59,6 +59,7 @@ export const zh: Dict = {
     settings: "设置",
     users: "用户",
     comingSoon: "开发中",
+    shifts: "开班 / 交班",
     accessRoles: "权限组",
     userAccess: "个人权限",
     passwords: "修改 / 重置密码",
@@ -94,6 +95,7 @@ export const zh: Dict = {
   },
 
   notify: {
+    shiftDiff: "班次 {name} 已交班，现金不符",
     bell: "通知",
     bellUnread: "通知，{n} 条未读",
     empty: "此应用没有通知",
@@ -101,6 +103,34 @@ export const zh: Dict = {
     stockLow: "{name} 已低于再订货点",
     loginFailed: "编号 {name} 多次输错密码",
     unreadBadge: "{n} 条新通知",
+  },
+
+  shift: {
+    title: "现金班次",
+    open: "开班",
+    close: "交班",
+    openingCash: "备用金（基普）",
+    openHint: "在 POS 销售前必须开班 · 收到的现金计入本班",
+    mustOpen: "请先开班再销售",
+    current: "当前班次",
+    openedAt: "开班时间",
+    closedAt: "交班时间",
+    cashIn: "现金收入 − 退款",
+    transfers: "转账（不在钱箱）",
+    expected: "系统应有金额",
+    closingCash: "实点金额（基普）",
+    closingHint: "清点所有币种后折合为基普合计",
+    byCurrency: "各币种现金",
+    difference: "短款 / 长款",
+    short: "短款",
+    over: "长款",
+    balanced: "相符",
+    history: "班次记录",
+    staff: "员工",
+    openStatus: "进行中",
+    closedStatus: "已交班",
+    closeFor: "代为交班",
+    closedResult: "已交班 · 差额 {diff} 基普",
   },
 
   access: {
@@ -234,6 +264,8 @@ export const zh: Dict = {
   },
 
   sale: {
+    channelRetail: "门店",
+    channelWholesale: "批发",
     title: "销售",
     code: "单号",
     cart: "购物车",
@@ -342,6 +374,7 @@ export const zh: Dict = {
   },
 
   dashboard: {
+    byChannel: "今日 门店 / 批发",
     todaySales: "今日销售额",
     todayProfit: "今日利润",
     billCount: "单据数",

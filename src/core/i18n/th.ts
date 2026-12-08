@@ -62,6 +62,7 @@ export const th: Dict = {
     settings: "ตั้งค่า",
     users: "ผู้ใช้งาน",
     comingSoon: "กำลังพัฒนา",
+    shifts: "เปิด / ปิดกะ",
     accessRoles: "กลุ่มสิทธิ์",
     userAccess: "สิทธิ์รายคน",
     passwords: "เปลี่ยน / รีเซ็ตรหัสผ่าน",
@@ -97,6 +98,7 @@ export const th: Dict = {
   },
 
   notify: {
+    shiftDiff: "กะ {name} ปิดแล้ว เงินไม่ตรง",
     bell: "การแจ้งเตือน",
     bellUnread: "การแจ้งเตือน, ยังไม่ได้อ่าน {n} รายการ",
     empty: "ไม่มีการแจ้งเตือนในแอปนี้",
@@ -104,6 +106,34 @@ export const th: Dict = {
     stockLow: "{name} เหลือต่ำกว่าจุดสั่งซื้อ",
     loginFailed: "รหัส {name} ใส่รหัสผ่านผิดหลายครั้ง",
     unreadBadge: "{n} รายการใหม่",
+  },
+
+  shift: {
+    title: "กะเงินสด",
+    open: "เปิดกะ",
+    close: "ปิดกะ",
+    openingCash: "เงินทอนตั้งต้น (กีบ)",
+    openHint: "ต้องเปิดกะก่อนขายใน POS · เงินสดที่รับจะนับเข้ากะนี้",
+    mustOpen: "กรุณาเปิดกะก่อนขาย",
+    current: "กะปัจจุบัน",
+    openedAt: "เปิดเมื่อ",
+    closedAt: "ปิดเมื่อ",
+    cashIn: "เงินสดรับ − คืน",
+    transfers: "เงินโอน (ไม่อยู่ในลิ้นชัก)",
+    expected: "ระบบคำนวณว่าควรมี",
+    closingCash: "นับได้จริง (กีบ)",
+    closingHint: "นับทุกสกุล แล้วแปลงเป็นกีบรวม",
+    byCurrency: "เงินสดแยกตามสกุล",
+    difference: "ขาด / เกิน",
+    short: "ขาด",
+    over: "เกิน",
+    balanced: "ตรง",
+    history: "ประวัติกะ",
+    staff: "พนักงาน",
+    openStatus: "เปิดอยู่",
+    closedStatus: "ปิดแล้ว",
+    closeFor: "ปิดแทน",
+    closedResult: "ปิดกะแล้ว · ผลต่าง {diff} กีบ",
   },
 
   access: {
@@ -244,6 +274,8 @@ export const th: Dict = {
 
   // ขาย
   sale: {
+    channelRetail: "หน้าร้าน",
+    channelWholesale: "ขายส่ง",
     title: "การขาย",
     code: "เลขที่บิล",
     cart: "ตะกร้า",
@@ -359,6 +391,7 @@ export const th: Dict = {
 
   // Dashboard
   dashboard: {
+    byChannel: "หน้าร้าน / ขายส่ง วันนี้",
     todaySales: "ยอดขายวันนี้",
     todayProfit: "กำไรวันนี้",
     billCount: "จำนวนบิล",

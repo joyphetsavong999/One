@@ -33,6 +33,7 @@ const POLL_MS = 60_000;
 function message(t: Dict, item: Item): string {
   if (item.type === "stock.low") return t.notify.stockLow.replace("{name}", item.title);
   if (item.type === "login.failed") return t.notify.loginFailed.replace("{name}", item.title);
+  if (item.type === "shift.diff") return t.notify.shiftDiff.replace("{name}", item.title);
   return item.title;
 }
 

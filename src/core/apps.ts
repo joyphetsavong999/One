@@ -6,6 +6,7 @@ import {
   Boxes,
   ChartColumn,
   ClipboardList,
+  Clock,
   Contact,
   Database,
   FilePen,
@@ -81,6 +82,7 @@ export const APPS: AppDef[] = [
       { href: "/retail/pos", labelKey: "pos", icon: ShoppingCart, level: "EDIT", mobile: true },
       { href: "/retail/sales", labelKey: "sales", icon: FileText, mobile: true },
       { href: "/retail/documents", labelKey: "documents", icon: Archive },
+      { href: "/retail/shifts", labelKey: "shifts", icon: Clock, mobile: true },
     ],
   },
   {

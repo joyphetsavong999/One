@@ -9,6 +9,7 @@ import { prisma } from "@/core/db/prisma";
 import { requireApp, type ActionResult } from "@/core/access/guard";
 import { nextCode } from "@/core/codes";
 import { getExchangeRates } from "@/core/settings";
+import { getOpenShift } from "@/modules/retail/server";
 
 const itemSchema = z.object({
   productId: z.string().min(1),
@@ -217,6 +218,16 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
   const paymentStatus =
     paidLak >= total ? "PAID" : paidLak > 0 ? "PARTIAL" : "UNPAID";
 
+  // ຂາຍໃນ POS ຕ້ອງມີກະເງິນສົດທີ່ເປີດຢູ່ (ເງິນສົດທີ່ຮັບຈະນັບເຂົ້າກະນີ້)
+  const shift = await getOpenShift(prisma, session.user.id);
+  if (!shift) return { ok: false, error: "ກະລຸນາເປີດກະກ່ອນຂາຍ" };
+
+  // ຊ່ອງທາງ: ລູກຄ້າທີ່ໃຊ້ລາຄາສົ່ງ/ໂຄງການ = ຂາຍສົ່ງ, ນອກນັ້ນ = ຂາຍໜ້າຮ້ານ
+  const tier = customerId
+    ? (await prisma.customer.findUnique({ where: { id: customerId }, select: { priceTier: true } }))?.priceTier
+    : null;
+  const channel = tier && tier !== "RETAIL" ? "WHOLESALE" : "RETAIL";
+
   let code = "";
   try {
     await prisma.$transaction(async (tx) => {
@@ -226,6 +237,8 @@ export async function createSale(input: SaleInput): Promise<SaleResult> {
           code,
           customerId: customerId || null,
           userId: session.user.id,
+          channel,
+          shiftId: shift.id,
           paymentStatus,
           subtotal: new Prisma.Decimal(subtotal.toFixed(2)),
           discount: new Prisma.Decimal(discount.toFixed(2)),

@@ -25,6 +25,7 @@ model User {
   loginLogs     LoginLog[]
   auditLogs     AuditLog[]
   notifications Notification[]
+  cashShifts    CashShift[]
 
   sales          Sale[]
   purchases      Purchase[]
