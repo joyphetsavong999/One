@@ -1,6 +1,6 @@
-import { prisma } from "@/core/db/prisma";
 import { serialize } from "@/core/db/serialize";
 import { getT } from "@/core/i18n/server";
+import { listDebtorSales } from "@/modules/wholesale/queries";
 import { DebtorsClient } from "@/modules/wholesale/components/debtors-client";
 
 export async function generateMetadata() {
@@ -10,17 +10,7 @@ export async function generateMetadata() {
 
 export default async function DebtorsPage() {
   const t = await getT();
-  const sales = await prisma.sale.findMany({
-    where: {
-      status: "COMPLETED",
-      paymentStatus: { in: ["UNPAID", "PARTIAL"] },
-    },
-    include: {
-      customer: { select: { id: true, name: true, phone: true } },
-      payments: { orderBy: { paidAt: "desc" } },
-    },
-    orderBy: { createdAt: "asc" },
-  });
+  const sales = await listDebtorSales();
 
   return (
     <div className="space-y-4">

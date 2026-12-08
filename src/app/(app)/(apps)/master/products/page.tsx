@@ -1,11 +1,11 @@
 import { auth } from "@/core/auth/auth";
 import { canApp } from "@/core/access/permissions";
-import { prisma } from "@/core/db/prisma";
 import { serialize } from "@/core/db/serialize";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SimpleNameCrud } from "@/components/shared/simple-name-crud";
 import { saveCategory, deleteCategory, saveUnit, deleteUnit } from "@/modules/master/actions/catalog";
 import { getT } from "@/core/i18n/server";
+import { getProductsPageData } from "@/modules/master/queries";
 import { ProductsClient } from "@/modules/master/components/products-client";
 
 export async function generateMetadata() {
@@ -19,18 +19,7 @@ export default async function ProductsPage() {
   const canManage =
     canApp(session!.user.access, "master", "MANAGE");
 
-  const [products, categories, units] = await Promise.all([
-    prisma.product.findMany({
-      include: {
-        category: { select: { name: true } },
-        baseUnit: { select: { name: true } },
-        units: { include: { unit: { select: { name: true } } } },
-      },
-      orderBy: { name: "asc" },
-    }),
-    prisma.category.findMany({ orderBy: { name: "asc" } }),
-    prisma.unit.findMany({ orderBy: { name: "asc" } }),
-  ]);
+  const { products, categories, units } = await getProductsPageData();
 
   return (
     <div className="space-y-4">

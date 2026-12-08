@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import { auth } from "@/core/auth/auth";
 import { hasPermission } from "@/core/access/permissions";
-import { prisma } from "@/core/db/prisma";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -24,6 +23,7 @@ import {
 } from "@/components/ui/table";
 import { formatMoney, formatQty } from "@/core/currency";
 import { getT } from "@/core/i18n/server";
+import { getDashboardData } from "@/modules/exec/queries";
 
 export async function generateMetadata() {
   const t = await getT();
@@ -35,50 +35,7 @@ export default async function DashboardPage() {
   const session = await auth();
   const isOwner = hasPermission(session!.user.access, "exec.viewProfit");
 
-  const now = new Date();
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-  const [todaySales, lowStockProducts, lowStockCount, debtAgg, recentSales] =
-    await Promise.all([
-      prisma.sale.findMany({
-        where: { status: "COMPLETED", createdAt: { gte: todayStart } },
-        include: { items: true },
-      }),
-      prisma.product.findMany({
-        where: {
-          isActive: true,
-          stockQty: { lt: prisma.product.fields.minStock },
-        },
-        select: {
-          id: true,
-          name: true,
-          stockQty: true,
-          minStock: true,
-          baseUnit: { select: { name: true } },
-        },
-        orderBy: { stockQty: "asc" },
-        take: 5,
-      }),
-      prisma.product.count({
-        where: {
-          isActive: true,
-          stockQty: { lt: prisma.product.fields.minStock },
-        },
-      }),
-      prisma.sale.aggregate({
-        where: {
-          status: "COMPLETED",
-          paymentStatus: { in: ["UNPAID", "PARTIAL"] },
-        },
-        _sum: { total: true, paidAmount: true },
-      }),
-      prisma.sale.findMany({
-        where: { status: "COMPLETED" },
-        include: { customer: { select: { name: true } } },
-        orderBy: { createdAt: "desc" },
-        take: 5,
-      }),
-    ]);
+  const { todaySales, lowStockProducts, lowStockCount, debtAgg, recentSales } = await getDashboardData();
 
   const todayTotal = todaySales.reduce((sum, s) => sum + Number(s.total), 0);
   const todayProfit = todaySales.reduce(

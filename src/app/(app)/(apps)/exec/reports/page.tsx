@@ -1,8 +1,8 @@
 import { format } from "date-fns";
 import { auth } from "@/core/auth/auth";
 import { hasPermission } from "@/core/access/permissions";
-import { prisma } from "@/core/db/prisma";
 import { getT } from "@/core/i18n/server";
+import { getProductNames, getReportRangeData } from "@/modules/exec/queries";
 import {
   ReportsClient,
   type CustomerRow,
@@ -33,24 +33,7 @@ export default async function ReportsPage({
   const to = params.to ? new Date(params.to) : today;
   const toEnd = new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1);
 
-  const [sales, expenseAgg] = await Promise.all([
-    prisma.sale.findMany({
-      where: {
-        status: "COMPLETED",
-        createdAt: { gte: from, lt: toEnd },
-      },
-      include: {
-        items: true,
-        user: { select: { name: true } },
-        customer: { select: { name: true } },
-      },
-      orderBy: { createdAt: "asc" },
-    }),
-    prisma.expense.aggregate({
-      where: { date: { gte: from, lt: toEnd } },
-      _sum: { amount: true },
-    }),
-  ]);
+  const { sales, expenseAgg } = await getReportRangeData(from, toEnd);
   const totalExpense = Number(expenseAgg._sum.amount ?? 0);
 
   // ສະຫຼຸບລາຍວັນ + ສິນຄ້າຂາຍດີ + ຕາມພະນັກງານ
@@ -119,10 +102,7 @@ export default async function ReportsPage({
   // ເຕີມຊື່ສິນຄ້າ
   const productIds = [...topMap.keys()];
   if (productIds.length > 0) {
-    const products = await prisma.product.findMany({
-      where: { id: { in: productIds } },
-      select: { id: true, name: true, baseUnit: { select: { name: true } } },
-    });
+    const products = await getProductNames(productIds);
     for (const p of products) {
       const row = topMap.get(p.id);
       if (row) row.name = `${p.name} (${p.baseUnit.name})`;

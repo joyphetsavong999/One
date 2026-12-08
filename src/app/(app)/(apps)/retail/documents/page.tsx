@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { format } from "date-fns";
 import { FileText, FilePen } from "lucide-react";
-import { prisma } from "@/core/db/prisma";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,6 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { getT } from "@/core/i18n/server";
+import { listPrintedDocs } from "@/modules/retail/queries";
 import { DOC_CONFIG, isDocType } from "@/modules/sales/lib/print";
 
 export async function generateMetadata() {
@@ -31,24 +31,7 @@ export default async function DocumentsPage({
   const filter: "SALE" | "QUOTE" | null =
     kind === "SALE" ? "SALE" : kind === "QUOTE" ? "QUOTE" : null;
 
-  const docs = await prisma.printedDoc.findMany({
-    where:
-      filter === "SALE"
-        ? { saleId: { not: null } }
-        : filter === "QUOTE"
-          ? { quoteId: { not: null } }
-          : {},
-    select: {
-      id: true,
-      docType: true,
-      createdAt: true,
-      sale: { select: { code: true } },
-      quote: { select: { code: true } },
-      user: { select: { name: true } },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 300,
-  });
+  const docs = await listPrintedDocs(filter);
 
   const tabs: { label: string; value: string | null }[] = [
     { label: t.all, value: null },

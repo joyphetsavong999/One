@@ -1,8 +1,8 @@
 import { auth } from "@/core/auth/auth";
 import { canApp } from "@/core/access/permissions";
-import { prisma } from "@/core/db/prisma";
 import { serialize } from "@/core/db/serialize";
 import { getT } from "@/core/i18n/server";
+import { listCustomers } from "@/modules/master/queries";
 import { CustomersClient } from "@/modules/master/components/customers-client";
 
 export async function generateMetadata() {
@@ -15,10 +15,7 @@ export default async function CustomersPage() {
   const session = await auth();
   const canDelete =
     canApp(session!.user.access, "master", "MANAGE");
-  const customers = await prisma.customer.findMany({
-    where: { isActive: true },
-    orderBy: { name: "asc" },
-  });
+  const customers = await listCustomers();
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">{t.menu.customers}</h1>
