@@ -1,11 +1,11 @@
-import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
-import { serialize } from "@/lib/serialize";
+import { auth } from "@/core/auth/auth";
+import { prisma } from "@/core/db/prisma";
+import { serialize } from "@/core/db/serialize";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { SimpleNameCrud } from "@/components/crud/simple-name-crud";
-import { saveCategory, deleteCategory, saveUnit, deleteUnit } from "@/actions/master";
-import { getT } from "@/lib/i18n/server";
-import { ProductsClient } from "./products-client";
+import { SimpleNameCrud } from "@/components/shared/simple-name-crud";
+import { saveCategory, deleteCategory, saveUnit, deleteUnit } from "@/modules/master/actions/catalog";
+import { getT } from "@/core/i18n/server";
+import { ProductsClient } from "@/modules/master/components/products-client";
 
 export async function generateMetadata() {
   const t = await getT();

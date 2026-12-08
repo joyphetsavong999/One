@@ -1,0 +1,27 @@
+// ── Stock Ledger (ແອັບຄຸ້ມຄອງສາງ) ──
+
+enum MovementType {
+  PURCHASE // ຮັບເຂົ້າຈາກການຊື້ (+)
+  SALE     // ຂາຍອອກ (−)
+  RETURN   // ຮັບຄືນ/ສົ່ງຄືນ (±)
+  ADJUST   // ປັບປຸງຈາກການນັບສະຕັອກ (±)
+}
+
+model StockMovement {
+  id        String       @id @default(cuid())
+  productId String
+  userId    String
+  type      MovementType
+  qtyBase   Decimal      @db.Decimal(16, 4) // + ເຂົ້າ / − ອອກ (ຫົວໜ່ວຍຖານສະເໝີ)
+  balance   Decimal      @db.Decimal(16, 4) // ຍອດຄົງເຫຼືອຫຼັງລາຍການນີ້
+  refType   String? // "sale" | "purchase" | null
+  refId     String?
+  note      String?
+  createdAt DateTime     @default(now())
+
+  product Product @relation(fields: [productId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@index([productId, createdAt])
+  @@map("stock_movements")
+}

@@ -1,8 +1,8 @@
-import { prisma } from "@/lib/prisma";
-import { serialize } from "@/lib/serialize";
-import { getExchangeRates } from "@/lib/settings";
-import { getT } from "@/lib/i18n/server";
-import { PosClient } from "./pos-client";
+import { prisma } from "@/core/db/prisma";
+import { serialize } from "@/core/db/serialize";
+import { getExchangeRates } from "@/core/settings";
+import { getT } from "@/core/i18n/server";
+import { PosClient } from "@/modules/retail/components/pos-client";
 
 export async function generateMetadata() {
   const t = await getT();

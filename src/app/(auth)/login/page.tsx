@@ -1,7 +1,7 @@
 import { Warehouse } from "lucide-react";
 import { LoginForm } from "./login-form";
-import { ShopLogo } from "@/components/shop-logo";
-import { getT } from "@/lib/i18n/server";
+import { ShopLogo } from "@/components/shared/shop-logo";
+import { getT } from "@/core/i18n/server";
 
 export async function generateMetadata() {
   const t = await getT();

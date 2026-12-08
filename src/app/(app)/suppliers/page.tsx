@@ -1,6 +1,6 @@
-import { prisma } from "@/lib/prisma";
-import { getT } from "@/lib/i18n/server";
-import { SuppliersClient } from "./suppliers-client";
+import { prisma } from "@/core/db/prisma";
+import { getT } from "@/core/i18n/server";
+import { SuppliersClient } from "@/modules/purchasing/components/suppliers-client";
 
 export async function generateMetadata() {
   const t = await getT();

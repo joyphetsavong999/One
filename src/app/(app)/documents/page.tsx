@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { format } from "date-fns";
 import { FileText, FilePen } from "lucide-react";
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/core/db/prisma";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -13,8 +13,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { getT } from "@/lib/i18n/server";
-import { DOC_CONFIG, isDocType } from "@/lib/print";
+import { getT } from "@/core/i18n/server";
+import { DOC_CONFIG, isDocType } from "@/modules/sales/lib/print";
 
 export async function generateMetadata() {
   const t = await getT();

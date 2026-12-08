@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/prisma";
-import { getExchangeRates, getSettings } from "@/lib/settings";
-import { DOC_CONFIG } from "@/lib/print";
-import { SaleDocument, type PrintSale } from "@/components/print/sale-document";
-import { PrintToolbar } from "@/components/print/print-toolbar";
-import { t } from "@/lib/i18n/lo";
+import { prisma } from "@/core/db/prisma";
+import { getExchangeRates, getSettings } from "@/core/settings";
+import { DOC_CONFIG } from "@/modules/sales/lib/print";
+import { SaleDocument, type PrintSale } from "@/modules/sales/components/print/sale-document";
+import { PrintToolbar } from "@/modules/sales/components/print/print-toolbar";
+import { t } from "@/core/i18n/lo";
 
 export const metadata = { title: `${t.print} — ${t.appName}` };
 

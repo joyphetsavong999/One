@@ -1,6 +1,6 @@
-import { getSettings } from "@/lib/settings";
-import { getT } from "@/lib/i18n/server";
-import { SettingsClient } from "./settings-client";
+import { getSettings } from "@/core/settings";
+import { getT } from "@/core/i18n/server";
+import { SettingsClient } from "@/modules/master/components/settings-client";
 
 export async function generateMetadata() {
   const t = await getT();

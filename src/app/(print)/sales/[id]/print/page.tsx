@@ -1,12 +1,12 @@
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/prisma";
-import { serialize } from "@/lib/serialize";
-import { getExchangeRates, getSettings } from "@/lib/settings";
-import { DOC_CONFIG, isDocType, type DocType } from "@/lib/print";
-import { SaleDocument } from "@/components/print/sale-document";
-import { Receipt80 } from "@/components/print/receipt-80";
-import { PrintToolbar } from "@/components/print/print-toolbar";
-import { t } from "@/lib/i18n/lo";
+import { prisma } from "@/core/db/prisma";
+import { serialize } from "@/core/db/serialize";
+import { getExchangeRates, getSettings } from "@/core/settings";
+import { DOC_CONFIG, isDocType, type DocType } from "@/modules/sales/lib/print";
+import { SaleDocument } from "@/modules/sales/components/print/sale-document";
+import { Receipt80 } from "@/modules/sales/components/print/receipt-80";
+import { PrintToolbar } from "@/modules/sales/components/print/print-toolbar";
+import { t } from "@/core/i18n/lo";
 
 export const metadata = { title: `${t.print} — ${t.appName}` };
 

@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/core/db/prisma";
 
 // ເສີບຮູບ QR ຈ່າຍເງິນ — ໃຊ້ໃນໜ້າຕັ້ງຄ່າ ແລະ ໜ້າພິມ (ຫຼັງ login ເທົ່ານັ້ນ)
 export async function GET() {

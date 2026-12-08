@@ -1,0 +1,10 @@
+// ── ການຕັ້ງຄ່າລະບົບ ──
+
+// key-value: shop_name, shop_address, shop_phone, rate_THB, rate_USD
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}

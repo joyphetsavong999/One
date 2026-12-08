@@ -1,0 +1,16 @@
+// ── ຄ່າໃຊ້ຈ່າຍ ──
+
+model Expense {
+  id        String   @id @default(cuid())
+  date      DateTime @default(now())
+  category  String // ຄ່າຂົນສົ່ງ, ຄ່າແຮງ, ຄ່າໄຟ, ອື่นໆ
+  amount    Decimal  @db.Decimal(16, 2) // LAK
+  note      String?
+  userId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([date])
+  @@map("expenses")
+}

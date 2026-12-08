@@ -1,7 +1,7 @@
-import { prisma } from "@/lib/prisma";
-import { serialize } from "@/lib/serialize";
-import { getT } from "@/lib/i18n/server";
-import { ExpensesClient } from "./expenses-client";
+import { prisma } from "@/core/db/prisma";
+import { serialize } from "@/core/db/serialize";
+import { getT } from "@/core/i18n/server";
+import { ExpensesClient } from "@/modules/accounting/components/expenses-client";
 
 export async function generateMetadata() {
   const t = await getT();

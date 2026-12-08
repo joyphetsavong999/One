@@ -1,0 +1,28 @@
+// ── ຜູ້ໃຊ້ງານ ແລະສິດ ──
+
+enum Role {
+  OWNER // ເຈົ້າຂອງຮ້ານ — ເຫັນທຸກຢ່າງ ລວມທັງຕົ້ນທຶນ/ກຳໄລ
+  ADMIN // ຜູ້ຈັດການ — ຈັດການສິນຄ້າ ຮັບເຄື່ອງ ເບິ່ງລາຍງານ
+  STAFF // ພະນັກງານຂາຍ — ຂາຍ ເຊັກສະຕັອກ
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  name         String
+  role         Role     @default(STAFF)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sales          Sale[]
+  purchases      Purchase[]
+  payments       Payment[]
+  stockMovements StockMovement[]
+  quotations     Quotation[]
+  expenses       Expense[]
+  printedDocs    PrintedDoc[]
+
+  @@map("users")
+}

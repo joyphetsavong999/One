@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/core/db/prisma";
 
 // ເສີບໂລໂກ້ຮ້ານ — ບໍ່ຕ້ອງ login (ໃຊ້ໃນໜ້າ login ດ້ວຍ)
 export async function GET() {

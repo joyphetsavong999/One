@@ -1,0 +1,3 @@
+// Public API ຂອງ module sales ທີ່ module ອື່ນໃຊ້ໄດ້ (ທັງ client ແລະ server).
+// ເປີດໃຫ້ໃຊ້ໄດ້ແຕ່ຂອງທີ່ປອດໄພຝັ່ງ client (type, ຟັງຊັນລ້ວນ). API ຝັ່ງ server ຢ່າງດຽວ ໃຫ້ໃສ່ server.ts.
+export * from "./lib/sale-calc";

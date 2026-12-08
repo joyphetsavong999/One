@@ -1,8 +1,8 @@
-import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
-import { serialize } from "@/lib/serialize";
-import { getT } from "@/lib/i18n/server";
-import { PurchasesClient } from "./purchases-client";
+import { auth } from "@/core/auth/auth";
+import { prisma } from "@/core/db/prisma";
+import { serialize } from "@/core/db/serialize";
+import { getT } from "@/core/i18n/server";
+import { PurchasesClient } from "@/modules/purchasing/components/purchases-client";
 
 export async function generateMetadata() {
   const t = await getT();

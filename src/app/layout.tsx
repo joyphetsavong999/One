@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_Lao } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
-import { SwRegister } from "@/components/sw-register";
-import { ThemeProvider } from "@/components/theme-provider";
-import { I18nProvider } from "@/lib/i18n/client";
-import { getLang } from "@/lib/i18n/server";
+import { SwRegister } from "@/components/shell/sw-register";
+import { ThemeProvider } from "@/components/shell/theme-provider";
+import { I18nProvider } from "@/core/i18n/client";
+import { getLang } from "@/core/i18n/server";
 import "./globals.css";
 
 const notoSansLao = Noto_Sans_Lao({

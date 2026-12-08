@@ -15,7 +15,7 @@
 ```bash
 npm install
 npx prisma migrate deploy   # สร้างตารางตาม migrations
-npx tsx prisma/seed.ts      # ผู้ใช้เริ่มต้น + หมวด/หน่วย + ตั้งค่าร้าน
+npx prisma db seed          # ผู้ใช้เริ่มต้น + หมวด/หน่วย + ตั้งค่าร้าน
 npm run dev                 # โหมดพัฒนา
 ```
 
@@ -46,7 +46,7 @@ npm run build && npm start
 | ລາຍງານ | ยอดขายรายวัน/เดือน สินค้าขายดี กำไร (ต้นทุน/กำไรเห็นเฉพาะ OWNER) | OWNER+ADMIN |
 | ຜູ້ໃຊ້ງານ | จัดการบัญชีพนักงาน | OWNER |
 
-การกันสิทธิ์มี 3 ชั้น: route guard ใน `src/proxy.ts` → เมนูซ่อนตาม role (`src/lib/nav.ts`)
+การกันสิทธิ์มี 3 ชั้น: route guard ใน `src/proxy.ts` → เมนูซ่อนตาม role (`src/core/nav.ts`)
 → ทุก server action เช็ค `requireRole()` ซ้ำ
 
 ## งานประจำ
@@ -54,7 +54,7 @@ npm run build && npm start
 **อัปเดตราคาสินค้า** — แก้ไฟล์ `Product_Price/Price.xlsx` แล้วรัน:
 
 ```bash
-npx tsx prisma/import-prices.ts
+npx tsx scripts/import-prices.ts
 ```
 
 จับคู่ตาม SKU อัปเดตเฉพาะราคา 4 ระดับ + น้ำหนัก (ไม่แตะสต็อก/ประวัติขาย)
@@ -64,19 +64,23 @@ npx tsx prisma/import-prices.ts
 เก็บ 30 ชุดล่าสุดที่ `backups/` (กู้คืนด้วย `pg_restore`) — ควรก๊อปออกนอกเครื่องเป็นระยะ
 
 **พิมพ์เอกสาร** — จากหน้าประวัติขาย: บิลขาย / ใบส่งของ (ไม่มีราคา) / ใบเสนอราคา (A4)
-และใบเสร็จย่อ 80mm — เค้าโครงอยู่ที่ `src/components/print/` config ต่อชนิดใน `src/lib/print.ts`
+และใบเสร็จย่อ 80mm — เค้าโครงอยู่ที่ `src/modules/sales/components/print/` config ต่อชนิดใน `src/modules/sales/lib/print.ts`
 
 ## โครงสร้างสำคัญ
 
 ```
-src/actions/        server actions ทั้งหมด (มี requireRole ทุกตัว)
-src/app/(app)/      หน้าในระบบ (มี sidebar)
-src/app/(print)/    หน้าพิมพ์ (ไม่มี sidebar)
-src/lib/i18n/lo.ts  ข้อความ UI ภาษาลาวรวมที่เดียว
-src/lib/settings.ts ตั้งค่าร้าน + เรดแลกเปลี่ยน (ตาราง settings)
-docs/               เอกสารออกแบบ schema
-prisma/             schema + migrations + seed + import ราคา
+src/app/            routing ເທົ່ານັ້ນ: (app) ໜ້າໃນລະບົບ, (print) ໜ້າພິມ, (auth) login, api
+src/modules/<app>/  ໂຄດຂອງແຕ່ລະແອັບ: actions/ (server actions, ມີ requireRole ທຸກຕົວ), components/, lib/
+                    sales = domain ຮ່ວມຂອງການຂາຍ (ໃຊ້ໂດຍ retail + wholesale)
+src/core/           ໃຊ້ຮ່ວມ: auth/, access/ (guard), db/ (prisma), i18n/, settings, currency, codes
+src/components/     ui/ (shadcn), shell/ (header, sidebar), shared/ (product-picker…)
+prisma/schema/      schema ແຍກຕາມ domain (*.prisma) · prisma/migrations · prisma/seed/
+scripts/            import-prices, e2e, backup
+docs/               ເອກະສານອອກແບບ + adr/
 ```
 
 หลักการข้อมูล: สต็อกเป็น **append-only ledger** (`stock_movements`) — `stockQty` เป็น cache,
 ราคา/ต้นทุน **snapshot ลงบิล** ณ วันขาย, เงินใช้ `Decimal` ทั้งหมด
+
+ກົດການ import (ESLint ບັງຄັບ): `app → modules → core`. module ໜຶ່ງໃຊ້ module ອື່ນໄດ້ຜ່ານ
+`index.ts`, `server.ts` ຫຼື `actions/` ຂອງມັນເທົ່ານັ້ນ — ເບິ່ງ [docs/adr/0001-module-structure.md](docs/adr/0001-module-structure.md)

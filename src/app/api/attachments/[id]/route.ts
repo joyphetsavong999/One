@@ -1,5 +1,5 @@
-import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import { auth } from "@/core/auth/auth";
+import { prisma } from "@/core/db/prisma";
 
 // เสิร์ฟไฟล์แนบใบบิลผู้สะหนอง — เฉพาะ OWNER/ADMIN (สิทธิ์เดียวกับหน้ารับเครื่องเข้า)
 export async function GET(

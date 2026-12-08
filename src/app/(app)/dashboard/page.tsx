@@ -9,8 +9,8 @@ import {
   TriangleAlert,
   Wallet,
 } from "lucide-react";
-import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import { auth } from "@/core/auth/auth";
+import { prisma } from "@/core/db/prisma";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -21,8 +21,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatMoney, formatQty } from "@/lib/currency";
-import { getT } from "@/lib/i18n/server";
+import { formatMoney, formatQty } from "@/core/currency";
+import { getT } from "@/core/i18n/server";
 
 export async function generateMetadata() {
   const t = await getT();

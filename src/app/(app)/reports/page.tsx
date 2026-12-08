@@ -1,14 +1,14 @@
 import { format } from "date-fns";
-import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
-import { getT } from "@/lib/i18n/server";
+import { auth } from "@/core/auth/auth";
+import { prisma } from "@/core/db/prisma";
+import { getT } from "@/core/i18n/server";
 import {
   ReportsClient,
   type CustomerRow,
   type DailyRow,
   type StaffRow,
   type TopProductRow,
-} from "./reports-client";
+} from "@/modules/exec/components/reports-client";
 
 export async function generateMetadata() {
   const t = await getT();
