@@ -72,9 +72,11 @@ npx tsx scripts/import-prices.ts
 
 ```
 src/app/            routing ເທົ່ານັ້ນ: (app) ໜ້າໃນລະບົບ, (print) ໜ້າພິມ, (auth) login, api
-src/modules/<app>/  ໂຄດຂອງແຕ່ລະແອັບ: actions/ (server actions, ກວດ requireApp ທຸກຕົວ), components/, lib/
+src/modules/<app>/  ໂຄດຂອງແຕ່ລະແອັບ: actions/ (server actions, ກວດ requireApp ທຸກຕົວ), queries/ (ອ່ານຂໍ້ມູນໃຫ້ page),
+                    components/, lib/ (+ test), server.ts (API ຝັ່ງ server ໃຫ້ module ອື່ນ ເຊັ່ນ warehouse.moveStock)
                     sales = domain ຮ່ວມຂອງການຂາຍ (ໃຊ້ໂດຍ retail + wholesale)
-src/core/           ໃຊ້ຮ່ວມ: auth/, access/ (guard), db/ (prisma), i18n/, settings, currency, codes
+src/core/           ໃຊ້ຮ່ວມ: auth/, access/ (ສິດ + guard), db/ (prisma), i18n/ (4 ພາສາ), apps.ts (11 ແອັບ),
+                    audit.ts, notify.ts, settings, currency, codes
 src/components/     ui/ (shadcn), shell/ (header, sidebar), shared/ (product-picker…)
 prisma/schema/      schema ແຍກຕາມ domain (*.prisma) · prisma/migrations · prisma/seed/
 scripts/            import-prices, e2e, backup

@@ -42,12 +42,26 @@ prisma/schema/        schema ແຍກຕາມ domain, base.prisma = generator 
 - ການເອີ້ນຂ້າມ module ເຫັນໄດ້ຊັດໃນ `index.ts` / `server.ts`.
 - `vitest.config.ts` ມີ alias `@` ເພື່ອໃຫ້ test ໃນ module ໃຊ້ `@/core/...` ໄດ້.
 
-## ສິ່ງທີ່ຍັງເຫຼືອ (ໄລຍະ 0b ເປັນຕົ້ນໄປ)
+## ສະຖານະຫຼັງໄລຍະ 0b (2026-12-08)
 
-- ຍ້າຍ query ຂອງ Prisma ອອກຈາກ `page.tsx` ໄປ `modules/<app>/queries/` (ຕອນນີ້ page ຍັງ query ເອງ).
-- ແຍກ `StockMovement` ທີ່ຂຽນຊ້ຳໃນ sales / purchases / stock ເປັນ `moveStock()` ໃນ `modules/warehouse/server.ts` (ພ້ອມ test).
-- ແຍກ `purchases.ts` ເປັນ ສ້າງ PO (purchasing) ແລະຮັບເຄື່ອງ (warehouse).
-- ແຍກຄຳແປຕາມ module (`modules/<app>/i18n/`).
-- ✅ (0b-2) ເພີ່ມພາສາໄທ (`core/i18n/th.ts`): ລຳດັບ ລາວ · ໄທ · ຈີນ · ອັງກິດ.
-- ✅ (0b-1) App registry ຢູ່ `core/apps.ts` ແທນ `core/nav.ts`. ວາງໄວ້ໃນ core (ບໍ່ແມ່ນ `modules/*/app.ts` ຕາມແຜນເດີມ)
-  ເພາະ launcher, sidebar ແລະ `proxy.ts` ຕ້ອງໃຊ້ ແລະ core ຫ້າມ import modules. ມັນເປັນຂໍ້ມູນເມນູລ້ວນ ບໍ່ມີ business logic.
+- ✅ query ຂອງ Prisma ອອກຈາກ `page.tsx` ທັງໝົດໃນ `src/app/(app)/(apps)` → `modules/<app>/queries/`.
+  ລາຍການທີ່ຫຼາຍແອັບໃຊ້ຮ່ວມ (ສິນຄ້າ, ລູກຄ້າ, ໝວດ) ຢູ່ `modules/master/server.ts`.
+  ຍົກເວັ້ນ: route handlers (`src/app/api/*`), ໜ້າພິມ (`src/app/(print)`) ແລະ launcher ຍັງ query ເອງ — ເປັນຊັ້ນ shell/IO ບາງໆ.
+- ✅ ການປ່ຽນສະຕັອກທຸກບ່ອນຜ່ານ `modules/warehouse/server.ts`: `moveStock`, `moveStockMany`, `setStockCount`, `receiveStock`
+  (ຕົ້ນທຶນສະເລ່ຍ = `weightedAverageCost` ມີ unit test). ແຈ້ງເຕືອນສະຕັອກຕ່ຳກໍຢູ່ບ່ອນນີ້.
+- ✅ `purchases.ts` ເຫຼືອແຕ່ logic ຂອງໃບສັ່ງຊື້; ສະຕັອກ/ຕົ້ນທຶນຕອນຮັບເຂົ້າ ຢູ່ warehouse.
+  (ໜ້າຮັບເຄື່ອງແຍກໄປແອັບສາງ ຈະເຮັດພ້ອມ PO ໃນໄລຍະ 1)
+- ✅ (0b-2) ພາສາໄທ (`core/i18n/th.ts`): ລຳດັບ ລາວ · ໄທ · ຈີນ · ອັງກິດ.
+- ✅ (0b-1) App registry ຢູ່ `core/apps.ts` (ບໍ່ແມ່ນ `modules/*/app.ts` ຕາມແຜນເດີມ)
+  ເພາະ launcher, sidebar ແລະ `proxy.ts` ຕ້ອງໃຊ້ ແລະ core ຫ້າມ import modules. ເປັນຂໍ້ມູນເມນູລ້ວນ ບໍ່ມີ business logic.
+- ❎ **ບໍ່ແຍກຄຳແປໄປ `modules/<app>/i18n/`** (ປ່ຽນຈາກແຜນ): `useT()`/`getT()` ຢູ່ core ແລະທຸກ component ໃຊ້,
+  ຖ້າ core ຕ້ອງລວມຄຳແປຈາກ modules ຈະຂັດກົດ "core ຫ້າມ import modules". ຄຳແປຢູ່ `core/i18n/{lo,th,zh,en}.ts`
+  ແບ່ງເປັນ section ຕາມແອັບ (`access`, `notify`, `sale`, …) ແລະ TypeScript ກວດວ່າທຸກພາສາມີ key ຄົບ.
+  ຖ້າໄຟລ໌ໃຫຍ່ເກີນ ໃຫ້ແຍກເປັນໄຟລ໌ຕາມ section ພາຍໃນ `core/i18n/<lang>/` ແທນ.
+
+## ກົດເພີ່ມເຕີມທີ່ໄດ້ຈາກໄລຍະ 0b
+
+- ຂໍ້ມູນທີ່ສົ່ງໄປ client ຕ້ອງກັ່ນຕອງຕາມສິດ **ຢູ່ຝັ່ງ server** (query / page) — ການເຊື່ອງໃນໜ້າຈໍບໍ່ພຽງພໍ.
+  ຕົວຢ່າງ: ລາຍການສິນຄ້າທີ່ໃຊ້ຮ່ວມ `omit` ຕົ້ນທຶນ; ລາຍງານເປັນ 0 ກຳໄລ ຖ້າບໍ່ມີ `exec.viewProfit`.
+- ການກະທຳສຳຄັນ ບັນທຶກ `audit()` ໃນ transaction ດຽວກັນກັບການປ່ຽນແປງ.
+- ເຫດການທີ່ຄວນແຈ້ງເຕືອນ ເອີ້ນ `notify()` ໃນ transaction ດຽວກັນ; ຂໍ້ຄວາມແປຕາມ `type` ຕອນສະແດງ.
