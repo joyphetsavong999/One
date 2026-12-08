@@ -37,6 +37,11 @@ function message(t: Dict, item: Item): string {
   if (item.type === "po.pending") return t.notify.poPending.replace("{name}", item.title);
   if (item.type === "po.toReceive") return t.notify.poToReceive.replace("{name}", item.title);
   if (item.type === "pr.new") return t.notify.prNew.replace("{name}", item.title);
+  if (item.type === "trip.assigned") return t.notify.tripAssigned.replace("{name}", item.title);
+  if (item.type === "trip.done") return t.notify.tripDone.replace("{name}", item.title);
+  if (item.type === "stop.failed") return t.notify.stopFailed.replace("{name}", item.title);
+  if (item.type === "leave.request") return t.notify.leaveRequest.replace("{name}", item.title);
+  if (item.type === "leave.decided") return t.notify.leaveDecided.replace("{name}", item.title);
   return item.title;
 }
 

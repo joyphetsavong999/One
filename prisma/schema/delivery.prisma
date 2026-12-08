@@ -1,0 +1,114 @@
+// ── ຂົນສົ່ງ: ລົດ + ຄົນຂັບຂອງຮ້ານ (ໄລຍະ 3) ──
+
+model Vehicle {
+  id         String   @id @default(cuid())
+  plate      String   @unique // ທະບຽນລົດ ເຊັ່ນ ກຄ 1234
+  name       String // ເຊັ່ນ ລົດ 6 ລໍ້
+  capacityKg Decimal? @db.Decimal(12, 2) // ນ້ຳໜັກບັນທຸກສູງສຸດ
+  isActive   Boolean  @default(true)
+  note       String?
+  createdAt  DateTime @default(now())
+
+  trips DeliveryTrip[]
+  costs VehicleCost[]
+
+  @@map("vehicles")
+}
+
+enum VehicleCostType {
+  FUEL // ນ້ຳມັນ
+  REPAIR // ສ້ອມແປງ
+  OTHER
+}
+
+// ຄ່າໃຊ້ຈ່າຍລົດ → ລົງບັນຊີ Dr ຄ່າຂົນສົ່ງ (5301) / Cr ເງິນສົດ ຫຼື ທະນາຄານ
+model VehicleCost {
+  id        String          @id @default(cuid())
+  vehicleId String
+  tripId    String?
+  date      DateTime        @default(now())
+  type      VehicleCostType
+  amount    Decimal         @db.Decimal(16, 2)
+  method    PaymentMethod   @default(CASH)
+  note      String?
+  userId    String
+  createdAt DateTime        @default(now())
+
+  vehicle Vehicle       @relation(fields: [vehicleId], references: [id])
+  trip    DeliveryTrip? @relation(fields: [tripId], references: [id])
+  user    User          @relation(fields: [userId], references: [id])
+
+  @@index([vehicleId, date])
+  @@map("vehicle_costs")
+}
+
+enum TripStatus {
+  PLANNED // ຈັດຖ້ຽວແລ້ວ ລໍຖ້າອອກ
+  IN_PROGRESS // ຄົນຂັບກົດອອກເດີນທາງ
+  DONE // ທຸກຈຸດສົ່ງແລ້ວ / ບໍ່ສຳເລັດ
+  CANCELLED
+}
+
+model DeliveryTrip {
+  id          String     @id @default(cuid())
+  code        String     @unique // DLV-20261209-001
+  vehicleId   String
+  driverId    String // User ທີ່ເປັນຄົນຂັບ
+  date        DateTime // ວັນທີອອກສົ່ງ
+  status      TripStatus @default(PLANNED)
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  note        String?
+  createdById String
+  createdAt   DateTime   @default(now())
+
+  vehicle   Vehicle        @relation(fields: [vehicleId], references: [id])
+  driver    User           @relation("TripDriver", fields: [driverId], references: [id])
+  createdBy User           @relation("TripCreator", fields: [createdById], references: [id])
+  stops     DeliveryStop[]
+  costs     VehicleCost[]
+
+  @@index([driverId, status])
+  @@index([date])
+  @@map("delivery_trips")
+}
+
+enum StopStatus {
+  PENDING
+  DELIVERED
+  FAILED // ສົ່ງບໍ່ສຳເລັດ → ບິນກັບໄປລໍຖ້າຈັດສົ່ງ
+}
+
+// 1 ຈຸດສົ່ງ = 1 ບິນ
+model DeliveryStop {
+  id           String     @id @default(cuid())
+  tripId       String
+  saleId       String
+  seq          Int // ລຳດັບຈຸດສົ່ງ
+  status       StopStatus @default(PENDING)
+  receiverName String?
+  note         String?
+  doneAt       DateTime?
+
+  trip   DeliveryTrip   @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  sale   Sale           @relation(fields: [saleId], references: [id])
+  proofs DeliveryProof[]
+
+  @@index([saleId])
+  @@index([tripId, seq])
+  @@map("delivery_stops")
+}
+
+// ຮູບຫຼັກຖານການສົ່ງ (ເກັບໃນ DB ຕິດ backup — ຫຍໍ້ຮູບຝັ່ງ browser ກ່ອນສົ່ງ)
+model DeliveryProof {
+  id        String   @id @default(cuid())
+  stopId    String
+  mimeType  String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  stop DeliveryStop @relation(fields: [stopId], references: [id], onDelete: Cascade)
+
+  @@map("delivery_proofs")
+}

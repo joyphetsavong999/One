@@ -39,6 +39,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
+  Smartphone,
   Truck,
   UserCog,
   Users,
@@ -147,8 +148,13 @@ export const APPS: AppDef[] = [
     icon: Route,
     color: "#1F5F8B",
     phase: 3,
-    ready: false,
-    items: [{ href: "/delivery", labelKey: "comingSoon", icon: Route, exact: true }],
+    ready: true,
+    items: [
+      { href: "/delivery", labelKey: "deliveryBoard", icon: ClipboardList, mobile: true, exact: true },
+      { href: "/delivery/trips", labelKey: "trips", icon: Route, mobile: true },
+      { href: "/delivery/driver", labelKey: "driverApp", icon: Smartphone, level: "EDIT", mobile: true },
+      { href: "/delivery/vehicles", labelKey: "vehicles", icon: Truck },
+    ],
   },
   {
     key: "accounting",

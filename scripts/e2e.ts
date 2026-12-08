@@ -76,6 +76,16 @@ async function callAction(name: string, arg: unknown): Promise<string> {
   return await res.text();
 }
 
+/** server action ທີ່ຮັບ FormData (ຄືກັບ React encodeReply: field "_1_<key>" + root "0" = ["$K1"]) */
+async function callActionForm(name: string, fields: Record<string, string | Blob>): Promise<string> {
+  const { id, path } = findAction(name);
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) fd.append(`_1_${k}`, v);
+  fd.append("0", JSON.stringify(["$K1"]));
+  const res = await fetch(`${BASE}${path}`, { method: "POST", headers: { "Next-Action": id, cookie }, body: fd });
+  return await res.text();
+}
+
 // ── assertions ──
 let passed = 0;
 let failed = 0;
@@ -365,6 +375,41 @@ async function main() {
   const otherAfter = await prisma.product.findMany({ where: { id: { in: otherBefore.map((x) => x.id) } }, select: { id: true, stockQty: true } });
   check("สินค้าที่ไม่ได้นับ ไม่ถูกแตะ", otherBefore.every((b) => near(Number(otherAfter.find((a) => a.id === b.id)!.stockQty), Number(b.stockQty))));
 
+  // ── 14. ขนส่ง: รถ → จัดเที่ยว 2 บิล → ส่งแล้ว (+รูป) / ส่งไม่ได้ → เที่ยวจบ + ค่าน้ำมัน ──
+  console.log("\n14. delivery");
+  await callAction("saveVehicle", { plate: "E2E-1", name: "E2E ລົດ", capacityKg: 1000, isActive: true });
+  const vehicle = await prisma.vehicle.findUniqueOrThrow({ where: { plate: "E2E-1" } });
+  for (const addr of ["E2E ບ້ານ ກ", "E2E ບ້ານ ຂ"]) {
+    await callAction("createSale", {
+      customerId: null, discount: 0, shipAddress: addr,
+      items: [{ productId: product.id, unitId: unit.id, qty: 1, unitPrice: 10000 }],
+      payments: [{ method: "CASH", currency: "LAK", amountReceived: 10000 }],
+    });
+  }
+  const dSales = await prisma.sale.findMany({ where: { shipAddress: { startsWith: "E2E ບ້ານ" } }, orderBy: { shipAddress: "asc" } });
+  check("บิลมีที่อยู่ → รอจัดส่ง", dSales.length === 2 && dSales.every((x) => x.deliveryStatus === "PENDING"));
+  await callAction("createTrip", { vehicleId: vehicle.id, driverId: admin.id, date: new Date().toISOString().slice(0, 10), saleIds: dSales.map((x) => x.id) });
+  const trip = await prisma.deliveryTrip.findFirstOrThrow({ where: { vehicleId: vehicle.id }, include: { stops: { orderBy: { seq: "asc" } } } });
+  check("เที่ยว PLANNED 2 จุด ตามลำดับ", trip.status === "PLANNED" && trip.stops.length === 2 && trip.stops[0].saleId === dSales[0].id);
+  const assigned = await prisma.notification.count({ where: { userId: admin.id, type: "trip.assigned", title: trip.code } });
+  check("แจ้งเตือนคนขับ", assigned === 1);
+  const dup = await callAction("createTrip", { vehicleId: vehicle.id, driverId: admin.id, date: new Date().toISOString().slice(0, 10), saleIds: [dSales[0].id] });
+  check("บิลที่อยู่ในเที่ยวแล้ว จัดซ้ำไม่ได้", dup.includes("ໂຫຼດໜ້າໃໝ່"));
+  const png = new Blob([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64")], { type: "image/png" });
+  const dres = await callActionForm("deliverStop", { stopId: trip.stops[0].id, receiverName: "E2E ຜູ້ຮັບ", photo: new File([png], "p.png", { type: "image/png" }) });
+  if (process.env.DEBUG) console.log(dres.slice(0, 400));
+  const st1 = await prisma.deliveryStop.findUniqueOrThrow({ where: { id: trip.stops[0].id }, include: { proofs: true } });
+  const ds1 = await prisma.sale.findUniqueOrThrow({ where: { id: dSales[0].id } });
+  check("ส่งแล้ว + รูปหลักฐาน + บิล DELIVERED", st1.status === "DELIVERED" && st1.proofs.length === 1 && ds1.deliveryStatus === "DELIVERED" && !!ds1.deliveredAt);
+  await callAction("failStop", { stopId: trip.stops[1].id, reason: "E2E ບໍ່ມີຄົນຢູ່" });
+  const trip2 = await prisma.deliveryTrip.findUniqueOrThrow({ where: { id: trip.id } });
+  const ds2 = await prisma.sale.findUniqueOrThrow({ where: { id: dSales[1].id } });
+  check("ส่งไม่ได้ → บิลกลับไปรอส่ง, เที่ยว DONE", ds2.deliveryStatus === "PENDING" && trip2.status === "DONE" && !!trip2.finishedAt);
+  await callAction("addVehicleCost", { vehicleId: vehicle.id, tripId: trip.id, date: new Date().toISOString().slice(0, 10), type: "FUEL", amount: 50000, method: "CASH" });
+  const vc = await prisma.vehicleCost.findFirstOrThrow({ where: { vehicleId: vehicle.id } });
+  const vcJe = await prisma.journalEntry.findFirst({ where: { refType: "vehicleCost", refId: vc.id }, include: { lines: { include: { account: true } } } });
+  check("ค่าน้ำมัน → ลงบัญชี Dr 5301", !!vcJe && vcJe.lines.some((l) => l.account.code === "5301" && near(Number(l.debit), 50000)));
+
   // ── 10. ปิดกะ: นับได้เท่ากับที่ระบบคิด → ผลต่าง 0 ──
   if (e2eOpenedShift) {
     console.log("\n10. closeShift");
@@ -406,11 +451,13 @@ async function main() {
   const net = (code: string) =>
     Math.round(entries.flatMap((e) => e.lines).filter((l) => l.account.code === code).reduce((s, l) => s + Number(l.debit) - Number(l.credit), 0) * 100) / 100;
   check("เจ้าหนี้ = รับ 400,000 − จ่าย 100,000", near(net("2101"), -300000), `got ${net("2101")}`);
-  check("ลบค่าใช้จ่าย → กลับรายการ (สุทธิ 0)", near(net("5301"), 0) && refs("expense", exp.id) === 2);
+  const expNet = entries.filter((e) => e.refType === "expense" && e.refId === exp.id).flatMap((e) => e.lines).reduce((s, l) => s + Number(l.debit) - Number(l.credit), 0);
+  check("ลบค่าใช้จ่าย → กลับรายการ (2 รายการ หักล้างกัน)", near(expNet, 0) && refs("expense", exp.id) === 2);
   const all = await prisma.journalLine.aggregate({ _sum: { debit: true, credit: true } });
   check("งบทดลองทั้งระบบสมดุล", near(Number(all._sum.debit ?? 0), Number(all._sum.credit ?? 0)));
 
   // ── ledger สมดุล: balance ล่าสุดต้องเท่า stockQty ──
+  p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
   const lastMove = await prisma.stockMovement.findFirstOrThrow({
     where: { productId: product.id }, orderBy: { createdAt: "desc" },
   });
@@ -425,6 +472,16 @@ async function main() {
     })
   ).map((x) => x.id);
   await prisma.auditLog.deleteMany({ where: { refId: { in: [...saleIds, product.id, ...(e2eOpenedShift && shift ? [shift.id] : [])] } } });
+  const e2eTrips = await prisma.deliveryTrip.findMany({ where: { vehicle: { plate: "E2E-1" } }, select: { id: true, code: true } });
+  await prisma.notification.deleteMany({ where: { OR: [{ title: { in: e2eTrips.map((x) => x.code) } }, { type: "stop.failed", createdAt: { gte: t0 } }] } });
+  await prisma.auditLog.deleteMany({ where: { refId: { in: e2eTrips.map((x) => x.id) } } });
+  await prisma.vehicleCost.deleteMany({ where: { vehicle: { plate: "E2E-1" } } });
+  await prisma.deliveryTrip.deleteMany({ where: { id: { in: e2eTrips.map((x) => x.id) } } });
+  const e2eVehicle = await prisma.vehicle.findUnique({ where: { plate: "E2E-1" } });
+  if (e2eVehicle) {
+    await prisma.auditLog.deleteMany({ where: { refId: e2eVehicle.id } });
+    await prisma.vehicle.delete({ where: { id: e2eVehicle.id } });
+  }
   await prisma.payment.deleteMany({ where: { saleId: { in: saleIds } } });
   const soIds = (await prisma.salesOrder.findMany({ where: { customerId: customer.id }, select: { id: true } })).map((x) => x.id);
   await prisma.auditLog.deleteMany({ where: { refId: { in: soIds } } });

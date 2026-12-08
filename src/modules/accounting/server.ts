@@ -105,3 +105,4 @@ export {
   stockAdjustLines,
   supplierPaymentLines,
 } from "@/modules/accounting/lib/journal";
+export { ACC } from "@/modules/accounting/lib/accounts";

@@ -32,6 +32,9 @@ model User {
   journalEntries    JournalEntry[]
   supplierPayments  SupplierPayment[]
   approvedPurchases Purchase[] @relation("PurchaseApprover")
+  drivenTrips       DeliveryTrip[] @relation("TripDriver")
+  createdTrips      DeliveryTrip[] @relation("TripCreator")
+  vehicleCosts      VehicleCost[]
 
   sales          Sale[]
   purchases      Purchase[]

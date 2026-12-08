@@ -78,6 +78,7 @@ model Sale {
   items       SaleItem[]
   payments    Payment[]
   printedDocs PrintedDoc[]
+  deliveryStops DeliveryStop[]
 
   @@index([createdAt])
   @@index([customerId, paymentStatus])

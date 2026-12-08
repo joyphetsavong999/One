@@ -63,4 +63,14 @@ export type NotifyType =
   | "shift.diff"
   | "po.pending"
   | "po.toReceive"
-  | "pr.new";
+  | "pr.new"
+  | "trip.assigned"
+  | "trip.done"
+  | "stop.failed"
+  | "leave.request"
+  | "leave.decided";
+
+/** ແຈ້ງເຕືອນຫາຄົນດຽວ (ເຊັ່ນ ຄົນຂັບທີ່ຖືກມອບຖ້ຽວ, ຜູ້ຂໍລາພັກ) */
+export async function notifyUser(db: Db, n: { userId: string; app: AppKey; type: NotifyType; subject: string; link?: string }) {
+  await db.notification.create({ data: { userId: n.userId, app: n.app, type: n.type, title: n.subject, link: n.link ?? null } });
+}
