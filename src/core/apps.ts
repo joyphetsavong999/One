@@ -2,6 +2,8 @@
 // ແຕ່ລະເມນູກຳນົດລະດັບສິດຂັ້ນຕ່ຳໃນແອັບນັ້ນ (VIEW/EDIT/MANAGE). ສິດຈິງມາຈາກ core/access/permissions.ts
 import {
   Archive,
+  TriangleAlert,
+  ListChecks,
   Scale,
   PackageCheck,
   Lightbulb,
@@ -128,6 +130,9 @@ export const APPS: AppDef[] = [
     items: [
       { href: "/warehouse/stock", labelKey: "stock", icon: Warehouse, mobile: true },
       { href: "/warehouse/receiving", labelKey: "receiving", icon: PackageCheck, mobile: true },
+      { href: "/warehouse/counts", labelKey: "counts", icon: ListChecks, mobile: true },
+      { href: "/warehouse/picking", labelKey: "picking", icon: ClipboardCheck },
+      { href: "/warehouse/alerts", labelKey: "alerts", icon: TriangleAlert, mobile: true },
     ],
   },
   {

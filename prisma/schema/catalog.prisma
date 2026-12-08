@@ -62,6 +62,7 @@ model Product {
   salesOrderItems SalesOrderItem[]
   purchaseRequestItems PurchaseRequestItem[]
   supplierPrices SupplierPrice[]
+  stockCountItems StockCountItem[]
 
   @@index([categoryId])
   @@index([name])

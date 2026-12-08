@@ -28,6 +28,7 @@ model User {
   cashShifts    CashShift[]
   salesOrders   SalesOrder[]
   purchaseRequests  PurchaseRequest[]
+  stockCounts       StockCount[]
   approvedPurchases Purchase[] @relation("PurchaseApprover")
 
   sales          Sale[]

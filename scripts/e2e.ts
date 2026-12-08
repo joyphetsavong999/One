@@ -348,6 +348,22 @@ async function main() {
   p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
   check("ยกเลิก SO → ปล่อยจอง ขายหน้าร้านได้ (stock 11)", near(Number(p.stockQty), 11), `got ${p.stockQty}`);
 
+  // ── 12. นับสต็อก: นับได้น้อยกว่า 2 → โพสต์ → ปรับเฉพาะรายการที่นับ ──
+  console.log("\n12. stock count");
+  const before12 = Number((await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).stockQty);
+  await callAction("startStockCount", { note: "E2E COUNT", categoryId: cat.id });
+  const sc = await prisma.stockCount.findFirstOrThrow({ where: { note: "E2E COUNT" }, include: { items: true } });
+  const scItem = sc.items.find((i) => i.productId === product.id)!;
+  check("snapshot ระบบ = สต็อกตอนเริ่ม", !!scItem && near(Number(scItem.systemQty), before12));
+  await callAction("saveCountedQty", { countId: sc.id, entries: [{ itemId: scItem.id, countedQty: before12 - 2 }] });
+  const otherBefore = await prisma.product.findMany({ where: { id: { in: sc.items.filter((i) => i.productId !== product.id).map((i) => i.productId) } }, select: { id: true, stockQty: true } });
+  await callAction("postStockCount", sc.id);
+  p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
+  const sc2 = await prisma.stockCount.findUniqueOrThrow({ where: { id: sc.id } });
+  check(`โพสต์ → stock ${before12 - 2} + POSTED`, near(Number(p.stockQty), before12 - 2) && sc2.status === "POSTED", `got ${p.stockQty}`);
+  const otherAfter = await prisma.product.findMany({ where: { id: { in: otherBefore.map((x) => x.id) } }, select: { id: true, stockQty: true } });
+  check("สินค้าที่ไม่ได้นับ ไม่ถูกแตะ", otherBefore.every((b) => near(Number(otherAfter.find((a) => a.id === b.id)!.stockQty), Number(b.stockQty))));
+
   // ── 10. ปิดกะ: นับได้เท่ากับที่ระบบคิด → ผลต่าง 0 ──
   if (e2eOpenedShift) {
     console.log("\n10. closeShift");
@@ -397,6 +413,9 @@ async function main() {
   await prisma.purchaseItem.deleteMany({ where: { productId: product.id } });
   await prisma.purchase.deleteMany({ where: { supplierId: supplier.id } });
   await prisma.purchaseRequest.deleteMany({ where: { id: { in: e2ePrs.map((x) => x.id) } } });
+  const e2eCounts = await prisma.stockCount.findMany({ where: { note: "E2E COUNT" }, select: { id: true } });
+  await prisma.auditLog.deleteMany({ where: { refId: { in: e2eCounts.map((x) => x.id) } } });
+  await prisma.stockCount.deleteMany({ where: { id: { in: e2eCounts.map((x) => x.id) } } });
   await prisma.product.delete({ where: { id: product.id } });
   await prisma.customer.delete({ where: { id: customer.id } });
   await prisma.supplier.delete({ where: { id: supplier.id } });

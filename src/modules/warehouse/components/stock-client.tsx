@@ -38,6 +38,8 @@ import { useT } from "@/core/i18n/client";
 
 type StockProduct = PickerProduct & {
   minStock: string;
+  /** ຈອງໂດຍໃບສັ່ງຂາຍ (ຫົວໜ່ວຍຖານ) */
+  reserved: number;
   category: { name: string };
 };
 
@@ -221,6 +223,12 @@ export function StockClient({
                         {low && <TriangleAlert className="size-3.5 text-amber-500" />}
                         {formatQty(p.stockQty)} {p.baseUnit.name}
                       </span>
+                      {p.reserved > 0 && (
+                        <span className="block text-xs text-muted-foreground">
+                          {t.stockExtra.reserved} {formatQty(p.reserved)} · {t.stockExtra.available}{" "}
+                          {formatQty(Number(p.stockQty) - p.reserved)}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="hidden text-right md:table-cell">
                       {formatQty(p.minStock)}
