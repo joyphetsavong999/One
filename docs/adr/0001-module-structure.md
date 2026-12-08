@@ -65,3 +65,13 @@ prisma/schema/        schema ແຍກຕາມ domain, base.prisma = generator 
   ຕົວຢ່າງ: ລາຍການສິນຄ້າທີ່ໃຊ້ຮ່ວມ `omit` ຕົ້ນທຶນ; ລາຍງານເປັນ 0 ກຳໄລ ຖ້າບໍ່ມີ `exec.viewProfit`.
 - ການກະທຳສຳຄັນ ບັນທຶກ `audit()` ໃນ transaction ດຽວກັນກັບການປ່ຽນແປງ.
 - ເຫດການທີ່ຄວນແຈ້ງເຕືອນ ເອີ້ນ `notify()` ໃນ transaction ດຽວກັນ; ຂໍ້ຄວາມແປຕາມ `type` ຕອນສະແດງ.
+
+## ສະຖານະຫຼັງໄລຍະ 1–5 (2026-12-10)
+
+- module ໃໝ່: `accounting` (server.ts = `postJournal`, `reverseRef`, ຕົວສ້າງແຖວບັນຊີ, `ACC`), `delivery`, `hr`, `manual`.
+  ທຸກ module ທີ່ມີເຫດການເງິນ ລົງບັນຊີຜ່ານ `@/modules/accounting/server` ເທົ່ານັ້ນ — ບໍ່ຂຽນ `journal_entries` ເອງ.
+- `nextEmployeeCode` ຍ້າຍໄປ `core/employee-code.ts` ເພາະ `access` ແລະ `hr` ໃຊ້ຮ່ວມ (module ຫ້າມ import `lib/` ຂອງກັນ).
+- `exec` ອ່ານຂໍ້ມູນຂ້າມແອັບດ້ວຍ Prisma ໂດຍກົງ (ອ່ານຢ່າງດຽວ, ບໍ່ມີ business logic) ສຳລັບ dashboard ແລະຕົວເລກໃນ launcher.
+- ແອັບທີ່ທຸກຄົນເປີດໄດ້ ກຳນົດດ້ວຍ `everyone: true` ໃນ `core/apps.ts` (ຕອນນີ້ມີແຕ່ຄູ່ມື).
+- ຄູ່ມືເກັບເປັນ Markdown ໃນ `modules/manual/content.ts` (ພາສາລາວ) render ດ້ວຍ renderer ຂະໜາດນ້ອຍ ບໍ່ໃຊ້ HTML ດິບ.
+- server action ທີ່ຮັບໄຟລ໌ (ຮູບຫຼັກຖານການສົ່ງ, ໃບບິນຜູ້ສະໜອງ) ຮັບ `FormData`, ຫຍໍ້ຮູບຝັ່ງ browser ກ່ອນ (`core/compress-image.ts`) ແລະເກັບໃນ DB ເພື່ອຕິດ backup.
