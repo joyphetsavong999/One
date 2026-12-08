@@ -79,6 +79,12 @@ export const zh: Dict = {
     comingSoonPhase: "开发中 · 第 {phase} 阶段",
   },
 
+  shell: {
+    userMenu: "用户菜单",
+    language: "语言",
+    themeToggle: "切换深色 / 浅色模式",
+  },
+
   tier: {
     label: "价格等级",
     RETAIL: "零售",

@@ -79,6 +79,12 @@ export const en: Dict = {
     comingSoonPhase: "Coming soon · Phase {phase}",
   },
 
+  shell: {
+    userMenu: "User menu",
+    language: "Language",
+    themeToggle: "Toggle dark / light mode",
+  },
+
   tier: {
     label: "Price tier",
     RETAIL: "Retail",

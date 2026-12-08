@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useT } from "@/core/i18n/client";
+// ໜ້າ login ເປັນພາສາລາວສະເໝີ (ບໍ່ມີປຸ່ມປ່ຽນພາສາ) — ພາສາທີ່ເລືອກໃຊ້ຫຼັງເຂົ້າລະບົບ
+import { t } from "@/core/i18n/lo";
 
 export function LoginForm() {
-  const t = useT();
   const [errorMessage, formAction, isPending] = useActionState(
     authenticate,
     undefined
