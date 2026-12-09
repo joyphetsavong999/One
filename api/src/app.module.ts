@@ -9,9 +9,10 @@ import { AccountingModule } from "./accounting/accounting.module";
 import { AccessModule } from "./access/access.module";
 import { MasterModule } from "./master/master.module";
 import { PurchasingModule } from "./purchasing/purchasing.module";
+import { WarehouseModule } from "./warehouse/warehouse.module";
 
 @Module({
-  imports: [CoreModule, DeliveryModule, HrModule, AccountingModule, AccessModule, MasterModule, PurchasingModule],
+  imports: [CoreModule, DeliveryModule, HrModule, AccountingModule, AccessModule, MasterModule, PurchasingModule, WarehouseModule],
   controllers: [HealthController],
   // ທຸກ route ຕ້ອງ login (ຍົກເວັ້ນທີ່ໝາຍ @Public) ແລະກວດສິດແອັບຕາມ @RequireApp
   providers: [{ provide: APP_GUARD, useClass: SessionGuard }],

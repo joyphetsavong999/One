@@ -6,7 +6,7 @@
 ## Tech stack
 
 - **Next.js 16** (App Router) + React 19 + TypeScript — ໜ້າຈໍ + BFF
-- **NestJS 11** (`api/`) — ຫຼັງບ້ານ (ຍ້າຍແລ້ວ: ຂົນສົ່ງ, HR, ບັນຊີ, ຈັດການສິດ, ຂໍ້ມູນຮ່ວມ, ຈັດຊື້), ຟັງແຕ່ `127.0.0.1:4000` — ເບິ່ງ [ADR 0002](docs/adr/0002-nestjs-backend.md)
+- **NestJS 11** (`api/`) — ຫຼັງບ້ານ (ຍ້າຍແລ້ວ: ຂົນສົ່ງ, HR, ບັນຊີ, ຈັດການສິດ, ຂໍ້ມູນຮ່ວມ, ຈັດຊື້, ສາງ), ຟັງແຕ່ `127.0.0.1:4000` — ເບິ່ງ [ADR 0002](docs/adr/0002-nestjs-backend.md)
 - **PostgreSQL** (Supabase) + **Prisma 7**
 - **Tailwind CSS v4 + shadcn/ui** — UI components อยู่ที่ `src/components/ui/`
 - **NextAuth v5** — login ด้วย **รหัสพนักงาน** (เช่น `E-001`) + รหัสผ่าน (username เดิมยังใช้ได้ช่วงเปลี่ยนผ่าน);
@@ -78,7 +78,7 @@ npx tsx scripts/import-prices.ts
 ## โครงสร้างสำคัญ
 
 ```
-api/src/<app>/      NestJS: controller (@RequireApp) + service — ຫຼັງບ້ານຂອງແອັບທີ່ຍ້າຍແລ້ວ (delivery, hr, accounting, access, master, purchasing)
+api/src/<app>/      NestJS: controller (@RequireApp) + service — ຫຼັງບ້ານຂອງແອັບທີ່ຍ້າຍແລ້ວ (delivery, hr, accounting, access, master, purchasing, warehouse)
 packages/domain/    ໂຄດຮ່ວມ web + api: Prisma client, ສິດ, audit, notify, ລົງບັນຊີ, read model
 src/app/            routing ເທົ່ານັ້ນ: (app) ໜ້າໃນລະບົບ, (print) ໜ້າພິມ, (auth) login, api
 src/modules/<app>/  ໂຄດຂອງແຕ່ລະແອັບ: actions/ (server actions, ກວດ requireApp ທຸກຕົວ), queries/ (ອ່ານຂໍ້ມູນໃຫ້ page),

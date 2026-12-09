@@ -1,6 +1,5 @@
 import { auth } from "@/core/auth/auth";
 import { canApp } from "@/core/access/permissions";
-import { serialize } from "@/core/db/serialize";
 import { getT } from "@/core/i18n/server";
 import { listStockCounts } from "@/modules/warehouse/queries";
 import { listCategories } from "@/modules/master/server";
@@ -17,7 +16,7 @@ export default async function CountsPage() {
     <div className="space-y-4">
       <h1 className="text-xl font-bold">{t.stockExtra.countTitle}</h1>
       <CountsClient
-        counts={serialize(counts)}
+        counts={counts}
         categories={categories.map((c) => ({ id: c.id, name: c.name }))}
         canEdit={canApp(session!.user.access, "warehouse", "EDIT")}
       />
