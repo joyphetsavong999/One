@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post } from "@nestjs/common";
 import { getLowStock, getPickingData, getStockCount, getStockPageData, listStockCounts } from "@one/domain/warehouse/queries";
+import { listCategories } from "@one/domain/master/queries";
 import { PrismaService } from "../core/prisma.service";
 import { CurrentUser, RequireApp } from "../core/auth/decorators";
 import type { ApiUser } from "../core/auth/session.guard";
@@ -32,6 +33,13 @@ export class WarehouseController {
     const c = await getStockCount(this.prisma, id);
     if (!c) throw new NotFoundException();
     return c;
+  }
+
+  /** ໝວດສິນຄ້າ (ເລືອກນັບສະຕັອກເທື່ອລະໝວດ) */
+  @Get("categories")
+  @RequireApp("warehouse", "VIEW")
+  categories() {
+    return listCategories(this.prisma);
   }
 
   @Get("picking")

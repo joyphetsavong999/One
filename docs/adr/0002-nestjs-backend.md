@@ -1,6 +1,6 @@
 # ADR 0002: ຫຼັງບ້ານ NestJS (ຍ້າຍເທື່ອລະແອັບ)
 
-- ສະຖານະ: ກຳລັງຍ້າຍ. **ຍ້າຍແລ້ວ:** ຂົນສົ່ງ, HR, ບັນຊີ, ຈັດການສິດ, ຂໍ້ມູນຮ່ວມ, ຈັດຊື້, ສາງ, ຂາຍສົ່ງ, ຂາຍໜ້າຮ້ານ + ການຂາຍ (ລວມໜ້າພິມເອກະສານ). ເຫຼືອ exec ແລະສ່ວນກາງບາງສ່ວນ (ໜ້າຫຼັກ, ແຈ້ງເຕືອນ, ຮູບໂລໂກ້/QR/ຟອນ, login) ທີ່ຍັງອ່ານ DB ຈາກ Next.
+- ສະຖານະ: **ຍ້າຍຄົບແລ້ວ** ທັງ 11 ແອັບ ແລະສ່ວນກາງ (login, ແຈ້ງເຕືອນ, ການຕັ້ງຄ່າ/ຮູບຮ້ານ, launcher). Next ບໍ່ເຊື່ອມຕໍ່ຖານຂໍ້ມູນອີກແລ້ວ: ທຸກການອ່ານ/ຂຽນ DB ຢູ່ api.
 - ວັນທີ: 2026-12-09
 
 ## ບໍລິບົດ
@@ -31,8 +31,11 @@ Browser ──► Next.js (ໜ້າຈໍ + BFF) ──HTTP 127.0.0.1──► 
    - signature ຄືເດີມ, ແລະ `revalidatePath` ຍັງຢູ່ຝັ່ງ Next.
    - api ຕອບ 401/403 → BFF throw ຄືກັບ `requireApp()` ເດີມ.
 3. **Login ດຽວກັນ:**
-   - Next (Auth.js) ຍັງເປັນຜູ້ login. BFF ສົ່ງ cookie session ຕໍ່ໃຫ້ api.
-   - `SessionGuard` ຂອງ api ຖອດລະຫັດ cookie ດ້ວຍ `getToken()` ຂອງ `@auth/core/jwt` ແລະ `AUTH_SECRET` ໂຕດຽວກັນ (ຮັບ Bearer ໄດ້ນຳ).
+   - Next (Auth.js) ຍັງເປັນເຈົ້າຂອງ session (cookie). ການກວດລະຫັດຜ່ານຢູ່ api: `authorize()` ເອີ້ນ `POST /auth/login`
+     (`@Public`, ມີລັອກເມື່ອຜິດຫຼາຍຄັ້ງ, ບັນທຶກ LoginLog, ແຈ້ງເຕືອນເມື່ອຜິດ 5 ຄັ້ງ). api ຟັງແຕ່ 127.0.0.1 ຈຶ່ງມີແຕ່ Next ທີ່ເອີ້ນໄດ້.
+   - jwt callback ຂອງ Next ເອີ້ນ `GET /auth/me` ທຸກ request ໂດຍເຂົ້າລະຫັດ token ເປັນ Bearer (ບໍ່ອີງ `cookies()`
+     ເພາະ callback ຖືກເອີ້ນໃນ proxy ດ້ວຍ). 401 → ອອກຈາກລະບົບ.
+   - BFF ສົ່ງ cookie session ຕໍ່ໃຫ້ api. `SessionGuard` ຂອງ api ຖອດລະຫັດ cookie (ຫຼື Bearer) ດ້ວຍ `getToken()` ຂອງ `@auth/core/jwt` ແລະ `AUTH_SECRET` ໂຕດຽວກັນ.
    - ຈາກນັ້ນອ່ານຜູ້ໃຊ້ + ສິດໃໝ່ຈາກ DB ທຸກ request ແລະກວດ `tokenVersion`. ຜົນ: ຖອນສິດ ຫຼືບັງຄັບອອກ ມີຜົນທັນທີ.
    - `@RequireApp(app, level)` ໃຊ້ແທນ `requireApp()`, `@RequireAnyApp([app, level], …)` ໃຊ້ແທນ `requireAnyApp()` (ເຊັ່ນ ຮັບເຄື່ອງ: ສາງ ຫຼື ຈັດຊື້), ແລະ `@RequireOwner()` ໃຊ້ແທນ `requireOwner()`. ທຸກ route ຕ້ອງ login ຍົກເວັ້ນ `@Public()`.
 4. **`packages/domain`: ໂຄດທີ່ສອງຝັ່ງໃຊ້ຮ່ວມ** (ບໍ່ຂຶ້ນກັບ Next ຫຼື Nest):
@@ -46,8 +49,10 @@ Browser ──► Next.js (ໜ້າຈໍ + BFF) ──HTTP 127.0.0.1──► 
    - purchasing: po, orders (ສ້າງ PO), queries, schemas · master: pickers (ຕົວເລືອກສິນຄ້າ/ລູກຄ້າ) · warehouse: stock, costing, count, queries, schemas · sales: reserved (ຈຳນວນທີ່ໃບສັ່ງຂາຍຈອງ), record (recordSale — ບັນທຶກບິນ), schema, inputs, documents (ຂໍ້ມູນພິມ) · retail: shift, summary, queries · wholesale: order, queries, schemas
    - access: queries, schemas · master: queries, schemas · settings (ການຕັ້ງຄ່າຮ້ານ) · apps (`APP_KEYS`)
 
-   ທຸກຟັງຊັນຮັບ `db`/`tx` ເປັນ argument (ບໍ່ມີ prisma ໂຕ global). web ເອີ້ນຜ່ານ alias `@one/domain/*`.
-   ໄຟລ໌ເດີມໃນ `src/core/*` ເຫຼືອເປັນ re-export, ສະນັ້ນ import ຂອງແອັບອື່ນບໍ່ປ່ຽນ.
+   - exec: queries (ພາບລວມ, ລາຍງານ, ຕົວເລກ launcher) · notifications · access: login-rate-limit
+
+   ທຸກຟັງຊັນຮັບ `db`/`tx` ເປັນ argument (ບໍ່ມີ prisma ໂຕ global). web ໃຊ້ພຽງ type ແລະຟັງຊັນລ້ວນ (ຄິດໄລ່, schema)
+   ຜ່ານ alias `@one/domain/*` — ບໍ່ມີ `src/core/db/prisma.ts` ອີກແລ້ວ.
 5. **api ເປັນຜູ້ຕັດສິນວ່າໃຜເຫັນຫຍັງ:**
    - ເງິນເດືອນສົ່ງອອກສະເພາະຜູ້ມີສິດ MANAGE.
    - ລົງເວລາ ແລະລາພັກຂອງຄົນອື່ນ ເຫັນສະເພາະຜູ້ມີສິດ MANAGE.

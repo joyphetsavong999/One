@@ -4,9 +4,8 @@ import { auth } from "@/core/auth/auth";
 import { appEntryHref, appsFor } from "@/core/apps";
 import { getT } from "@/core/i18n/server";
 import { getSettings } from "@/core/settings";
-import { prisma } from "@/core/db/prisma";
 import { ShopLogo } from "@/components/shared/shop-logo";
-import { getAppCounts } from "@/modules/exec/queries";
+import { getAppCounts, getUnreadByApp } from "@/modules/exec/queries";
 
 const COUNT_LABEL = {
   retail: "countRetail",
@@ -21,13 +20,13 @@ const COUNT_LABEL = {
 // header ມີແຕ່ໂລໂກ້ + ຊື່ຮ້ານ (ກະດິ່ງ, dark/light, ເມນູຜູ້ໃຊ້ ຢູ່ໃນ header ຂອງແຕ່ລະແອັບ)
 export default async function LauncherPage() {
   const session = await auth();
-  const { id: userId, name, access } = session!.user;
+  const { name, access } = session!.user;
   const [t, settings, unreadByApp] = await Promise.all([
     getT(),
     getSettings(),
-    prisma.notification.groupBy({ by: ["app"], where: { userId, readAt: null }, _count: true }),
+    getUnreadByApp(),
   ]);
-  const unread = new Map(unreadByApp.map((r) => [r.app, r._count]));
+  const unread = new Map(Object.entries(unreadByApp));
   const apps = appsFor(access);
   const counts = await getAppCounts(apps.map((a) => a.key));
 

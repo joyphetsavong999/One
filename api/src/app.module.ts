@@ -13,9 +13,13 @@ import { WarehouseModule } from "./warehouse/warehouse.module";
 import { WholesaleModule } from "./wholesale/wholesale.module";
 import { SalesModule } from "./sales/sales.module";
 import { RetailModule } from "./retail/retail.module";
+import { AuthModule } from "./auth/auth.module";
+import { ShopModule } from "./shop/shop.module";
+import { NotificationsModule } from "./notifications/notifications.module";
+import { ExecModule } from "./exec/exec.module";
 
 @Module({
-  imports: [CoreModule, DeliveryModule, HrModule, AccountingModule, AccessModule, MasterModule, PurchasingModule, WarehouseModule, WholesaleModule, SalesModule, RetailModule],
+  imports: [CoreModule, DeliveryModule, HrModule, AccountingModule, AccessModule, MasterModule, PurchasingModule, WarehouseModule, WholesaleModule, SalesModule, RetailModule, AuthModule, ShopModule, NotificationsModule, ExecModule],
   controllers: [HealthController],
   // ທຸກ route ຕ້ອງ login (ຍົກເວັ້ນທີ່ໝາຍ @Public) ແລະກວດສິດແອັບຕາມ @RequireApp
   providers: [{ provide: APP_GUARD, useClass: SessionGuard }],

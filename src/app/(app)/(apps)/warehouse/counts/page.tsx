@@ -1,8 +1,7 @@
 import { auth } from "@/core/auth/auth";
 import { canApp } from "@/core/access/permissions";
 import { getT } from "@/core/i18n/server";
-import { listStockCounts } from "@/modules/warehouse/queries";
-import { listCategories } from "@/modules/master/server";
+import { listCategories, listStockCounts } from "@/modules/warehouse/queries";
 import { CountsClient } from "@/modules/warehouse/components/counts-client";
 
 export async function generateMetadata() {

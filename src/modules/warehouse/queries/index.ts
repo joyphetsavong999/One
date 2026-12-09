@@ -7,6 +7,8 @@ import type { LowStockRows, PickingData, StockCountDetail, StockCountRows, Stock
 
 export const getStockPageData = () => apiGet<Serialized<StockPage>>("/warehouse/stock");
 export const listStockCounts = () => apiGet<Serialized<StockCountRows>>("/warehouse/counts");
+/** ໝວດສິນຄ້າ (ເລືອກນັບສະຕັອກເທື່ອລະໝວດ) */
+export const listCategories = () => apiGet<{ id: string; name: string }[]>("/warehouse/categories");
 export const getPickingData = () => apiGet<Serialized<PickingData>>("/warehouse/picking");
 /** ສິນຄ້າໃກ້ໝົດ (ສະຕັອກ < ຈຸດສັ່ງຊື້) ພ້ອມຈຳນວນທີ່ຖືກຈອງ */
 export const getLowStock = () => apiGet<LowStockRows>("/warehouse/low-stock");

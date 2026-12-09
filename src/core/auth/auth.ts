@@ -1,15 +1,11 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import bcrypt from "bcryptjs";
-import { prisma } from "@/core/db/prisma";
+import { encode } from "next-auth/jwt";
 import authConfig from "@/core/auth/auth.config";
-import { findUserIdByLogin, loadAuthUser } from "@/core/access/load";
-import { notify } from "@/core/notify";
-import {
-  isLoginLocked,
-  recordLoginFail,
-  recordLoginSuccess,
-} from "@/core/auth/login-rate-limit";
+import { API_URL } from "@/core/api-client";
+import type { Access } from "@/core/access/permissions";
+
+// web ເປັນເຈົ້າຂອງ session (Auth.js). ການກວດລະຫັດຜ່ານ + ອ່ານສິດຈາກ DB ຢູ່ api (api/src/auth)
 
 /** IP ຂອງຜູ້ໃຊ້ (ຖ້າຢູ່ຫຼັງ proxy ເອົາຈາກ header) — ໃຊ້ບັນທຶກ LoginLog ເທົ່ານັ້ນ */
 function clientIp(request: Request | undefined): string | null {
@@ -23,60 +19,43 @@ function clientIp(request: Request | undefined): string | null {
   );
 }
 
-async function logLogin(
-  codeTried: string,
-  userId: string | null,
-  success: boolean,
-  request: Request | undefined
-) {
-  await prisma.loginLog
-    .create({
-      data: {
-        codeTried: codeTried.slice(0, 100),
-        userId,
-        success,
-        ip: clientIp(request),
-        userAgent: request?.headers.get("user-agent")?.slice(0, 300) ?? null,
-      },
-    })
-    .catch(() => {}); // ບັນທຶກບໍ່ໄດ້ ບໍ່ຄວນກັນການ login
-}
+type FreshUser = {
+  id: string;
+  name: string;
+  role: "OWNER" | "ADMIN" | "STAFF";
+  username: string;
+  employeeCode: string | null;
+  access: Access;
+};
 
-/** ລະຫັດດຽວກັນ login ຜິດຄົບ 5 ຄັ້ງໃນ 15 ນາທີ → ແຈ້ງເຕືອນຜູ້ດູແລ (ສິດ MANAGE ໃນແອັບຈັດການສິດ) */
-const FAILED_ALERT_AT = 5;
-async function alertRepeatedFailures(login: string) {
-  try {
-    const since = new Date(Date.now() - 15 * 60 * 1000);
-    const fails = await prisma.loginLog.count({
-      where: { codeTried: login.slice(0, 100), success: false, createdAt: { gte: since } },
-    });
-    if (fails === FAILED_ALERT_AT) {
-      await notify(prisma, {
-        app: "access",
-        level: "MANAGE",
-        type: "login.failed",
-        subject: login.slice(0, 100),
-        link: "/access/login-history?failed=1",
-      });
-    }
-  } catch {
-    // ແຈ້ງເຕືອນບໍ່ໄດ້ ບໍ່ຄວນກະທົບການ login
-  }
+/**
+ * ຜູ້ໃຊ້ + ສິດປັດຈຸບັນຈາກ api. token ຖືກສົ່ງເປັນ Bearer (ເຂົ້າລະຫັດແບບດຽວກັບ cookie)
+ * → ບໍ່ອີງ cookies() (jwt callback ຖືກເອີ້ນໃນ proxy ດ້ວຍ). 401 = ຕ້ອງອອກຈາກລະບົບ
+ */
+async function fetchFreshUser(id: string, tokenVersion: number): Promise<FreshUser | null> {
+  const bearer = await encode({
+    token: { sub: id, id, tokenVersion },
+    secret: process.env.AUTH_SECRET!,
+    salt: "authjs.session-token",
+    maxAge: 60,
+  });
+  const res = await fetch(`${API_URL}/auth/me`, { headers: { authorization: `Bearer ${bearer}` }, cache: "no-store" });
+  if (res.status === 401) return null;
+  if (!res.ok) throw new Error(`API ${res.status}`);
+  return (await res.json()) as FreshUser;
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   callbacks: {
     ...authConfig.callbacks,
-    // ທຸກ request: ອ່ານສິດ + tokenVersion ໃໝ່ຈາກ DB
+    // ທຸກ request: ອ່ານສິດ + tokenVersion ໃໝ່ຈາກ DB (ຜ່ານ api)
     //  → ຖອນສິດ / ປິດບັນຊີ / ລາອອກ / ບັງຄັບອອກ ມີຜົນທັນທີ (return null = ອອກຈາກລະບົບ)
     async jwt(params) {
       const token = await authConfig.callbacks.jwt(params);
       if (params.user || !token?.id) return token;
-      const fresh = await loadAuthUser({ id: token.id });
-      if (!fresh || !fresh.canLogin || fresh.tokenVersion !== (token.tokenVersion ?? 0)) {
-        return null;
-      }
+      const fresh = await fetchFreshUser(token.id as string, (token.tokenVersion as number | undefined) ?? 0);
+      if (!fresh) return null;
       token.name = fresh.name;
       token.role = fresh.role;
       token.username = fresh.username;
@@ -95,35 +74,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const login = (credentials?.username as string | undefined)?.trim();
         const password = credentials?.password as string | undefined;
         if (!login || !password) return null;
-
-        // ກັນເດົາລະຫັດຜ່ານ: ຖ້າຜິດຫຼາຍຄັ້ງ → ລັອກຊົ່ວຄາວ
-        const key = login.toLowerCase();
-        if (isLoginLocked(key)) {
-          await logLogin(login, null, false, request);
-          return null;
-        }
-
-        const userId = await findUserIdByLogin(login);
-        const user = userId ? await loadAuthUser({ id: userId }) : null;
-        const ok =
-          !!user && user.canLogin && (await bcrypt.compare(password, user.passwordHash));
-        await logLogin(login, user?.id ?? null, ok, request);
-        if (!user || !ok) {
-          recordLoginFail(key);
-          await alertRepeatedFailures(login);
-          return null;
-        }
-
-        recordLoginSuccess(key);
-        return {
-          id: user.id,
-          name: user.name,
-          role: user.role,
-          username: user.username,
-          employeeCode: user.employeeCode,
-          tokenVersion: user.tokenVersion,
-          access: user.access,
-        };
+        // api ກວດລະຫັດຜ່ານ, ລັອກເມື່ອຜິດຫຼາຍຄັ້ງ, ບັນທຶກ LoginLog ແລະແຈ້ງເຕືອນ
+        const res = await fetch(`${API_URL}/auth/login`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ login, password, ip: clientIp(request), userAgent: request?.headers.get("user-agent") ?? null }),
+          cache: "no-store",
+        });
+        if (!res.ok) return null;
+        const r = (await res.json()) as { ok: boolean; user?: FreshUser & { tokenVersion: number } };
+        return r.ok && r.user ? r.user : null;
       },
     }),
   ],

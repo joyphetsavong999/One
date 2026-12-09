@@ -6,7 +6,7 @@
 ## Tech stack
 
 - **Next.js 16** (App Router) + React 19 + TypeScript — ໜ້າຈໍ + BFF
-- **NestJS 11** (`api/`) — ຫຼັງບ້ານ (ຍ້າຍແລ້ວ: ຂົນສົ່ງ, HR, ບັນຊີ, ຈັດການສິດ, ຂໍ້ມູນຮ່ວມ, ຈັດຊື້, ສາງ, ຂາຍສົ່ງ, ຂາຍໜ້າຮ້ານ, ການຂາຍ), ຟັງແຕ່ `127.0.0.1:4000` — ເບິ່ງ [ADR 0002](docs/adr/0002-nestjs-backend.md)
+- **NestJS 11** (`api/`) — ຫຼັງບ້ານຂອງທຸກແອັບ (ອ່ານ/ຂຽນ DB ຢູ່ນີ້ບ່ອນດຽວ), ຟັງແຕ່ `127.0.0.1:4000` — ເບິ່ງ [ADR 0002](docs/adr/0002-nestjs-backend.md)
 - **PostgreSQL** (Supabase) + **Prisma 7**
 - **Tailwind CSS v4 + shadcn/ui** — UI components อยู่ที่ `src/components/ui/`
 - **NextAuth v5** — login ด้วย **รหัสพนักงาน** (เช่น `E-001`) + รหัสผ่าน (username เดิมยังใช้ได้ช่วงเปลี่ยนผ่าน);
@@ -78,14 +78,13 @@ npx tsx scripts/import-prices.ts
 ## โครงสร้างสำคัญ
 
 ```
-api/src/<app>/      NestJS: controller (@RequireApp) + service — ຫຼັງບ້ານຂອງແອັບທີ່ຍ້າຍແລ້ວ (delivery, hr, accounting, access, master, purchasing, warehouse, wholesale, retail, sales)
+api/src/<app>/      NestJS: controller (@RequireApp) + service — ຫຼັງບ້ານທັງໝົດ (11 ແອັບ + auth, shop, notifications)
 packages/domain/    ໂຄດຮ່ວມ web + api: Prisma client, ສິດ, audit, notify, ລົງບັນຊີ, read model
 src/app/            routing ເທົ່ານັ້ນ: (app) ໜ້າໃນລະບົບ, (print) ໜ້າພິມ, (auth) login, api
-src/modules/<app>/  ໂຄດຂອງແຕ່ລະແອັບ: actions/ (server actions, ກວດ requireApp ທຸກຕົວ), queries/ (ອ່ານຂໍ້ມູນໃຫ້ page),
-                    components/, lib/ (+ test), server.ts (API ຝັ່ງ server ໃຫ້ module ອື່ນ ເຊັ່ນ warehouse.moveStock)
+src/modules/<app>/  ໂຄດໜ້າຈໍຂອງແຕ່ລະແອັບ: actions/ + queries/ (ໂຕກາງ BFF ເອີ້ນ api), components/, lib/
                     sales = domain ຮ່ວມຂອງການຂາຍ (ໃຊ້ໂດຍ retail + wholesale)
-src/core/           ໃຊ້ຮ່ວມ: auth/, access/ (ສິດ + guard), db/ (prisma), i18n/ (4 ພາສາ), apps.ts (11 ແອັບ),
-                    audit.ts, notify.ts, settings, currency, codes
+src/core/           ໃຊ້ຮ່ວມ: auth/ (Auth.js — ກວດລະຫັດຜ່ານຜ່ານ api), access/ (ສິດ + guard), api-client.ts (BFF),
+                    db/serialize (type), i18n/ (4 ພາສາ), apps.ts (11 ແອັບ), settings, currency
 src/components/     ui/ (shadcn), shell/ (header, sidebar), shared/ (product-picker…)
 prisma/schema/      schema ແຍກຕາມ domain (*.prisma) · prisma/migrations · prisma/seed/
 scripts/            import-prices, e2e (ຂາຍ→ບັນຊີ→ຂົນສົ່ງ→HR), backup

@@ -1,7 +1,8 @@
-import { prisma } from "@/core/db/prisma";
-import * as domain from "@one/domain/settings";
+import "server-only";
+import { apiGet } from "@/core/api-client";
+import type { ShopSettings } from "@one/domain/settings";
 
-// ໂຕຈິງຢູ່ packages/domain — ບ່ອນນີ້ຜູກກັບ prisma ຂອງ web (ໃຊ້ໃນໜ້າພິມ, launcher, manifest …)
+// ການຕັ້ງຄ່າຮ້ານຈາກ api (login ແລ້ວ) — ໃຊ້ໃນໜ້າພິມ, launcher
 export type { ShopSettings } from "@one/domain/settings";
-export const getSettings = () => domain.getSettings(prisma);
-export const getExchangeRates = () => domain.getExchangeRates(prisma);
+export const getSettings = () => apiGet<ShopSettings>("/shop/settings");
+export const getExchangeRates = () => apiGet<{ THB: number; USD: number }>("/shop/rates");
