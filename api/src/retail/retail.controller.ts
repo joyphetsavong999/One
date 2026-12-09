@@ -8,6 +8,8 @@ import { CurrentUser, RequireApp } from "../core/auth/decorators";
 import type { ApiUser } from "../core/auth/session.guard";
 import { SalesService } from "../sales/sales.service";
 import { ShiftsService } from "./shifts.service";
+import { HeldService } from "./held.service";
+import { listHeldBills } from "@one/domain/retail/held";
 
 const withId = (body: unknown, key: string, id: string) => ({ ...(typeof body === "object" && body ? body : {}), [key]: id });
 
@@ -17,7 +19,8 @@ export class RetailController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly shifts: ShiftsService,
-    private readonly sales: SalesService
+    private readonly sales: SalesService,
+    private readonly held: HeldService
   ) {}
 
   // ── ອ່ານ ──
@@ -72,6 +75,13 @@ export class RetailController {
     });
   }
 
+  /** ບິນທີ່ພັກໄວ້ (ທຸກແຄຊເຊຍເຫັນ) */
+  @Get("held")
+  @RequireApp("retail", "VIEW")
+  heldBills() {
+    return listHeldBills(this.prisma);
+  }
+
   // ── ຂຽນ ──
   @Post("sales")
   @HttpCode(200)
@@ -92,5 +102,28 @@ export class RetailController {
   @RequireApp("retail", "EDIT")
   closeShift(@CurrentUser() user: ApiUser, @Param("id") id: string, @Body() body: unknown) {
     return this.shifts.close(user, withId(body, "shiftId", id));
+  }
+
+  // ── ບິນທີ່ພັກ ──
+  @Post("held")
+  @HttpCode(200)
+  @RequireApp("retail", "EDIT")
+  hold(@CurrentUser() user: ApiUser, @Body() body: unknown) {
+    return this.held.hold(user, body);
+  }
+
+  @Post("held/:id/resume")
+  @HttpCode(200)
+  @RequireApp("retail", "EDIT")
+  resume(@CurrentUser() user: ApiUser, @Param("id") id: string) {
+    return this.held.resume(user, id);
+  }
+
+  /** ຄົນທີ່ພັກ ຫຼື MANAGE (ກວດໃນ service) */
+  @Post("held/:id/discard")
+  @HttpCode(200)
+  @RequireApp("retail", "EDIT")
+  discard(@CurrentUser() user: ApiUser, @Param("id") id: string) {
+    return this.held.discard(user, id);
   }
 }

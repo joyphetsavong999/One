@@ -1,3 +1,5 @@
+import { auth } from "@/core/auth/auth";
+import { canApp } from "@/core/access/permissions";
 import { getT } from "@/core/i18n/server";
 import { getMyOpenShift, getPosPageData } from "@/modules/retail/queries";
 import { OpenShiftForm } from "@/modules/retail/components/open-shift-form";
@@ -17,7 +19,10 @@ export default async function PosPage({
   // ຕ້ອງເປີດກະກ່ອນຂາຍ
   if (!(await getMyOpenShift())) return <OpenShiftForm />;
 
-  const { products, categories, customers, rates, hotIds, initialQuote } = await getPosPageData(quoteId);
+  const [{ products, categories, customers, rates, hotIds, initialQuote, heldCount }, session] = await Promise.all([
+    getPosPageData(quoteId),
+    auth(),
+  ]);
 
   return (
     <PosClient
@@ -27,6 +32,9 @@ export default async function PosPage({
       rates={rates}
       hotIds={hotIds}
       initialQuote={initialQuote}
+      heldCount={heldCount}
+      currentUserId={session!.user.id}
+      canManage={canApp(session!.user.access, "retail", "MANAGE")}
     />
   );
 }

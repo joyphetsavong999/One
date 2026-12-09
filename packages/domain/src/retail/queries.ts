@@ -5,6 +5,7 @@ import { listActiveProductsWithUnits, listCustomerOptions } from "../master/pick
 import { listCategories } from "../master/queries";
 import { reservedByProduct } from "../sales/reserved";
 import { computeShiftSummary, getOpenShift } from "./shift";
+import { countHeldBills } from "./held";
 
 // read model ຂອງແອັບຂາຍໜ້າຮ້ານ — api ເອີ້ນ, web ໃຊ້ type
 
@@ -100,13 +101,13 @@ export async function getPosPageData(db: Db, quoteId: string | undefined) {
   }
 
   // ສະຕັອກທີ່ສະແດງ/ກວດໃນ POS = ພ້ອມຂາຍ (ຫັກສ່ວນທີ່ໃບສັ່ງຂາຍຈອງໄວ້)
-  const reserved = await reservedByProduct(db);
+  const [reserved, heldCount] = await Promise.all([reservedByProduct(db), countHeldBills(db)]);
   const sellable = products.map((p) =>
     reserved.has(p.id)
       ? { ...p, stockQty: new Prisma.Decimal((Number(p.stockQty) - reserved.get(p.id)!).toFixed(4)) }
       : p
   );
-  return { products: sellable, categories, customers, rates, hotIds, initialQuote };
+  return { products: sellable, categories, customers, rates, hotIds, initialQuote, heldCount };
 }
 
 /** ເອກະສານທີ່ພິມ (ສຳເນົາ) — ກັ່ນຕອງຕາມບິນຂາຍ / ໃບສະເໜີລາຄາ */
@@ -133,7 +134,7 @@ export function listPrintedDocs(db: Db, filter: "SALE" | "QUOTE" | null) {
 
 /** ໜ້າກະເງິນສົດ: ກະທີ່ເປີດຢູ່ຂອງຂ້ອຍ (+ ສະຫຼຸບສົດ) ແລະປະຫວັດກະ (ທຸກຄົນ ຖ້າເປັນຜູ້ຈັດການ) */
 export async function getShiftsPageData(db: Db, userId: string, seeAll: boolean) {
-  const [open, history] = await Promise.all([
+  const [open, history, myHeldCount] = await Promise.all([
     getOpenShift(db, userId),
     db.cashShift.findMany({
       where: seeAll ? {} : { userId },
@@ -141,6 +142,8 @@ export async function getShiftsPageData(db: Db, userId: string, seeAll: boolean)
       orderBy: { openedAt: "desc" },
       take: 100,
     }),
+    // ບິນທີ່ຂ້ອຍພັກໄວ້ — ເຕືອນຕອນປິດກະ (ບໍ່ຫ້າມປິດ)
+    countHeldBills(db, userId),
   ]);
   const openSummary = open ? await computeShiftSummary(db, open) : null;
   // ກະເປີດຂອງຄົນອື່ນ (ຜູ້ຈັດການປິດແທນໄດ້): ຄິດຍອດສົດໃຫ້
@@ -149,7 +152,7 @@ export async function getShiftsPageData(db: Db, userId: string, seeAll: boolean)
       .filter((h) => h.status === "OPEN" && h.userId !== userId)
       .map(async (h) => ({ id: h.id, summary: await computeShiftSummary(db, h) }))
   );
-  return { open, openSummary, history, othersOpen: Object.fromEntries(others.map((o) => [o.id, o.summary])) };
+  return { open, openSummary, history, othersOpen: Object.fromEntries(others.map((o) => [o.id, o.summary])), myHeldCount };
 }
 
 export type SalesHistoryRows = Awaited<ReturnType<typeof listSalesHistory>>;

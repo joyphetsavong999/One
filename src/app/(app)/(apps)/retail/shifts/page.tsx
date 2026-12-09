@@ -12,7 +12,7 @@ export async function generateMetadata() {
 export default async function ShiftsPage() {
   const [t, session] = await Promise.all([getT(), auth()]);
   const canManage = canApp(session!.user.access, "retail", "MANAGE");
-  const { open, openSummary, history, othersOpen } = await getShiftsPageData();
+  const { open, openSummary, history, othersOpen, myHeldCount } = await getShiftsPageData();
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">{t.shift.title}</h1>
@@ -22,6 +22,7 @@ export default async function ShiftsPage() {
         history={history}
         othersOpen={othersOpen}
         canManage={canManage}
+        myHeldCount={myHeldCount}
       />
     </div>
   );

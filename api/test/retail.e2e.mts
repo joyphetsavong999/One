@@ -86,6 +86,7 @@ after(async () => {
     await db.query(`DELETE FROM products WHERE id = $1`, [productId]);
     await db.query(`DELETE FROM categories WHERE id = $1`, [categoryId]);
     await db.query(`DELETE FROM customers WHERE id = $1`, [customerId]);
+    await db.query(`DELETE FROM held_bills WHERE "userId" = ANY($1)`, [testUsers]);
     await db.query(`DELETE FROM users WHERE id = ANY($1)`, [testUsers]);
   } finally {
     await db.end();
@@ -306,5 +307,96 @@ describe("ລາຍງານປະຈຳວັນ", () => {
     assert.ok(r.staffOptions.some((s) => s.id === cashierId));
     const mine = await api.json<Report>("GET", `/retail/report?date=${today}&userId=${mgrId}`, { cookie: mgr });
     assert.equal(mine.money.refund.cashLak, -2000);
+  });
+});
+
+describe("ພັກບິນ / ເອີ້ນຄືນ", () => {
+  // ຕົວເລກເປັນ string ຄືກັບ state ຂອງ POS — ເອີ້ນຄືນຕ້ອງໄດ້ຄ່າເດີມທຸກຕົວອັກສອນ
+  const payload = () => ({
+    lines: [{ productId, unitId: baseUnitId, qty: "2", unitPrice: "2000", extraQty: "1", weightActual: "" }],
+    customerId,
+    customerName: "",
+    discount: "500",
+    shipAddress: TAG,
+    shipPhone: "",
+    transport: "",
+    vehicleNo: "",
+    deliveryDate: "",
+    quoteId: null,
+  });
+  const hold = (cookie: string, over: Record<string, unknown> = {}) =>
+    api.json<{ ok: boolean; id?: string; error?: string }>("POST", "/retail/held", {
+      cookie,
+      json: { label: TAG, customerName: TAG, total: 5500, payload: payload(), ...over },
+    });
+  type Held = { id: string; label: string; customerName: string; itemCount: number; total: string; userId: string; user: { name: string } };
+  let a = "";
+  let b = "";
+
+  it("ສິດ: ບໍ່ມີສິດແອັບ → 403; ຂາຍສົ່ງ EDIT ພັກບໍ່ໄດ້", async () => {
+    assert.equal((await api.call("GET", "/retail/held", { cookie: outsider })).status, 403);
+    assert.equal((await api.call("POST", "/retail/held", { cookie: ws, json: {} })).status, 403);
+    assert.equal((await api.call("POST", "/retail/held/x/resume", { cookie: outsider })).status, 403);
+  });
+
+  it("ບໍ່ມີກະເປີດ → ພັກບໍ່ໄດ້; ຂໍ້ມູນຜິດ → ປະຕິເສດ", async () => {
+    assert.deepEqual(await hold(mgr), { ok: false, error: "ກະລຸນາເປີດກະກ່ອນ" });
+    for (const bad of [
+      { payload: { ...payload(), lines: [] } },
+      { payload: { ...payload(), lines: [{ productId, unitId: baseUnitId, qty: "0", unitPrice: "1" }] } },
+      { payload: { ...payload(), lines: [{ productId, unitId: baseUnitId, qty: "abc", unitPrice: "1" }] } },
+      { total: -1 },
+      { label: "x".repeat(61) },
+    ]) {
+      assert.deepEqual(await hold(cashier, bad), { ok: false, error: "ຂໍ້ມູນບິນບໍ່ຖືກຕ້ອງ" }, JSON.stringify(bad).slice(0, 80));
+    }
+  });
+
+  it("ພັກ → ເຫັນໃນລາຍການ (ທຸກຄົນ), ນັບໃນ POS + ໜ້າກະ, ສະຕັອກບໍ່ປ່ຽນ", async () => {
+    const before = await stock();
+    const r = await hold(cashier);
+    assert.equal(r.ok, true);
+    a = r.id!;
+    assert.deepEqual(await api.json("POST", "/retail/shifts", { cookie: mgr, json: { openingCash: 0 } }), { ok: true });
+    b = (await hold(mgr, { label: `${TAG}-b` })).id!;
+    assert.equal(await stock(), before);
+
+    const list = await api.json<Held[]>("GET", "/retail/held", { cookie: mgr });
+    const row = list.find((h) => h.id === a)!;
+    assert.deepEqual([row.label, row.customerName, row.itemCount, Number(row.total), row.userId, row.user.name], [TAG, TAG, 1, 5500, cashierId, "E2E cashier"]);
+    assert.equal("payload" in row, false);
+    assert.ok(list.some((h) => h.id === b));
+    assert.ok((await api.json<{ heldCount: number }>("GET", "/retail/pos", { cookie: cashier })).heldCount >= 2);
+    assert.equal((await api.json<{ myHeldCount: number }>("GET", "/retail/shifts", { cookie: cashier })).myHeldCount, 1);
+  });
+
+  it("ລຶບ: ແຄຊເຊຍລຶບບິນຂອງຄົນອື່ນບໍ່ໄດ້", async () => {
+    assert.deepEqual(await api.json("POST", `/retail/held/${b}/discard`, { cookie: cashier }), { ok: false, error: "ລຶບໄດ້ສະເພາະບິນທີ່ຕົນເອງພັກ" });
+  });
+
+  it("ເອີ້ນຄືນ (ຄົນອື່ນກໍໄດ້) → payload ຄືເດີມ, ບິນຫາຍ; ເອີ້ນຊ້ຳບໍ່ໄດ້", async () => {
+    const r = await api.json<{ ok: boolean; payload: unknown }>("POST", `/retail/held/${a}/resume`, { cookie: mgr });
+    assert.deepEqual(r, { ok: true, payload: payload() });
+    assert.equal(await num(`SELECT COUNT(*)::int AS v FROM held_bills WHERE id = $1`, [a]), 0);
+    assert.deepEqual(await api.json("POST", `/retail/held/${a}/resume`, { cookie: cashier }), { ok: false, error: "ບິນນີ້ຖືກເອີ້ນຄືນ ຫຼືລຶບແລ້ວ" });
+  });
+
+  it("2 ເຄື່ອງເອີ້ນບິນດຽວກັນພ້ອມກັນ → ໄດ້ເຄື່ອງດຽວ", async () => {
+    const c = (await hold(cashier)).id!;
+    const rs = await Promise.all([
+      api.json<{ ok: boolean }>("POST", `/retail/held/${c}/resume`, { cookie: cashier }),
+      api.json<{ ok: boolean }>("POST", `/retail/held/${c}/resume`, { cookie: mgr }),
+    ]);
+    assert.equal(rs.filter((x) => x.ok).length, 1);
+  });
+
+  it("ຜູ້ຈັດການລຶບໄດ້; ລຶບຊ້ຳບໍ່ໄດ້; audit ຄົບທຸກການກະທຳ", async () => {
+    assert.deepEqual(await api.json("POST", `/retail/held/${b}/discard`, { cookie: mgr }), { ok: true });
+    assert.deepEqual(await api.json("POST", `/retail/held/${b}/discard`, { cookie: mgr }), { ok: false, error: "ບິນນີ້ຖືກເອີ້ນຄືນ ຫຼືລຶບແລ້ວ" });
+    const rows = (await db.query(`SELECT action, "refId" FROM audit_logs WHERE "refType" = 'heldBill' AND "refId" = ANY($1) ORDER BY "createdAt"`, [[a, b]])).rows;
+    assert.deepEqual(
+      rows.map((x) => `${x.action}:${x.refId === a ? "a" : "b"}`),
+      ["held.create:a", "held.create:b", "held.resume:a", "held.discard:b"]
+    );
   });
 });

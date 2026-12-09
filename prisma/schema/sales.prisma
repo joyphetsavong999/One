@@ -168,6 +168,24 @@ model CashShift {
   @@map("cash_shifts")
 }
 
+// ບິນທີ່ພັກໄວ້ໃນ POS (ລູກຄ້າຍັງບໍ່ພ້ອມຈ່າຍ): ກະຕ່າທີ່ບັນທຶກໄວ້ ທຸກແຄຊເຊຍເອີ້ນຄືນໄດ້
+// ບໍ່ຈອງສະຕັອກ · ບໍ່ລົງບັນຊີ — ສະຕັອກ/ລາຄາ/ວົງເງິນ ຖືກກວດຕອນຂາຍຈິງ. ເອີ້ນຄືນ = ລຶບແຖວນີ້
+model HeldBill {
+  id           String   @id @default(cuid())
+  userId       String // ຄົນທີ່ພັກ
+  label        String? // ຊື່ສັ້ນໃຫ້ຈື່ໄດ້ ເຊັ່ນ "ລົດກະບະສີຂາວ"
+  customerName String? // ຊື່ລູກຄ້າ (ສະແດງໃນລາຍການ)
+  itemCount    Int
+  total        Decimal  @db.Decimal(16, 2) // ສະແດງເທົ່ານັ້ນ ບໍ່ໃຊ້ຄິດເງິນ
+  payload      Json // ກະຕ່າ: lines, customerId, discount, ຈັດສົ່ງ, quoteId (ກວດດ້ວຍ heldPayloadSchema)
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([createdAt])
+  @@map("held_bills")
+}
+
 model SaleItem {
   id        String  @id @default(cuid())
   saleId    String
