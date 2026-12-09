@@ -5,7 +5,8 @@
 
 ## Tech stack
 
-- **Next.js 16** (App Router) + React 19 + TypeScript
+- **Next.js 16** (App Router) + React 19 + TypeScript — ໜ້າຈໍ + BFF
+- **NestJS 11** (`api/`) — ຫຼັງບ້ານ (ນຳຮ່ອງ: ແອັບຂົນສົ່ງ), ຟັງແຕ່ `127.0.0.1:4000` — ເບິ່ງ [ADR 0002](docs/adr/0002-nestjs-backend.md)
 - **PostgreSQL** (Supabase) + **Prisma 7**
 - **Tailwind CSS v4 + shadcn/ui** — UI components อยู่ที่ `src/components/ui/`
 - **NextAuth v5** — login ด้วย **รหัสพนักงาน** (เช่น `E-001`) + รหัสผ่าน (username เดิมยังใช้ได้ช่วงเปลี่ยนผ่าน);
@@ -17,7 +18,7 @@
 npm install
 npx prisma migrate deploy   # สร้างตารางตาม migrations
 npx prisma db seed          # ผู้ใช้เริ่มต้น + หมวด/หน่วย + ตั้งค่าร้าน
-npm run dev                 # โหมดพัฒนา
+npm run dev                 # โหมดพัฒนา (web :3000 + api :4000 พร้อมกัน)
 ```
 
 ใช้งานจริงที่ร้าน (เร็วกว่า dev หลายเท่า):
@@ -26,10 +27,12 @@ npm run dev                 # โหมดพัฒนา
 npm run build && npm start
 ```
 
+ຕ້ອງແລ່ນທັງ 2 process (web + api) — `npm start` ແລ່ນໃຫ້ທັງສອງ; ທີ່ຮ້ານແນະນຳໃຫ້ຄຸມດ້ວຍ PM2/systemd ເພື່ອໃຫ້ເປີດຄືນເອງ.
+
 เครื่องอื่นในวง LAN เปิด `http://<IP เครื่องรัน>:3000` ได้เลย
 
 ตั้งค่าใน `.env` (ไม่ commit): `DATABASE_URL` (pooler :6543), `DIRECT_URL` (session :5432 —
-ใช้กับ migrate/backup), `AUTH_SECRET`
+ใช้กับ migrate/backup), `AUTH_SECRET` (api ໃຊ້ຄ່າດຽວກັນ), `API_URL` (ຄ່າເລີ່ມຕົ້ນ `http://127.0.0.1:4000`), `API_PORT`
 
 ผู้ใช้เริ่มต้นจาก seed: รหัสพนักงาน `E-000` (หรือ `admin`) / `admin123` — **เปลี่ยนรหัสก่อนใช้จริง**
 
@@ -75,6 +78,8 @@ npx tsx scripts/import-prices.ts
 ## โครงสร้างสำคัญ
 
 ```
+api/src/<app>/      NestJS: controller (@RequireApp) + service — ຫຼັງບ້ານຂອງແອັບທີ່ຍ້າຍແລ້ວ (delivery)
+packages/domain/    ໂຄດຮ່ວມ web + api: Prisma client, ສິດ, audit, notify, ລົງບັນຊີ, read model
 src/app/            routing ເທົ່ານັ້ນ: (app) ໜ້າໃນລະບົບ, (print) ໜ້າພິມ, (auth) login, api
 src/modules/<app>/  ໂຄດຂອງແຕ່ລະແອັບ: actions/ (server actions, ກວດ requireApp ທຸກຕົວ), queries/ (ອ່ານຂໍ້ມູນໃຫ້ page),
                     components/, lib/ (+ test), server.ts (API ຝັ່ງ server ໃຫ້ module ອື່ນ ເຊັ່ນ warehouse.moveStock)

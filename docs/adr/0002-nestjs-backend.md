@@ -1,0 +1,60 @@
+# ADR 0002: ຫຼັງບ້ານ NestJS (ນຳຮ່ອງ: ແອັບຂົນສົ່ງ)
+
+- ສະຖານະ: ນຳຮ່ອງ. ແອັບຂົນສົ່ງຍ້າຍແລ້ວ, ອີກ 10 ແອັບຍັງເປັນ server actions ຂອງ Next.
+- ວັນທີ: 2026-12-09
+
+## ບໍລິບົດ
+
+ກ່ອນໜ້ານີ້ ວຽກຫຼັງບ້ານທັງໝົດຢູ່ໃນ Next.js (Server Actions + queries ໃນ `src/modules/*`).
+ເຈົ້າຂອງໂປຣເຈັກຕັດສິນໃຫ້ຫຼັງບ້ານໃຊ້ **NestJS** ເພື່ອໃຫ້ມີ API ແທ້. API ນີ້ຈະຮອງຮັບແອັບມືຖື
+ແລະລະບົບພາຍນອກໃນອະນາຄົດ, ແລະແຍກໜ້າທີ່ຂອງໜ້າຈໍອອກຈາກຫຼັງບ້ານ.
+
+ເງື່ອນໄຂ:
+- ໃຊ້ຖານຂໍ້ມູນ ແລະ Prisma schema ເດີມ
+- login ດຽວກັນ
+- ໜ້າຈໍ React ບໍ່ຕ້ອງແກ້
+- ຍ້າຍເທື່ອລະແອັບ ໂດຍທີ່ລະບົບທີ່ຮ້ານໃຊ້ຢູ່ບໍ່ສະດຸດ
+
+## ການຕັດສິນໃຈ
+
+```
+Browser ──► Next.js (ໜ້າຈໍ + BFF) ──HTTP 127.0.0.1──► NestJS (api/) ──Prisma──► PostgreSQL
+                       └────────── packages/domain (ໂຄດຮ່ວມ) ──────────┘
+```
+
+1. **`api/`: NestJS 11** ເປັນ npm workspace (`@one/api`).
+   - ຟັງຢູ່ `127.0.0.1:4000` (`API_PORT`, `API_HOST`). ບໍ່ເປີດສູ່ LAN ຫຼືອິນເຕີເນັດ.
+   - ແຕ່ລະແອັບເປັນ Nest module ໜຶ່ງ: `controller` + `service`.
+   - Build ດ້ວຍ Nest CLI (webpack): bundle ໂຄດຂອງ api + `packages/domain`, ສ່ວນ `node_modules` ເປັນ external.
+2. **Next ເປັນ BFF:**
+   - server actions/queries ຂອງແອັບທີ່ຍ້າຍແລ້ວ ກາຍເປັນໂຕເອີ້ນ api ບາງໆ (`src/core/api-client.ts`).
+   - signature ຄືເດີມ, ແລະ `revalidatePath` ຍັງຢູ່ຝັ່ງ Next.
+   - api ຕອບ 401/403 → BFF throw ຄືກັບ `requireApp()` ເດີມ.
+3. **Login ດຽວກັນ:**
+   - Next (Auth.js) ຍັງເປັນຜູ້ login. BFF ສົ່ງ cookie session ຕໍ່ໃຫ້ api.
+   - `SessionGuard` ຂອງ api ຖອດລະຫັດ cookie ດ້ວຍ `getToken()` ຂອງ `@auth/core/jwt` ແລະ `AUTH_SECRET` ໂຕດຽວກັນ (ຮັບ Bearer ໄດ້ນຳ).
+   - ຈາກນັ້ນອ່ານຜູ້ໃຊ້ + ສິດໃໝ່ຈາກ DB ທຸກ request ແລະກວດ `tokenVersion`. ຜົນ: ຖອນສິດ ຫຼືບັງຄັບອອກ ມີຜົນທັນທີ.
+   - `@RequireApp(app, level)` ໃຊ້ແທນ `requireApp()`. ທຸກ route ຕ້ອງ login ຍົກເວັ້ນ `@Public()`.
+4. **`packages/domain`: ໂຄດທີ່ສອງຝັ່ງໃຊ້ຮ່ວມ** (ບໍ່ຂຶ້ນກັບ Next ຫຼື Nest):
+   - Prisma client (generate ມາທີ່ນີ້, `moduleFormat = "cjs"`)
+   - permissions, access-load, audit, notify, codes
+   - accounting posting (`postJournal`)
+   - delivery: trip, queries (read model), schemas (Zod)
+
+   ທຸກຟັງຊັນຮັບ `db`/`tx` ເປັນ argument (ບໍ່ມີ prisma ໂຕ global). web ເອີ້ນຜ່ານ alias `@one/domain/*`.
+   ໄຟລ໌ເດີມໃນ `src/core/*` ເຫຼືອເປັນ re-export, ສະນັ້ນ import ຂອງແອັບອື່ນບໍ່ປ່ຽນ.
+5. **ຜົນຂອງ action** ເປັນ `{ ok, error }` (HTTP 200), ຄືກັບ `ActionResult` ເດີມ. ຂໍ້ຄວາມ error ເປັນພາສາລາວຄືເກົ່າ.
+6. **Migration ຍັງເປັນຂອງ root** (`prisma/`): schema ມີແຫຼ່ງດຽວ.
+
+## ຜົນທີ່ຕາມມາ
+
+- ຕ້ອງແລ່ນ 2 process: `npm run dev` ແລະ `npm start` ແລ່ນທັງສອງດ້ວຍ concurrently. ທີ່ຮ້ານໃຫ້ໃຊ້ PM2/systemd.
+- Transaction ທີ່ຂ້າມແອັບ (ເຊັ່ນ ຂາຍ → ສະຕັອກ → ບັນຊີ) ຕ້ອງຢູ່ຝັ່ງດຽວກັນ. ເມື່ອຍ້າຍ sales ຕ້ອງຍ້າຍ warehouse.moveStock ໄປ domain ພ້ອມກັນ.
+- ການເພີ່ມຊ່ອງຂໍ້ມູນ ຕ້ອງແກ້ schema (domain) + service (api), ສ່ວນ BFF ສ່ວນໃຫຍ່ບໍ່ຕ້ອງແກ້.
+
+## ການຍ້າຍແອັບຕໍ່ໄປ (ແບບດຽວກັນ)
+
+1. ຍ້າຍ read model + Zod schema ໄປ `packages/domain/src/<app>/`.
+2. ສ້າງ `api/src/<app>/` (module, controller ທີ່ມີ `@RequireApp`, service ທີ່ຍ້າຍ logic ມາ 1:1).
+3. ປ່ຽນ `src/modules/<app>/actions` ແລະ `queries` ເປັນໂຕເອີ້ນ api.
+4. ເພີ່ມ `api/test/<app>.e2e.mts` ແລະແລ່ນ `scripts/e2e.ts` ທັງໝົດ.
