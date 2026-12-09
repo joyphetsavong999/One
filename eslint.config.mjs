@@ -60,6 +60,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // api (NestJS): build output + webpack config ແບບ CommonJS
+    "api/dist/**",
+    "api/webpack.config.js",
+    "packages/domain/src/generated/**",
   ]),
 ]);
 

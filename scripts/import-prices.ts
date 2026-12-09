@@ -4,7 +4,7 @@
 // - เหล็กเส้น SD/SR ที่มีข้อมูล เส้น/ตัน + ราคา/ตัน → สร้างหน่วยขาย "ໂຕນ" ให้ด้วย
 import "dotenv/config";
 import * as XLSX from "xlsx";
-import { PrismaClient, Prisma } from "../src/generated/prisma/client";
+import { PrismaClient, Prisma } from "../packages/domain/src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });

@@ -49,18 +49,8 @@ import {
 import type { Dict } from "@/core/i18n/lo";
 import { canApp, type Access, type AccessLevel } from "@/core/access/permissions";
 
-export type AppKey =
-  | "exec"
-  | "retail"
-  | "wholesale"
-  | "purchasing"
-  | "warehouse"
-  | "delivery"
-  | "accounting"
-  | "hr"
-  | "master"
-  | "access"
-  | "manual";
+import type { AppKey } from "@one/domain/apps";
+export type { AppKey };
 
 export type MenuKey = keyof Dict["menu"];
 

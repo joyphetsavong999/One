@@ -19,6 +19,8 @@
       }
     ],
     "paths": {
+      "@/generated/prisma/*": ["./packages/domain/src/generated/prisma/*"],
+      "@one/domain/*": ["./packages/domain/src/*"],
       "@/*": ["./src/*"]
     }
   },
@@ -30,5 +32,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules"]
+  "exclude": ["node_modules", "api"]
 }

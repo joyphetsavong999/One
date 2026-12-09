@@ -1,12 +1,13 @@
 // E2E: เรียก server actions ผ่าน HTTP แบบเดียวกับเบราว์เซอร์ แล้วตรวจผลใน DB จริง
-// รัน: npm run build && npm start -- --port 3124 แล้ว npx tsx scripts/e2e.ts
+// รัน: npm run build && npm start (web :3000 + api :4000) แล้ว npx tsx scripts/e2e.ts
+//      (web พอร์ตอื่น: E2E_BASE=http://localhost:3124 npx tsx scripts/e2e.ts)
 // สร้าง/ลบข้อมูลทดสอบเองทั้งหมด (ปลอดภัยกับข้อมูลจริง)
 import "dotenv/config";
 import { readFileSync } from "fs";
-import { PrismaClient, Prisma } from "../src/generated/prisma/client";
+import { PrismaClient, Prisma } from "../packages/domain/src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 
-const BASE = "http://localhost:3124";
+const BASE = process.env.E2E_BASE ?? "http://localhost:3000";
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
 

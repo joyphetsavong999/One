@@ -1,17 +1,18 @@
-import { auth } from "@/core/auth/auth";
-import { canApp } from "@/core/access/permissions";
-import { prisma } from "@/core/db/prisma";
+import { API_URL } from "@/core/api-client";
 
-// ຮູບຫຼັກຖານການສົ່ງ — ຕ້ອງມີສິດໃນແອັບຂົນສົ່ງ
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await auth();
-  if (!session?.user || !canApp(session.user.access, "delivery", "VIEW")) {
-    return new Response("Forbidden", { status: 403 });
-  }
+// ຮູບຫຼັກຖານການສົ່ງ — ສົ່ງຕໍ່ໄປ api (ກວດ login + ສິດແອັບຂົນສົ່ງຢູ່ທີ່ api)
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const proof = await prisma.deliveryProof.findUnique({ where: { id } });
-  if (!proof) return new Response("Not found", { status: 404 });
-  return new Response(Buffer.from(proof.data), {
-    headers: { "Content-Type": proof.mimeType, "Cache-Control": "private, max-age=3600" },
+  const res = await fetch(`${API_URL}/delivery/proofs/${encodeURIComponent(id)}`, {
+    headers: { cookie: req.headers.get("cookie") ?? "" },
+    cache: "no-store",
+  });
+  if (res.status === 401 || res.status === 403) return new Response("Forbidden", { status: 403 });
+  if (!res.ok) return new Response("Not found", { status: 404 });
+  return new Response(res.body, {
+    headers: {
+      "Content-Type": res.headers.get("content-type") ?? "application/octet-stream",
+      "Cache-Control": "private, max-age=3600",
+    },
   });
 }
