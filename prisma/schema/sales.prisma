@@ -1,0 +1,295 @@
+// ── ລູກຄ້າ, ການຂາຍ, ການຊຳລະ, ໃບສະເໜີລາຄາ, ເອກະສານພິມ ──
+
+model Customer {
+  id          String    @id @default(cuid())
+  name        String
+  phone       String?
+  address     String?
+  taxId       String?
+  creditLimit Decimal   @default(0) @db.Decimal(16, 2) // ວົງເງິນເຄຣດິດ (0 = ສົດເທົ່ານັ້ນ)
+  priceTier   PriceTier @default(RETAIL) // ລະດັບລາຄາທີ່ໃຊ້ໃນ POS
+  note        String?
+  isActive    Boolean   @default(true)
+  sales       Sale[]
+  quotations  Quotation[]
+  salesOrders SalesOrder[]
+
+  @@index([phone])
+  @@map("customers")
+}
+
+enum SaleStatus {
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PAID
+  PARTIAL
+  UNPAID
+}
+
+enum DeliveryStatus {
+  NONE // ຮັບເອງທີ່ຮ້ານ / ບໍ່ຕ້ອງຈັດສົ່ງ
+  PENDING // ລໍຖ້າຈັດສົ່ງ
+  DELIVERED // ສົ່ງແລ້ວ
+}
+
+// ຊ່ອງທາງຂາຍ — ແຍກຍອດຂາຍໜ້າຮ້ານ / ຂາຍສົ່ງ
+enum SaleChannel {
+  RETAIL // ຂາຍໜ້າຮ້ານ (POS)
+  WHOLESALE // ຂາຍສົ່ງ (ລູກຄ້າລະດັບລາຄາສົ່ງ/ໂຄງການ, ໃບສັ່ງຂາຍ)
+}
+
+model Sale {
+  id            String        @id @default(cuid())
+  code          String        @unique // INV-20260711-001
+  customerId    String? // null = ລູກຄ້າທົ່ວໄປ
+  customerName  String? // ຊື່ລູກຄ້າພິມເອງ (ລູກຄ້າທົ່ວໄປທີ່ບໍ່ຢູ່ໃນລະບົບ) — ພິມລົງບິນ
+  userId        String
+  channel       SaleChannel   @default(RETAIL)
+  shiftId       String? // ກະເງິນສົດທີ່ຂາຍ (ບິນ POS)
+  salesOrderId  String? // ບິນທີ່ອອກຈາກໃບສັ່ງຂາຍ (ສົ່ງເປັນງວດໄດ້ຫຼາຍບິນ)
+  status        SaleStatus    @default(COMPLETED)
+  paymentStatus PaymentStatus @default(PAID)
+
+  subtotal   Decimal @db.Decimal(16, 2)
+  discount   Decimal @default(0) @db.Decimal(16, 2)
+  total      Decimal @db.Decimal(16, 2)
+  paidAmount Decimal @default(0) @db.Decimal(16, 2) // ຍອດຈ່າຍແລ້ວລວມ (LAK, cache ຈາກ payments)
+
+  // ຂໍ້ມູນຈັດສົ່ງ — ພິມລົງບິນຂາຍ/ໃບສົ່ງເຄື່ອງ
+  shipAddress String? // ທີ່ຢູ່ຈັດສົ່ງ
+  shipPhone   String? // ໂທລະສັບຜູ້ຮັບ
+  transport   String? // ລະບົບຂົນສົ່ງ
+  vehicleNo   String? // ທະບຽນລົດ
+
+  deliveryStatus DeliveryStatus @default(NONE) // ສະຖານະຈັດສົ່ງ
+  deliveryDate   DateTime? // ວັນນັດສົ່ງ/ນັດຮັບເຄື່ອງ
+  deliveredAt    DateTime? // ເວລາທີ່ຢືນຢັນວ່າສົ່ງແລ້ວ
+
+  note      String?
+  createdAt DateTime @default(now())
+
+  customer    Customer?    @relation(fields: [customerId], references: [id])
+  user        User         @relation(fields: [userId], references: [id])
+  shift       CashShift?   @relation(fields: [shiftId], references: [id])
+  salesOrder  SalesOrder?  @relation(fields: [salesOrderId], references: [id])
+  items       SaleItem[]
+  payments    Payment[]
+  printedDocs PrintedDoc[]
+  deliveryStops DeliveryStop[]
+
+  @@index([createdAt])
+  @@index([customerId, paymentStatus])
+  @@index([channel, createdAt])
+  @@map("sales")
+}
+
+enum SalesOrderStatus {
+  OPEN // ຢືນຢັນແລ້ວ ຈອງສະຕັອກ ລໍຖ້າສົ່ງ
+  PARTIAL // ສົ່ງ/ອອກບິນແລ້ວບາງສ່ວນ
+  DELIVERED // ສົ່ງຄົບ
+  CANCELLED
+}
+
+// ໃບສັ່ງຂາຍ (ຂາຍສົ່ງ): ຈອງສະຕັອກຕັ້ງແຕ່ຢືນຢັນ, ອອກບິນ/ສົ່ງເປັນງວດໄດ້
+// ສະຕັອກພ້ອມຂາຍ = stockQty − ຈຳນວນທີ່ຈອງໄວ້ (ໃບ OPEN/PARTIAL ສ່ວນທີ່ຍັງບໍ່ສົ່ງ)
+model SalesOrder {
+  id           String           @id @default(cuid())
+  code         String           @unique // SO-20261209-001
+  customerId   String
+  quotationId  String?          @unique // ສ້າງຈາກໃບສະເໜີລາຄາ
+  userId       String
+  status       SalesOrderStatus @default(OPEN)
+  subtotal     Decimal          @db.Decimal(16, 2)
+  discount     Decimal          @default(0) @db.Decimal(16, 2)
+  total        Decimal          @db.Decimal(16, 2)
+  shipAddress  String?
+  shipPhone    String?
+  transport    String?
+  deliveryDate DateTime?
+  note         String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  customer  Customer         @relation(fields: [customerId], references: [id])
+  quotation Quotation?       @relation(fields: [quotationId], references: [id])
+  user      User             @relation(fields: [userId], references: [id])
+  items     SalesOrderItem[]
+  sales     Sale[]
+
+  @@index([status, createdAt])
+  @@map("sales_orders")
+}
+
+model SalesOrderItem {
+  id           String  @id @default(cuid())
+  orderId      String
+  productId    String
+  unitId       String
+  unitName     String
+  qty          Decimal @db.Decimal(16, 4) // ຫົວໜ່ວຍທີ່ສັ່ງ
+  qtyBase      Decimal @db.Decimal(16, 4) // ຫົວໜ່ວຍຖານ (ໃຊ້ຈອງສະຕັອກ)
+  deliveredQty Decimal @default(0) @db.Decimal(16, 4) // ອອກບິນແລ້ວ (ຫົວໜ່ວຍທີ່ສັ່ງ)
+  unitPrice    Decimal @db.Decimal(16, 2)
+  total        Decimal @db.Decimal(16, 2)
+
+  order   SalesOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product    @relation(fields: [productId], references: [id])
+
+  @@index([productId])
+  @@map("sales_order_items")
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+// ກະເງິນສົດຂອງພະນັກງານໜ້າຮ້ານ: ຕ້ອງເປີດກະກ່ອນຂາຍໃນ POS, ປິດກະນັບເງິນຈິງທຽບກັບທີ່ລະບົບຄິດ
+model CashShift {
+  id           String      @id @default(cuid())
+  code         String      @unique // SH-20261208-001
+  userId       String
+  status       ShiftStatus @default(OPEN)
+  openedAt     DateTime    @default(now())
+  closedAt     DateTime?
+  openingCash  Decimal     @db.Decimal(16, 2) // ເງິນທອນຕັ້ງຕົ້ນ (LAK)
+  expectedCash Decimal?    @db.Decimal(16, 2) // ລະບົບຄິດ = ຕັ້ງຕົ້ນ + ເງິນສົດຮັບ − ເງິນສົດຄືນ (LAK)
+  closingCash  Decimal?    @db.Decimal(16, 2) // ນັບໄດ້ຈິງຕອນປິດ (LAK)
+  note         String?
+
+  user  User   @relation(fields: [userId], references: [id])
+  sales Sale[]
+
+  @@index([userId, status])
+  @@index([openedAt])
+  @@map("cash_shifts")
+}
+
+model SaleItem {
+  id        String  @id @default(cuid())
+  saleId    String
+  productId String
+  unitName  String // snapshot ຊື່ຫົວໜ່ວຍ ณ ວັນຂາຍ
+  qty         Decimal @db.Decimal(16, 4)
+  qtyBase     Decimal @db.Decimal(16, 4) // ໃຊ້ຕັດສະຕັອກ
+  returnedQty Decimal @default(0) @db.Decimal(16, 4) // ຈຳນວນທີ່ຮັບຄືນແລ້ວ (ຫົວໜ່ວຍທີ່ຂາຍ)
+  unitPrice   Decimal @db.Decimal(16, 2) // ລາຄາຂາຍຈິງ ณ ວັນຂາຍ
+  costBase  Decimal @db.Decimal(16, 2) // ຕົ້ນທຶນສະເລ່ຍ/ຫົວໜ່ວຍຖານ ณ ວັນຂາຍ
+  total     Decimal @db.Decimal(16, 2)
+  weightActual Decimal? @db.Decimal(16, 4) // ນ້ຳໜັກຊັ່ງຈິງ (ຖ້າໃສ່ → ໃຊ້ແທນນ້ຳໜັກຄິດເທິງບິນ)
+
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("sale_items")
+}
+
+enum PaymentMethod {
+  CASH
+  TRANSFER
+  OTHER
+}
+
+enum Currency {
+  LAK
+  THB
+  USD
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  saleId        String
+  userId        String
+  method        PaymentMethod
+  currency      Currency      @default(LAK)
+  amount        Decimal       @db.Decimal(16, 2) // ຍອດແປງເປັນ LAK ແລ້ວ (ໃຊ້ຕັດໜີ້)
+  amountForeign Decimal?      @db.Decimal(16, 2) // ຍອດຕາມສະກຸນທີ່ຮັບ (ຖ້າບໍ່ແມ່ນ LAK)
+  exchangeRate  Decimal?      @db.Decimal(16, 4) // ເຣດ ณ ວັນຈ່າຍ (1 ຕ່າງປະເທດ = ? LAK)
+  paidAt        DateTime      @default(now())
+  note          String?
+
+  sale Sale @relation(fields: [saleId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([saleId])
+  @@map("payments")
+}
+
+enum QuoteStatus {
+  OPEN // ລໍຖ້າລູກຄ້າຕັດສິນໃຈ
+  ACCEPTED // ແປງເປັນບິນຂາຍແລ້ວ
+  CANCELLED
+}
+
+model Quotation {
+  id              String      @id @default(cuid())
+  code            String      @unique // QT-20260713-001
+  customerId      String?
+  customerName    String? // ຊື່ລູກຄ້າພິມເອງ
+  customerPhone   String? // ເບີໂທ — ພິມລົງເອກະສານ
+  customerAddress String? // ທີ່ຢູ່ — ພິມລົງເອກະສານ
+  userId          String
+
+  // ຂໍ້ມູນຈັດສົ່ງ — ພິມລົງເອກະສານ, ສົ່ງຕໍ່ໄປບິນຂາຍຕອນແປງ
+  shipAddress String? // ທີ່ຢູ່ຈັດສົ່ງ
+  shipPhone   String? // ໂທລະສັບຜູ້ຮັບ
+  transport   String? // ລະບົບຂົນສົ່ງ
+  status       QuoteStatus @default(OPEN)
+  subtotal     Decimal     @db.Decimal(16, 2)
+  discount     Decimal     @default(0) @db.Decimal(16, 2)
+  total        Decimal     @db.Decimal(16, 2)
+  note         String?
+  saleId       String? // ບິນຂາຍທີ່ເກີດຈາກໃບສະເໜີນີ້
+  createdAt    DateTime    @default(now())
+
+  customer    Customer?       @relation(fields: [customerId], references: [id])
+  user        User            @relation(fields: [userId], references: [id])
+  items       QuotationItem[]
+  printedDocs PrintedDoc[]
+  salesOrder  SalesOrder?
+
+  @@index([createdAt])
+  @@map("quotations")
+}
+
+model QuotationItem {
+  id          String  @id @default(cuid())
+  quotationId String
+  productId   String
+  unitId      String // ໃຊ້ຕອນແປງເປັນບິນຂາຍ
+  unitName    String
+  qty         Decimal @db.Decimal(16, 4)
+  unitPrice   Decimal @db.Decimal(16, 2)
+  total       Decimal @db.Decimal(16, 2)
+
+  quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id])
+
+  @@map("quotation_items")
+}
+
+// ສຳເນົາເອກະສານທີ່ພິມ (snapshot HTML, gzip) — ເກັບໃນ DB ໂດຍກົງ
+// ຢູ່ cloud (Supabase) + ຕິດໄປກັບ backup ທຸກຄືນ — ເປີດເບິ່ງ/ພິມຊ້ຳຍ້ອນຫຼັງໄດ້
+model PrintedDoc {
+  id        String   @id @default(cuid())
+  saleId    String?
+  quoteId   String?
+  docType   String // invoice | general | delivery | quote | receipt
+  variant   String // ອ້າງອີງ: "cur|branch|fs" ເຊັ່ນ "LAK|1|md"
+  html      Bytes // HTML snapshot (gzip)
+  size      Int // ຂະໜາດ HTML ກ່ອນ gzip (bytes)
+  userId    String
+  createdAt DateTime @default(now())
+
+  sale  Sale?      @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  quote Quotation? @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  user  User       @relation(fields: [userId], references: [id])
+
+  @@index([saleId])
+  @@index([quoteId])
+  @@index([createdAt])
+  @@map("printed_docs")
+}

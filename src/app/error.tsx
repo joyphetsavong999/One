@@ -2,7 +2,7 @@
 
 import { RotateCcw, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useT } from "@/lib/i18n/client";
+import { useT } from "@/core/i18n/client";
 
 // ໜ້າສະແດງເມື່ອເກີດຂໍ້ຜິດພາດທີ່ບໍ່ຄາດຄິດ
 export default function GlobalError({ reset }: { error: Error; reset: () => void }) {

@@ -1,0 +1,45 @@
+// ── ການຕັ້ງຄ່າລະບົບ, audit log, ແຈ້ງເຕືອນ ──
+
+// key-value: shop_name, shop_address, shop_phone, rate_THB, rate_USD
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}
+
+// ບັນທຶກການປ່ຽນແປງສຳຄັນ: ໃຜ, ເຮັດຫຍັງ, ເມື່ອໃດ (ປ່ຽນສິດ, ຣີເຊັດລະຫັດ, ຍົກເລີກບິນ, ປັບສະຕັອກ…)
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String? // null = ລະບົບ
+  action    String // ເຊັ່ນ "access.resetPassword", "sale.cancel"
+  refType   String?
+  refId     String?
+  detail    Json?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([refType, refId])
+  @@map("audit_logs")
+}
+
+// ແຈ້ງເຕືອນລາຍຄົນ — ກະດິ່ງຂອງແຕ່ລະແອັບສະແດງສະເພາະ app ຂອງມັນ
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  app       AppKey
+  type      String // ເຊັ່ນ "stock.low", "purchase.overdue"
+  title     String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, app, readAt])
+  @@index([createdAt])
+  @@map("notifications")
+}

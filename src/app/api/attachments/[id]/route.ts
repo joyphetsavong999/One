@@ -1,5 +1,6 @@
-import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import { auth } from "@/core/auth/auth";
+import { canApp } from "@/core/access/permissions";
+import { prisma } from "@/core/db/prisma";
 
 // เสิร์ฟไฟล์แนบใบบิลผู้สะหนอง — เฉพาะ OWNER/ADMIN (สิทธิ์เดียวกับหน้ารับเครื่องเข้า)
 export async function GET(
@@ -7,8 +8,8 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await auth();
-  const role = session?.user.role;
-  if (role !== "OWNER" && role !== "ADMIN") {
+  // ໄຟລ໌ແນບໃບບິນຜູ້ສະໜອງ: ຕ້ອງມີສິດໃນແອັບຈັດຊື້
+  if (!session?.user || !canApp(session.user.access, "purchasing", "VIEW")) {
     return new Response("Forbidden", { status: 403 });
   }
 

@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getSettings } from "@/lib/settings";
+import { getSettings } from "@/core/settings";
 
 // ດຶງຊື່ຮ້ານຈາກຕັ້ງຄ່າ (ຖ້າ DB ບໍ່ພ້ອມ ຕອນ build → ໃຊ້ຄ່າ default)
 export const dynamic = "force-dynamic";

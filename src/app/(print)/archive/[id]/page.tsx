@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
-import { getPrintedDoc } from "@/actions/printed-docs";
+import { getPrintedDoc } from "@/modules/sales/actions/printed-docs";
 import { ArchiveToolbar } from "./archive-toolbar";
-import { t } from "@/lib/i18n/lo";
+import { t } from "@/core/i18n/lo";
 
 export const metadata = { title: `${t.printed.title} — ${t.appName}` };
 

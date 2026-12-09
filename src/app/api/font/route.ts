@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/core/db/prisma";
 
 // ເສີບໄຟລ໌ຟອນທີ່ຮ້ານອັບໂຫຼດເອງ — ໃຊ້ໃນ @font-face ຂອງໜ້າພິມ
 export async function GET() {

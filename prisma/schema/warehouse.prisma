@@ -1,0 +1,64 @@
+// ── Stock Ledger (ແອັບຄຸ້ມຄອງສາງ) ──
+
+enum MovementType {
+  PURCHASE // ຮັບເຂົ້າຈາກການຊື້ (+)
+  SALE     // ຂາຍອອກ (−)
+  RETURN   // ຮັບຄືນ/ສົ່ງຄືນ (±)
+  ADJUST   // ປັບປຸງຈາກການນັບສະຕັອກ (±)
+}
+
+model StockMovement {
+  id        String       @id @default(cuid())
+  productId String
+  userId    String
+  type      MovementType
+  qtyBase   Decimal      @db.Decimal(16, 4) // + ເຂົ້າ / − ອອກ (ຫົວໜ່ວຍຖານສະເໝີ)
+  balance   Decimal      @db.Decimal(16, 4) // ຍອດຄົງເຫຼືອຫຼັງລາຍການນີ້
+  refType   String? // "sale" | "purchase" | null
+  refId     String?
+  note      String?
+  createdAt DateTime     @default(now())
+
+  product Product @relation(fields: [productId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@index([productId, createdAt])
+  @@map("stock_movements")
+}
+
+enum StockCountStatus {
+  COUNTING // ກຳລັງນັບ (ບັນທຶກຈຳນວນນັບໄດ້ເທື່ອລະໜ້ອຍໄດ້)
+  POSTED // ປັບສະຕັອກຕາມຈຳນວນນັບແລ້ວ
+  CANCELLED
+}
+
+// ຮອບນັບສະຕັອກ: snapshot ຈຳນວນໃນລະບົບຕອນເລີ່ມ → ນັບຈິງ → ປັບສະຕັອກ (ADJUST) ທີ່ລະອຽດຕໍ່ລາຍການ
+model StockCount {
+  id        String           @id @default(cuid())
+  code      String           @unique // SC-20261209-001
+  status    StockCountStatus @default(COUNTING)
+  note      String?
+  userId    String
+  createdAt DateTime         @default(now())
+  postedAt  DateTime?
+
+  user  User             @relation(fields: [userId], references: [id])
+  items StockCountItem[]
+
+  @@index([status, createdAt])
+  @@map("stock_counts")
+}
+
+model StockCountItem {
+  id         String   @id @default(cuid())
+  countId    String
+  productId  String
+  systemQty  Decimal  @db.Decimal(16, 4) // ສະຕັອກໃນລະບົບຕອນເລີ່ມນັບ (ຫົວໜ່ວຍຖານ)
+  countedQty Decimal? @db.Decimal(16, 4) // ນັບໄດ້ຈິງ (null = ຍັງບໍ່ນັບ → ບໍ່ປັບ)
+
+  count   StockCount @relation(fields: [countId], references: [id], onDelete: Cascade)
+  product Product    @relation(fields: [productId], references: [id])
+
+  @@unique([countId, productId])
+  @@map("stock_count_items")
+}

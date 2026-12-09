@@ -338,7 +338,7 @@ model StockMovement {
 
 ## ส่วนที่เพิ่มหลังออกแบบครั้งแรก (อัปเดต 2026-07-14)
 
-> Schema จริงล่าสุดดูที่ `prisma/schema.prisma` — ส่วนนี้สรุปเฉพาะที่เพิ่มจากเอกสารข้างบน
+> Schema จริงล่าสุดดูที่ `prisma/schema/*.prisma` (แยกไฟล์ตาม domain) — ส่วนนี้สรุปเฉพาะที่เพิ่มจากเอกสารข้างบน
 
 ### ฟิลด์ที่เพิ่มในตารางเดิม
 
@@ -370,6 +370,68 @@ model StockMovement {
   ถ้าจ่ายไว้เกินยอดใหม่ → บันทึก payment ติดลบ (เงินคืนลูกค้า)
 - **ราคาระดับอื่นของหน่วยขายเพิ่ม** (มัด/ตัน) = ราคาฐานของระดับนั้น × factor
   (ราคาขายย่อยของหน่วยยังใช้ค่าที่ตั้งใน `product_units.sellPrice` ตรงๆ)
-- **นำเข้าราคา**: `prisma/import-prices.ts` อ่าน `Product_Price/Price.xlsx`
+- **นำเข้าราคา**: `scripts/import-prices.ts` อ่าน `Product_Price/Price.xlsx`
   upsert ตาม SKU — แถวที่ไม่กรอกราคาแต่มีน้ำหนัก+เลขกลุ่ม คำนวณจากตาราง ບວກຂື້ນ
   (ย่อย = น้ำหนัก × ราคา/กก. ปัดขึ้น 500 กีบ)
+
+## ໂຄງສ້າງສິດ, ພະນັກງານ, audit log, ແຈ້ງເຕືອນ (ໄລຍະ 0b-3, 2026-12-08)
+
+> migration `20261208150000_access_hr_audit_notifications` · schema: `prisma/schema/{access,hr,system}.prisma`
+
+| ຕາຕະລາງ | ໜ້າທີ່ |
+|---|---|
+| `employees`, `departments` | ພະນັກງານ (ລະຫັດ `E-000`… ໃຊ້ login), ພະແນກ. `users.employeeId` ຜູກ 1:1 |
+| `users.tokenVersion` | ເພີ່ມ 1 = ບັງຄັບອອກຈາກລະບົບ |
+| `access_roles` + `access_role_apps` + `access_role_permissions` | ກຸ່ມສິດ: ລະດັບຕໍ່ແອັບ (`VIEW`/`EDIT`/`MANAGE`) + ສິດການກະທຳພິເສດ |
+| `user_access_roles` | user ↔ ກຸ່ມສິດ (ຫຼາຍກຸ່ມໄດ້) |
+| `user_app_access`, `user_permissions` | ສິດລາຍຄົນ (ເພີ່ມ/ຖອນ ເທິງສິດຂອງກຸ່ມ) |
+| `login_logs` | ປະຫວັດການເຂົ້າລະບົບ (ສຳເລັດ/ລົ້ມເຫຼວ, IP) |
+| `audit_logs` | ໃຜເຮັດຫຍັງເມື່ອໃດ ສຳລັບການກະທຳສຳຄັນ |
+| `notifications` | ແຈ້ງເຕືອນລາຍຄົນ ແຍກຕາມແອັບ |
+
+**ການຍ້າຍຂໍ້ມູນເດີມ** (ຢູ່ໃນ migration ດຽວກັນ, ສິດເທົ່າເກົ່າທຸກຄົນ):
+- user ທຸກຄົນໄດ້ລະຫັດພະນັກງານ: OWNER ຄົນທຳອິດ = `E-000`, ຄົນອື່ນຕາມວັນທີສ້າງ.
+- ສ້າງກຸ່ມ "ຜູ້ຈັດການ" (ຈາກ ADMIN: MANAGE ທຸກແອັບ ຍົກເວັ້ນຈັດການສິດ) ແລະ "ພະນັກງານຂາຍ"
+  (ຈາກ STAFF: retail/wholesale/master = EDIT, warehouse/exec/manual = VIEW) ແລ້ວຜູກ user ເດີມເຂົ້າກຸ່ມ.
+- OWNER ບໍ່ມີກຸ່ມ — ເຂົ້າໄດ້ທຸກແອັບສະເໝີ.
+
+## ໄລຍະ 1–5: ຂາຍ / ຈັດຊື້ / ສາງ, ບັນຊີຄູ່, ຂົນສົ່ງ, HR (2026-12-09 – 2026-12-10)
+
+| migration | schema | ຕາຕະລາງ / ຟິລດ໌ |
+|---|---|---|
+| `20261209090000_sale_channel_cash_shifts` | sales | `sales.channel` (RETAIL/WHOLESALE), `cash_shifts`, `sales.shiftId` |
+| `20261209100000_sales_orders` | sales | `sales_orders`, `sales_order_items` (ຈອງສະຕັອກ), `sales.salesOrderId` |
+| `20261209110000_purchasing_flow` | purchasing | `PurchaseStatus` ເພີ່ມ PENDING_APPROVAL/ORDERED/PARTIAL, `purchase_requests`, `supplier_prices`, `purchase_items.qtyReceived` |
+| `20261209120000_stock_counts` | warehouse | `stock_counts`, `stock_count_items` |
+| `20261209130000_accounting` | accounting | `accounts` (ຜັງບັນຊີ + ບັນຊີລະບົບ `acc_<code>`), `fiscal_periods`, `journal_entries`, `journal_lines`, `supplier_payments`, `expenses.accountId/method` |
+| `20261210090000_delivery` | delivery | `vehicles`, `vehicle_costs`, `delivery_trips`, `delivery_stops`, `delivery_proofs` (ຮູບເກັບໃນ DB) |
+| `20261210100000_hr` | hr | `employees.baseSalary`, `attendance`, `leave_requests`, `payroll_runs`, `payslips` |
+
+### ບັນຊີຄູ່ (ລົງອັດຕະໂນມັດ)
+- ທຸກລາຍການຜ່ານ `postJournal()` ໃນ `modules/accounting/server.ts`: ກວດ Dr = Cr ແລະງວດທີ່ປິດ, ເອີ້ນໃນ transaction ດຽວກັນກັບເຫດການ.
+- ລະຫັດບັນຊີລະບົບຢູ່ `modules/accounting/lib/accounts.ts` (`ACC`), ຕົວສ້າງແຖວບັນຊີ (pure + test) ຢູ່ `lib/journal.ts`.
+
+| ເຫດການ | `refType` | Dr | Cr |
+|---|---|---|---|
+| ຂາຍ | sale | ເງິນສົດ 1101 / ທະນາຄານ 1102 / ລູກໜີ້ 1201 · ຕົ້ນທຶນຂາຍ 5101 | ລາຍຮັບ 4101 · ສິນຄ້າ 1301 |
+| ຮັບຊຳລະ | sale | ເງິນສົດ / ທະນາຄານ | ລູກໜີ້ |
+| ຮັບຄືນ / ຍົກເລີກ | sale | ກັບຝັ່ງຂອງການຂາຍ (ສ່ວນທີ່ກ່ຽວຂ້ອງ) | |
+| ຮັບເຄື່ອງ | purchase | ສິນຄ້າ 1301 | ເຈົ້າໜີ້ 2101 |
+| ຈ່າຍຜູ້ສະໜອງ | supplierPayment | ເຈົ້າໜີ້ | ເງິນສົດ / ທະນາຄານ |
+| ປັບ / ນັບສະຕັອກ | stock | ສິນຄ້າ ↔ ສະຕັອກຂາດເກີນ 5201 | |
+| ເງິນສົດຂາດ/ເກີນ (ປິດກະ) | shift | ເງິນສົດ ↔ 5202 | |
+| ຄ່າໃຊ້ຈ່າຍ | expense | ບັນຊີຄ່າໃຊ້ຈ່າຍ | ເງິນສົດ / ທະນາຄານ |
+| ຄ່າລົດ | vehicleCost | ຄ່າຂົນສົ່ງ 5301 | ເງິນສົດ / ທະນາຄານ |
+| ອະນຸມັດເງິນເດືອນ | payroll | ເງິນເດືອນ 5401 | ເງິນເດືອນຄ້າງຈ່າຍ 2201 |
+| ຈ່າຍເງິນເດືອນ | payroll | ເງິນເດືອນຄ້າງຈ່າຍ 2201 | ເງິນສົດ / ທະນາຄານ |
+| ຍອດຍົກມາ (ຄັ້ງດຽວ) | — (`source` OPENING) | ເງິນສົດ, ທະນາຄານ, ລູກໜີ້, ສິນຄ້າ | ເຈົ້າໜີ້, ທຶນເປີດບັນຊີ 3101 |
+
+- ແກ້ / ລຶບ = ລົງລາຍການກັບ (`reversalOfId`) ບໍ່ລຶບປະຫວັດ. ຂໍ້ມູນກ່ອນເລີ່ມໃຊ້ບັນຊີ ບໍ່ລົງຍ້ອນຫຼັງ — ໃຊ້ຍອດຍົກມາແທນ.
+- e2e (`scripts/e2e.ts`) ກວດວ່າທຸກລາຍການ Dr = Cr ແລະງົບທົດລອງທັງລະບົບສົມດຸນ.
+
+### ຂົນສົ່ງ ແລະ HR
+- 1 ຈຸດສົ່ງ = 1 ບິນ. ບິນຢູ່ໃນ "ງານລໍຖ້າສົ່ງ" ເມື່ອ `deliveryStatus = PENDING` ແລະບໍ່ມີຈຸດສົ່ງ PENDING ໃນຖ້ຽວທີ່ PLANNED/IN_PROGRESS.
+  ສົ່ງບໍ່ສຳເລັດ / ຍົກເລີກຖ້ຽວ → ຈຸດເປັນ FAILED ແລະບິນກັບຄືນຄິວ.
+- ພະນັກງານໃໝ່ຈາກ HR ໄດ້ `users` ທີ່ມີລະຫັດຜ່ານສຸ່ມ (ເຂົ້າບໍ່ໄດ້ຈົນກວ່າເຈົ້າຂອງຮ້ານຕັ້ງໃນແອັບຈັດການສິດ).
+- `attendance.date`, `leave_requests.startDate/endDate` ເປັນ `@db.Date` (UTC midnight). ມື້ລານັບມື້ເຮັດວຽກ (ບໍ່ນັບວັນອາທິດ),
+  ຫັກເງິນເດືອນ = ພື້ນຖານ / 26 × ມື້ລາບໍ່ຮັບເງິນ.

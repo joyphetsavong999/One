@@ -1,15 +1,14 @@
 import { Warehouse } from "lucide-react";
 import { LoginForm } from "./login-form";
-import { ShopLogo } from "@/components/shop-logo";
-import { getT } from "@/lib/i18n/server";
+import { ShopLogo } from "@/components/shared/shop-logo";
+// ໜ້າ login ເປັນພາສາລາວສະເໝີ
+import { t } from "@/core/i18n/lo";
 
-export async function generateMetadata() {
-  const t = await getT();
+export function generateMetadata() {
   return { title: `${t.login} — ${t.appName}` };
 }
 
-export default async function LoginPage() {
-  const t = await getT();
+export default function LoginPage() {
   return (
     <main className="flex min-h-screen flex-1 items-center justify-center bg-muted/40 p-4">
       <div className="w-full max-w-sm space-y-6">

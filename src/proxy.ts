@@ -1,39 +1,30 @@
-import NextAuth from "next-auth";
-import authConfig from "@/auth.config";
+import { auth } from "@/core/auth/auth";
+import { APPS, appEntryHref, canAccessPath } from "@/core/apps";
 
-const { auth } = NextAuth(authConfig);
-
-// เส้นทางที่ STAFF เข้าไม่ได้ (OWNER/ADMIN เท่านั้น)
-const ADMIN_ONLY_PREFIXES = [
-  "/reports",
-  "/settings",
-  "/purchases",
-  "/suppliers",
-  "/expenses",
-];
-// เส้นทางที่ OWNER เข้าได้คนเดียว
-const OWNER_ONLY_PREFIXES = ["/users"];
-
+// ຊັ້ນທີ 1 ຂອງການກັນສິດ: route guard ຕາມແອັບ/ເມນູ (ລະດັບສິດຕໍ່ເມນູກຳນົດໃນ src/core/apps.ts).
+// proxy ຂອງ Next 16 ແລ່ນເທິງ Node.js → auth() ອ່ານສິດໃໝ່ຈາກ DB ທຸກ request.
+// ຊັ້ນທີ 2: ເມນູທີ່ບໍ່ມີສິດຖືກເຊື່ອງ · ຊັ້ນທີ 3: ທຸກ server action ກວດ requireApp() ຊ້ຳ
 export default auth((req) => {
   const { nextUrl } = req;
-  const isLoggedIn = !!req.auth;
+  const user = req.auth?.user;
   const isLoginPage = nextUrl.pathname.startsWith("/login");
 
-  if (!isLoggedIn && !isLoginPage) {
+  if (!user && !isLoginPage) {
     return Response.redirect(new URL("/login", nextUrl));
   }
-  if (isLoggedIn && isLoginPage) {
-    return Response.redirect(new URL("/dashboard", nextUrl));
+  if (user && isLoginPage) {
+    return Response.redirect(new URL("/", nextUrl));
   }
-  const role = req.auth?.user?.role;
-  if (
-    isLoggedIn &&
-    ((role === "STAFF" &&
-      ADMIN_ONLY_PREFIXES.some((p) => nextUrl.pathname.startsWith(p))) ||
-      (role !== "OWNER" &&
-        OWNER_ONLY_PREFIXES.some((p) => nextUrl.pathname.startsWith(p))))
-  ) {
-    return Response.redirect(new URL("/dashboard", nextUrl));
+  if (!user) return;
+
+  if (!canAccessPath(nextUrl.pathname, user.access)) {
+    return Response.redirect(new URL("/", nextUrl));
+  }
+  // root ຂອງແອັບ (ເຊັ່ນ /retail) ທີ່ບໍ່ມີໜ້າຂອງຕົນເອງ → ໄປເມນູທຳອິດທີ່ເຂົ້າໄດ້
+  const app = APPS.find((a) => a.href === nextUrl.pathname);
+  const entry = app ? appEntryHref(app, user.access) : undefined;
+  if (entry && entry !== nextUrl.pathname) {
+    return Response.redirect(new URL(entry, nextUrl));
   }
 });
 

@@ -1,0 +1,129 @@
+// ── HR: ພະນັກງານ (ພື້ນຖານ — ໄລຍະ 0) ──
+// ໄລຍະ 4: ລົງເວລາ, ລາພັກ, ເງິນເດືອນ (ລົງບັນຊີ 5401 / 2201)
+
+enum EmployeeStatus {
+  ACTIVE
+  RESIGNED // ລາອອກ → ບັນຊີ login ຖືກປິດ
+}
+
+model Department {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  employees Employee[]
+
+  @@map("departments")
+}
+
+model Employee {
+  id           String         @id @default(cuid())
+  code         String         @unique // ລະຫັດພະນັກງານ ເຊັ່ນ E-001 (ໃຊ້ login) — ເກັບເປັນຕົວພິມໃຫຍ່
+  name         String
+  departmentId String?
+  position     String?
+  phone        String?
+  status       EmployeeStatus @default(ACTIVE)
+  startDate    DateTime?
+  baseSalary   Decimal        @default(0) @db.Decimal(16, 2) // ເງິນເດືອນພື້ນຖານ/ເດືອນ (LAK) — ເຫັນສະເພາະ MANAGE ໃນແອັບ HR
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  department Department?    @relation(fields: [departmentId], references: [id])
+  user       User?
+  attendance Attendance[]
+  leaves     LeaveRequest[]
+  payslips   Payslip[]
+
+  @@map("employees")
+}
+
+// ລົງເວລາ: 1 ແຖວ / ຄົນ / ມື້
+model Attendance {
+  id         String    @id @default(cuid())
+  employeeId String
+  date       DateTime  @db.Date
+  checkIn    DateTime
+  checkOut   DateTime?
+  note       String?
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, date])
+  @@index([date])
+  @@map("attendance")
+}
+
+enum LeaveType {
+  ANNUAL
+  SICK
+  PERSONAL
+  UNPAID // ຫັກເງິນເດືອນ (ເງິນເດືອນ / 26 × ມື້)
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model LeaveRequest {
+  id          String      @id @default(cuid())
+  employeeId  String
+  type        LeaveType
+  startDate   DateTime    @db.Date
+  endDate     DateTime    @db.Date
+  days        Decimal     @db.Decimal(5, 1) // ມື້ເຮັດວຽກ (ບໍ່ນັບວັນອາທິດ)
+  reason      String?
+  status      LeaveStatus @default(PENDING)
+  decidedById String?
+  decidedAt   DateTime?
+  createdAt   DateTime    @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, startDate])
+  @@index([status])
+  @@map("leave_requests")
+}
+
+enum PayrollStatus {
+  DRAFT // ແກ້ເງິນເພີ່ມ/ຫັກໄດ້
+  APPROVED // ລົງບັນຊີ Dr ເງິນເດືອນ / Cr ເງິນເດືອນຄ້າງຈ່າຍ
+  PAID // ລົງບັນຊີ Dr ເງິນເດືອນຄ້າງຈ່າຍ / Cr ເງິນສົດ ຫຼື ທະນາຄານ
+}
+
+model PayrollRun {
+  id          String         @id @default(cuid())
+  code        String         @unique // PY-20261231-001
+  year        Int
+  month       Int
+  status      PayrollStatus  @default(DRAFT)
+  method      PaymentMethod? // ວິທີຈ່າຍ (ຕອນ PAID)
+  createdById String
+  approvedAt  DateTime?
+  paidAt      DateTime?
+  createdAt   DateTime       @default(now())
+
+  createdBy User      @relation(fields: [createdById], references: [id])
+  payslips  Payslip[]
+
+  @@unique([year, month])
+  @@map("payroll_runs")
+}
+
+model Payslip {
+  id         String  @id @default(cuid())
+  runId      String
+  employeeId String
+  base       Decimal @db.Decimal(16, 2)
+  unpaidDays Decimal @default(0) @db.Decimal(5, 1)
+  additions  Decimal @default(0) @db.Decimal(16, 2) // ຄ່າຄອມ, OT, ໂບນັດ
+  deductions Decimal @default(0) @db.Decimal(16, 2) // ເບີກລ່ວງໜ້າ, ອື່ນໆ
+  net        Decimal @db.Decimal(16, 2)
+  note       String?
+
+  run      PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employee Employee   @relation(fields: [employeeId], references: [id])
+
+  @@unique([runId, employeeId])
+  @@map("payslips")
+}
