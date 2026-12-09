@@ -1,6 +1,6 @@
 # ADR 0002: ຫຼັງບ້ານ NestJS (ຍ້າຍເທື່ອລະແອັບ)
 
-- ສະຖານະ: ກຳລັງຍ້າຍ. **ຍ້າຍແລ້ວ:** ຂົນສົ່ງ, HR, ບັນຊີ, ຈັດການສິດ, ຂໍ້ມູນຮ່ວມ, ຈັດຊື້, ສາງ. ອີກ 4 ແອັບຍັງເປັນ server actions ຂອງ Next.
+- ສະຖານະ: ກຳລັງຍ້າຍ. **ຍ້າຍແລ້ວ:** ຂົນສົ່ງ, HR, ບັນຊີ, ຈັດການສິດ, ຂໍ້ມູນຮ່ວມ, ຈັດຊື້, ສາງ, ຂາຍສົ່ງ. ອີກ 3 ແອັບຍັງເປັນ server actions ຂອງ Next.
 - ວັນທີ: 2026-12-09
 
 ## ບໍລິບົດ
@@ -43,7 +43,7 @@ Browser ──► Next.js (ໜ້າຈໍ + BFF) ──HTTP 127.0.0.1──► 
    - hr: payroll (ຄິດໄລ່ເງິນເດືອນ), employee-code, queries, schemas
    - accounting: journal, posting, statements (ງົບການເງິນ), range, queries, schemas
    - warehouse: stock (`moveStock`, `receiveStock`, `setStockCount`), costing — ຍ້າຍມາກ່ອນເພາະ PO ຮັບເຄື່ອງໃຊ້
-   - purchasing: po, orders (ສ້າງ PO), queries, schemas · master: pickers (ຕົວເລືອກສິນຄ້າ/ລູກຄ້າ) · warehouse: stock, costing, count, queries, schemas · sales: reserved (ຈຳນວນທີ່ໃບສັ່ງຂາຍຈອງ)
+   - purchasing: po, orders (ສ້າງ PO), queries, schemas · master: pickers (ຕົວເລືອກສິນຄ້າ/ລູກຄ້າ) · warehouse: stock, costing, count, queries, schemas · sales: reserved (ຈຳນວນທີ່ໃບສັ່ງຂາຍຈອງ), record (recordSale — ບັນທຶກບິນ, web POS ເອີ້ນຜ່ານ wrapper ໃນ sales/server.ts), schema · retail: shift (getOpenShift) · wholesale: order, queries, schemas
    - access: queries, schemas · master: queries, schemas · settings (ການຕັ້ງຄ່າຮ້ານ) · apps (`APP_KEYS`)
 
    ທຸກຟັງຊັນຮັບ `db`/`tx` ເປັນ argument (ບໍ່ມີ prisma ໂຕ global). web ເອີ້ນຜ່ານ alias `@one/domain/*`.

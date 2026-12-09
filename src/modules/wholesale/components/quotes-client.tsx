@@ -41,7 +41,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ProductPicker, type PickerProduct } from "@/components/shared/product-picker";
-import { createQuotation, cancelQuotation, type QuoteInput } from "@/modules/wholesale/actions/quotes";
+import { createQuotation, cancelQuotation } from "@/modules/wholesale/actions/quotes";
+import type { QuoteInput } from "@one/domain/wholesale/schemas";
 import { createSalesOrderFromQuote } from "@/modules/wholesale/actions/orders";
 import { formatMoney, formatQty } from "@/core/currency";
 import { useT } from "@/core/i18n/client";

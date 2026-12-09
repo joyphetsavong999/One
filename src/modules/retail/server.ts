@@ -7,10 +7,7 @@ import { summarizeShift, type ShiftSummary } from "@/modules/retail/lib/shift";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
-/** ກະທີ່ເປີດຢູ່ຂອງຜູ້ໃຊ້ (ຂາຍໃນ POS ໄດ້ສະເພາະເມື່ອມີກະເປີດ) */
-export function getOpenShift(db: Db, userId: string) {
-  return db.cashShift.findFirst({ where: { userId, status: "OPEN" }, orderBy: { openedAt: "desc" } });
-}
+export { getOpenShift } from "@one/domain/retail/shift";
 
 /** ສະຫຼຸບເງິນຂອງກະ ຈາກການຊຳລະທີ່ຜູ້ໃຊ້ຄົນນັ້ນບັນທຶກ ລະຫວ່າງເປີດ–ປິດກະ (ລວມຮັບຊຳລະໜີ້ ແລະເງິນຄືນ) */
 export async function computeShiftSummary(
