@@ -37,7 +37,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { saveExpense, deleteExpense, type ExpenseInput } from "@/modules/accounting/actions/expenses";
+import { saveExpense, deleteExpense } from "@/modules/accounting/actions/expenses";
+import type { ExpenseInput } from "@one/domain/accounting/schemas";
 import { enterAdvance } from "@/core/enter-advance";
 import { formatMoney } from "@/core/currency";
 import { useT } from "@/core/i18n/client";

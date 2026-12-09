@@ -5,9 +5,10 @@ import { SessionGuard } from "./core/auth/session.guard";
 import { HealthController } from "./core/health.controller";
 import { DeliveryModule } from "./delivery/delivery.module";
 import { HrModule } from "./hr/hr.module";
+import { AccountingModule } from "./accounting/accounting.module";
 
 @Module({
-  imports: [CoreModule, DeliveryModule, HrModule],
+  imports: [CoreModule, DeliveryModule, HrModule, AccountingModule],
   controllers: [HealthController],
   // ທຸກ route ຕ້ອງ login (ຍົກເວັ້ນທີ່ໝາຍ @Public) ແລະກວດສິດແອັບຕາມ @RequireApp
   providers: [{ provide: APP_GUARD, useClass: SessionGuard }],

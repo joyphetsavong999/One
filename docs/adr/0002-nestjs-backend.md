@@ -1,6 +1,6 @@
 # ADR 0002: ຫຼັງບ້ານ NestJS (ຍ້າຍເທື່ອລະແອັບ)
 
-- ສະຖານະ: ກຳລັງຍ້າຍ. **ຍ້າຍແລ້ວ:** ຂົນສົ່ງ, HR. ອີກ 9 ແອັບຍັງເປັນ server actions ຂອງ Next.
+- ສະຖານະ: ກຳລັງຍ້າຍ. **ຍ້າຍແລ້ວ:** ຂົນສົ່ງ, HR, ບັນຊີ. ອີກ 8 ແອັບຍັງເປັນ server actions ຂອງ Next.
 - ວັນທີ: 2026-12-09
 
 ## ບໍລິບົດ
@@ -41,6 +41,7 @@ Browser ──► Next.js (ໜ້າຈໍ + BFF) ──HTTP 127.0.0.1──► 
    - accounting posting (`postJournal`)
    - delivery: trip, queries (read model), schemas (Zod)
    - hr: payroll (ຄິດໄລ່ເງິນເດືອນ), employee-code, queries, schemas
+   - accounting: journal, posting, statements (ງົບການເງິນ), range, queries, schemas
 
    ທຸກຟັງຊັນຮັບ `db`/`tx` ເປັນ argument (ບໍ່ມີ prisma ໂຕ global). web ເອີ້ນຜ່ານ alias `@one/domain/*`.
    ໄຟລ໌ເດີມໃນ `src/core/*` ເຫຼືອເປັນ re-export, ສະນັ້ນ import ຂອງແອັບອື່ນບໍ່ປ່ຽນ.
@@ -48,8 +49,10 @@ Browser ──► Next.js (ໜ້າຈໍ + BFF) ──HTTP 127.0.0.1──► 
    - ເງິນເດືອນສົ່ງອອກສະເພາະຜູ້ມີສິດ MANAGE.
    - ລົງເວລາ ແລະລາພັກຂອງຄົນອື່ນ ເຫັນສະເພາະຜູ້ມີສິດ MANAGE.
    - ຂໍ້ມູນ "ຂອງຕົນເອງ" ໃຊ້ຜູ້ໃຊ້ຈາກ session. api ບໍ່ຮັບ userId ຫຼື employeeId ຈາກ client.
-6. **ຜົນຂອງ action** ເປັນ `{ ok, error }` (HTTP 200), ຄືກັບ `ActionResult` ເດີມ. ຂໍ້ຄວາມ error ເປັນພາສາລາວຄືເກົ່າ.
-7. **Migration ຍັງເປັນຂອງ root** (`prisma/`): schema ມີແຫຼ່ງດຽວ.
+6. **ຂໍ້ມູນທີ່ສົ່ງກັບເປັນ JSON:** Date ແລະ Decimal ກາຍເປັນ string. ຝັ່ງ web ໃຊ້ type `Serialized<T>` (`src/core/db/serialize.ts`).
+   ສິ່ງທີ່ສົ່ງເປັນ JSON ບໍ່ໄດ້ (ເຊັ່ນ `Map`) ໃຫ້ຄິດໄລ່ທີ່ api ແລ້ວສົ່ງຜົນ (ເຊັ່ນ ງົບການເງິນ).
+7. **ຜົນຂອງ action** ເປັນ `{ ok, error }` (HTTP 200), ຄືກັບ `ActionResult` ເດີມ. ຂໍ້ຄວາມ error ເປັນພາສາລາວຄືເກົ່າ.
+8. **Migration ຍັງເປັນຂອງ root** (`prisma/`): schema ມີແຫຼ່ງດຽວ.
 
 ## ຜົນທີ່ຕາມມາ
 
@@ -62,4 +65,5 @@ Browser ──► Next.js (ໜ້າຈໍ + BFF) ──HTTP 127.0.0.1──► 
 1. ຍ້າຍ read model + Zod schema ໄປ `packages/domain/src/<app>/`.
 2. ສ້າງ `api/src/<app>/` (module, controller ທີ່ມີ `@RequireApp`, service ທີ່ຍ້າຍ logic ມາ 1:1).
 3. ປ່ຽນ `src/modules/<app>/actions` ແລະ `queries` ເປັນໂຕເອີ້ນ api.
+   ໄຟລ໌ `"use server"` ຫ້າມ `export type { X }` (ທີ່ບໍ່ມີ `from`) ເພາະ Next ຈະພັງຕອນແລ່ນ. ໃຫ້ component import type ຈາກ `@one/domain` ໂດຍກົງ.
 4. ເພີ່ມ `api/test/<app>.e2e.mts` (ໃຊ້ `test/helpers.mts`) ແລະແລ່ນ `scripts/e2e.ts` ທັງໝົດ.
