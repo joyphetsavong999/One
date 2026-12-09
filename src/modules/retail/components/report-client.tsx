@@ -130,6 +130,16 @@ export function ReportClient({
         )}
       </div>
 
+      {/* ຮັບຄືນຂອງມື້ (ໃບ RT-) */}
+      {report.returns.count > 0 && (
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Stat label={r.returnCount} value={String(report.returns.count)} tone="warn" />
+          <Stat label={r.returnAmount} value={formatMoney(report.returns.amount)} />
+          <Stat label={r.refund} value={formatMoney(report.returns.refund)} />
+          <Stat label={r.scrap} value={formatMoney(report.returns.scrapAmount)} tone={report.returns.scrapAmount > 0 ? "warn" : undefined} />
+        </div>
+      )}
+
       {/* ເງິນທີ່ຮັບ */}
       <Card>
         <CardHeader className="pb-2">

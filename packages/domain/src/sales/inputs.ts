@@ -2,24 +2,39 @@ import { z } from "zod";
 
 // Schema ຂອງ input ການຂາຍ (ຫຼັງຂາຍ: ຈັດສົ່ງ, ຄືນ, ຮັບຊຳລະ, ເອກະສານພິມ) + ກະເງິນ — api ໃຊ້ກວດ, web ໃຊ້ type
 
-export const returnSchema = z.object({
-  saleId: z.string().min(1),
-  items: z
-    .array(
-      z.object({
-        saleItemId: z.string().min(1),
-        qty: z.coerce.number().positive(),
-      })
-    )
-    .min(1),
-});
+export const RETURN_REASONS = ["DEFECT", "WRONG_ITEM", "CHANGE_MIND", "OTHER"] as const;
+export type ReturnReason = (typeof RETURN_REASONS)[number];
+
+export const returnSchema = z
+  .object({
+    saleId: z.string().min(1),
+    reason: z.enum(RETURN_REASONS),
+    note: z.string().trim().max(300).optional(),
+    /** ວິທີຄືນເງິນ (ໃຊ້ເມື່ອມີເງິນຄືນ) */
+    refundMethod: z.enum(["CASH", "TRANSFER"]).default("CASH"),
+    items: z
+      .array(
+        z.object({
+          saleItemId: z.string().min(1),
+          qty: z.coerce.number().positive(),
+          /** false = ຂອງເສຍ ບໍ່ກັບເຂົ້າສະຕັອກ */
+          restock: z.boolean().default(true),
+        })
+      )
+      .min(1),
+  })
+  // ເຫດຜົນ "ອື່ນໆ" ຕ້ອງບອກວ່າຍ້ອນຫຍັງ
+  .refine((v) => v.reason !== "OTHER" || !!v.note, { path: ["note"] });
 
 export type ReturnInput = {
   saleId: string;
-  items: { saleItemId: string; qty: number | string }[];
+  reason: ReturnReason;
+  note?: string;
+  refundMethod?: "CASH" | "TRANSFER";
+  items: { saleItemId: string; qty: number | string; restock?: boolean }[];
 };
 
-export type ReturnResult = { ok: true; refundLak: number } | { ok: false; error: string };
+export type ReturnResult = { ok: true; code: string; refundLak: number } | { ok: false; error: string };
 
 export const paymentSchema = z.object({
   saleId: z.string().min(1),

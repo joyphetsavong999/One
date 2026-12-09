@@ -76,6 +76,8 @@ after(async () => {
     await db.query(`DELETE FROM journal_lines WHERE "entryId" = ANY($1)`, [jv]);
     await db.query(`DELETE FROM journal_entries WHERE id = ANY($1)`, [jv]);
     await db.query(`DELETE FROM notifications WHERE type = 'shift.diff' AND title = ANY($1)`, [shifts.map((s) => s.code)]);
+    const rts = (await db.query(`SELECT code FROM sale_returns WHERE "saleId" = ANY($1)`, [sales])).rows.map((r) => r.code);
+    await db.query(`DELETE FROM notifications WHERE type = 'return.scrap' AND title = ANY($1)`, [rts]);
     await db.query(`DELETE FROM printed_docs WHERE "saleId" = ANY($1)`, [sales]);
     await db.query(`DELETE FROM payments WHERE "saleId" = ANY($1)`, [sales]);
     await db.query(`DELETE FROM stock_movements WHERE "productId" = $1`, [productId]);
@@ -172,13 +174,18 @@ describe("ກະເງິນ + ຂາຍ POS", () => {
     assert.deepEqual(await api.json("POST", `/sales/${saleId}/delivered`, { cookie: cashier }), { ok: false, error: "ບິນນີ້ສົ່ງແລ້ວ" });
   });
 
-  it("ຮັບຄືນ 1 (MANAGE) → ຄືນເງິນ 2,000, ສະຕັອກ 8; ຄືນເກີນບໍ່ໄດ້", async () => {
+  it("ຮັບຄືນ 1 (MANAGE) → ຄືນເງິນ 2,000, ສະຕັອກ 8; ຄືນເກີນບໍ່ໄດ້; ຄືນເງິນສົດບໍ່ມີກະບໍ່ໄດ້", async () => {
     const items = (await db.query(`SELECT id FROM sale_items WHERE "saleId" = $1`, [saleId])).rows;
-    assert.deepEqual(await api.json("POST", `/sales/${saleId}/return`, { cookie: mgr, json: { items: [{ saleItemId: items[0].id, qty: 5 }] } }), {
-      ok: false,
-      error: "ຈຳນວນຄືນຫຼາຍກວ່າທີ່ຂາຍ",
-    });
-    assert.deepEqual(await api.json("POST", `/sales/${saleId}/return`, { cookie: mgr, json: { items: [{ saleItemId: items[0].id, qty: 1 }] } }), { ok: true, refundLak: 2000 });
+    const ret = (qty: number, extra: Record<string, unknown> = {}) =>
+      api.json<{ ok: boolean; code?: string; refundLak?: number; error?: string }>("POST", `/sales/${saleId}/return`, {
+        cookie: mgr,
+        json: { reason: "CHANGE_MIND", items: [{ saleItemId: items[0].id, qty }], ...extra },
+      });
+    assert.deepEqual(await ret(5), { ok: false, error: "ຈຳນວນຄືນຫຼາຍກວ່າທີ່ຂາຍ" });
+    // ຜູ້ຈັດການຍັງບໍ່ໄດ້ເປີດກະ → ຄືນເງິນສົດບໍ່ໄດ້, ໂອນໄດ້
+    assert.deepEqual(await ret(1), { ok: false, error: "ກະລຸນາເປີດກະກ່ອນຄືນເງິນສົດ" });
+    const r = await ret(1, { refundMethod: "TRANSFER" });
+    assert.deepEqual([r.ok, r.refundLak, /^RT-\d{8}-\d{3}$/.test(r.code ?? "")], [true, 2000, true]);
     assert.equal(await stock(), 8);
     assert.deepEqual([Number((await saleRow()).total), Number((await saleRow()).paidAmount)], [4000, 4000]);
     await saleJournalBalanced();
@@ -253,7 +260,7 @@ describe("ລາຍງານປະຈຳວັນ", () => {
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   type Report = {
     totals: Record<string, number>;
-    money: { sale: { cashLak: number }; refund: { cashLak: number } };
+    money: { sale: { cashLak: number }; refund: { cashLak: number; totalLak: number } };
     topProducts: { productId: string; qtyBase: number; revenue: number; name: string }[];
     byStaff: { userId: string }[];
     staffOptions: { id: string }[];
@@ -306,7 +313,7 @@ describe("ລາຍງານປະຈຳວັນ", () => {
     assert.deepEqual(r.byStaff.map((s) => s.userId), [cashierId]);
     assert.ok(r.staffOptions.some((s) => s.id === cashierId));
     const mine = await api.json<Report>("GET", `/retail/report?date=${today}&userId=${mgrId}`, { cookie: mgr });
-    assert.equal(mine.money.refund.cashLak, -2000);
+    assert.equal(mine.money.refund.totalLak, -2000); // ຄືນເງິນໂອນ
   });
 });
 
@@ -398,5 +405,108 @@ describe("ພັກບິນ / ເອີ້ນຄືນ", () => {
       rows.map((x) => `${x.action}:${x.refId === a ? "a" : "b"}`),
       ["held.create:a", "held.create:b", "held.resume:a", "held.discard:b"]
     );
+  });
+});
+
+describe("ຮັບຄືນສິນຄ້າ (ໃບ RT-)", () => {
+  let sid = "";
+  let itemId = "";
+  let creditSale = "";
+  let creditItem = "";
+  let mgrShift = "";
+  const codes: string[] = [];
+  const ret = (id: string, json: Record<string, unknown>) =>
+    api.json<{ ok: boolean; code?: string; refundLak?: number; error?: string }>("POST", `/sales/${id}/return`, { cookie: mgr, json });
+  const accSum = (code: string, refId: string) =>
+    num(
+      `SELECT COALESCE(SUM(l.debit - l.credit), 0)::float AS v FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" JOIN accounts a ON a.id = l."accountId" WHERE e."refType" = 'sale' AND e."refId" = $1 AND a.code = $2`,
+      [refId, code]
+    );
+  const sell = async (paid: number) => {
+    const r = await api.json<{ ok: boolean; code: string }>("POST", "/retail/sales", {
+      cookie: cashier,
+      json: { customerId, items: [{ productId, unitId: baseUnitId, qty: 2, unitPrice: 2000 }], payments: paid ? [{ method: "CASH", currency: "LAK", amountReceived: paid }] : [] },
+    });
+    assert.equal(r.ok, true);
+    const id = (await db.query(`SELECT id FROM sales WHERE code = $1`, [r.code])).rows[0].id as string;
+    return { id, item: (await db.query(`SELECT id FROM sale_items WHERE "saleId" = $1`, [id])).rows[0].id as string };
+  };
+
+  before(async () => {
+    ({ id: sid, item: itemId } = await sell(4000));
+    ({ id: creditSale, item: creditItem } = await sell(0));
+    mgrShift = (await api.json<{ shift: { id: string } }>("GET", "/retail/shifts/mine", { cookie: mgr })).shift.id;
+  });
+
+  it("ກວດຂໍ້ມູນ: ບໍ່ມີເຫດຜົນ / ອື່ນໆບໍ່ມີໝາຍເຫດ / ລາຍການຊ້ຳ → ປະຕິເສດ", async () => {
+    assert.deepEqual(await ret(sid, { items: [{ saleItemId: itemId, qty: 1 }] }), { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" });
+    assert.deepEqual(await ret(sid, { reason: "OTHER", items: [{ saleItemId: itemId, qty: 1 }] }), { ok: false, error: "ກະລຸນາໃສ່ໝາຍເຫດ (ເຫດຜົນອື່ນໆ)" });
+    assert.deepEqual(
+      await ret(sid, { reason: "WRONG_ITEM", items: [{ saleItemId: itemId, qty: 1 }, { saleItemId: itemId, qty: 1 }] }),
+      { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" }
+    );
+  });
+
+  it("ຂອງດີ: ກັບເຂົ້າສະຕັອກ, ຄືນເງິນສົດ (ຜູກກະ), ບັນຊີ 1301", async () => {
+    const before = await stock();
+    const r = await ret(sid, { reason: "WRONG_ITEM", items: [{ saleItemId: itemId, qty: 1 }] });
+    assert.deepEqual([r.ok, r.refundLak], [true, 2000]);
+    codes.push(r.code!);
+    assert.equal(await stock(), before + 1);
+    const row = (await db.query(`SELECT * FROM sale_returns WHERE code = $1`, [r.code])).rows[0];
+    assert.deepEqual([row.shiftId, row.refundMethod, row.reason, Number(row.refundLak)], [mgrShift, "CASH", "WRONG_ITEM", 2000]);
+    const pay = (await db.query(`SELECT amount::float AS a, method FROM payments WHERE "saleId" = $1 AND note = $2`, [sid, `ຄືນເງິນ ${r.code}`])).rows[0];
+    assert.deepEqual([pay.a, pay.method], [-2000, "CASH"]);
+    assert.equal(await accSum("1301", sid), -2000 + 1000); // ຂາຍອອກ 2 × 1,000 ແລ້ວກັບເຂົ້າ 1
+  });
+
+  it("ຂອງເສຍ: ບໍ່ກັບສະຕັອກ, ຕົ້ນທຶນລົງ 5201, ແຈ້ງເຕືອນຜູ້ຈັດການ", async () => {
+    const before = await stock();
+    const r = await ret(sid, { reason: "DEFECT", note: TAG, items: [{ saleItemId: itemId, qty: 1, restock: false }] });
+    assert.equal(r.ok, true);
+    codes.push(r.code!);
+    assert.equal(await stock(), before);
+    assert.equal(await accSum("5201", sid), 1000);
+    assert.equal(await accSum("5101", sid), 0); // ຕົ້ນທຶນຂາຍກັບຄືນໝົດ
+    assert.ok((await num(`SELECT COUNT(*)::int AS v FROM notifications WHERE type = 'return.scrap' AND title = $1`, [r.code])) > 0);
+    const s = (await db.query(`SELECT total::float AS t, "paidAmount"::float AS p FROM sales WHERE id = $1`, [sid])).rows[0];
+    assert.deepEqual([s.t, s.p], [0, 0]);
+    assert.deepEqual(await ret(sid, { reason: "DEFECT", items: [{ saleItemId: itemId, qty: 1 }] }), { ok: false, error: "ຈຳນວນຄືນຫຼາຍກວ່າທີ່ຂາຍ" });
+  });
+
+  it("ບິນຕິດໜີ້: ຫຼຸດໜີ້ ບໍ່ມີເງິນຄືນ ບໍ່ຕ້ອງມີກະ; ຄືນພ້ອມກັນ 2 ຄັ້ງ → ສຳເລັດຄັ້ງດຽວ", async () => {
+    const r = await ret(creditSale, { reason: "CHANGE_MIND", items: [{ saleItemId: creditItem, qty: 1 }] });
+    assert.deepEqual([r.ok, r.refundLak], [true, 0]);
+    codes.push(r.code!);
+    const row = (await db.query(`SELECT "refundMethod", "shiftId" FROM sale_returns WHERE code = $1`, [r.code])).rows[0];
+    assert.deepEqual([row.refundMethod, row.shiftId], [null, null]);
+    assert.equal(await num(`SELECT COUNT(*)::int AS v FROM payments WHERE "saleId" = $1`, [creditSale]), 0);
+    assert.equal(await accSum("1201", creditSale), 2000);
+    const both = await Promise.all([1, 2].map(() => ret(creditSale, { reason: "CHANGE_MIND", items: [{ saleItemId: creditItem, qty: 1 }] })));
+    assert.equal(both.filter((x) => x.ok).length, 1);
+    codes.push(both.find((x) => x.ok)!.code!);
+  });
+
+  it("ຊອກບິນຈາກລະຫັດ (ໂຕນ້ອຍກໍໄດ້) → ຈຳນວນທີ່ຄືນແລ້ວ, ບໍ່ມີຕົ້ນທຶນ; ບໍ່ພົບ → 404", async () => {
+    const code = (await db.query(`SELECT code FROM sales WHERE id = $1`, [sid])).rows[0].code as string;
+    const s = await api.json<{ id: string; customerName: string; items: Record<string, unknown>[] }>("GET", `/retail/returns/lookup?code=${code.toLowerCase()}`, { cookie: cashier });
+    assert.deepEqual([s.id, s.customerName, Number(s.items[0].returnedQty)], [sid, TAG, 2]);
+    assert.equal("costBase" in s.items[0], false);
+    assert.equal((await api.call("GET", "/retail/returns/lookup?code=nope", { cookie: cashier })).status, 404);
+    assert.equal((await api.call("GET", "/retail/returns/lookup?code=x", { cookie: outsider })).status, 403);
+  });
+
+  it("ລາຍການໃບຄືນ + ລາຍງານປະຈຳວັນ; ຊ່ວງວັນທີຜິດ → 400", async () => {
+    const list = await api.json<{ code: string; items: { restock: boolean }[] }[]>("GET", "/retail/returns", { cookie: cashier });
+    for (const c of codes) assert.ok(list.some((x) => x.code === c), c);
+    assert.equal(list.find((x) => x.code === codes[1])!.items[0].restock, false);
+    for (const q of ["?from=2026-02-30", "?from=2026-12-09&to=2026-01-01", "?from=2020-01-01&to=2026-12-09"]) {
+      assert.equal((await api.call("GET", `/retail/returns${q}`, { cookie: cashier })).status, 400, q);
+    }
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const rep = await api.json<{ returns: { count: number; refund: number; scrapAmount: number } }>("GET", `/retail/report?date=${today}&userId=${mgrId}`, { cookie: mgr });
+    // ຜູ້ຈັດການຮັບຄືນ: 1 (ໂອນ 2,000) + ໃບໃນ describe ນີ້ 4 ໃບ (ຄືນສົດ 2,000 + 2,000, ຕິດໜີ້ 0 + 0)
+    assert.deepEqual(rep.returns, { count: 5, amount: 10000, refund: 6000, scrapAmount: 2000 });
   });
 });

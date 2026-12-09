@@ -41,12 +41,12 @@ export async function markSaleDelivered(id: string): Promise<ActionResult> {
   return r;
 }
 
-/** ຮັບຄືນສິນຄ້າບາງລາຍການ — ຄືນສະຕັອກ + ຫຼຸດຍອດບິນ + ຄິດເງິນຄືນ */
+/** ຮັບຄືນສິນຄ້າບາງລາຍການ → ໃບ RT- (ເຫດຜົນ, ຂອງດີກັບສະຕັອກ / ຂອງເສຍ), ຫຼຸດຍອດບິນ + ຄິດເງິນຄືນ */
 export async function returnSaleItems(input: ReturnInput): Promise<ReturnResult> {
   const { saleId, ...rest } = input;
   if (!saleId) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
   const r = await apiSend<ReturnResult>("POST", sale(saleId, "return"), rest);
-  if (r.ok) revalidate(["/retail/sales", "/warehouse/stock", "/master/products", "/retail/pos", "/wholesale/debtors", "/exec"]);
+  if (r.ok) revalidate(["/retail/sales", "/retail/returns", "/retail/report", "/retail/shifts", "/warehouse/stock", "/master/products", "/retail/pos", "/wholesale/debtors", "/exec"]);
   return r;
 }
 

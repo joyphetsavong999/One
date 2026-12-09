@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query } from "@nestjs/common";
+import { BadRequestException, Body, NotFoundException, Controller, Get, HttpCode, Param, Post, Query } from "@nestjs/common";
 import { canApp, hasPermission } from "@one/domain/access/permissions";
 import { getOpenShift } from "@one/domain/retail/shift";
 import { getPosPageData, getShiftsPageData, listPrintedDocs, listSalesHistory } from "@one/domain/retail/queries";
@@ -10,6 +10,9 @@ import { SalesService } from "../sales/sales.service";
 import { ShiftsService } from "./shifts.service";
 import { HeldService } from "./held.service";
 import { listHeldBills } from "@one/domain/retail/held";
+import { listReturns, lookupSaleForReturn } from "@one/domain/retail/returns";
+
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 const withId = (body: unknown, key: string, id: string) => ({ ...(typeof body === "object" && body ? body : {}), [key]: id });
 
@@ -80,6 +83,27 @@ export class RetailController {
   @RequireApp("retail", "VIEW")
   heldBills() {
     return listHeldBills(this.prisma);
+  }
+
+  /** ໃບຮັບຄືນ ?from=YYYY-MM-DD&to=YYYY-MM-DD (ລວມວັນ to). ບໍ່ສົ່ງ = 7 ມື້ຫຼ້າສຸດ. ສູງສຸດ 92 ມື້ */
+  @Get("returns")
+  @RequireApp("retail", "VIEW")
+  returns(@Query("from") from?: string, @Query("to") to?: string) {
+    const now = new Date();
+    const end = to ? parseReportDay(to) : parseReportDay(ymd(now));
+    const start = from ? parseReportDay(from) : parseReportDay(ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6)));
+    if (!start || !end || start.from > end.from) throw new BadRequestException("BAD_DATE");
+    if (end.to.getTime() - start.from.getTime() > 92 * 86_400_000) throw new BadRequestException("RANGE_TOO_LONG");
+    return listReturns(this.prisma, { from: start.from, to: end.to });
+  }
+
+  /** ບິນສຳລັບຮັບຄືນ ?code=INV-... ຫຼື ?id= — ບໍ່ພົບ → 404 */
+  @Get("returns/lookup")
+  @RequireApp("retail", "VIEW")
+  async lookupForReturn(@Query("code") code?: string, @Query("id") id?: string) {
+    const sale = await lookupSaleForReturn(this.prisma, { code, id });
+    if (!sale) throw new NotFoundException();
+    return sale;
   }
 
   // ── ຂຽນ ──

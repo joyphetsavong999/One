@@ -62,24 +62,30 @@ export function paymentLines(method: "CASH" | "TRANSFER" | "OTHER", amount: numb
 }
 
 /**
- * ຮັບຄືນສິນຄ້າ: Dr ລາຍຮັບ (ຍອດບິນທີ່ຫຼຸດ) / Cr ເງິນສົດ (ຄືນເງິນ) + Cr ລູກໜີ້ (ໜີ້ທີ່ຫຼຸດ)
- *              Dr ສິນຄ້າຄົງເຫຼືອ / Cr ຕົ້ນທຶນຂາຍ (ຕົ້ນທຶນຂອງທີ່ຄືນ)
+ * ຮັບຄືນສິນຄ້າ: Dr ລາຍຮັບ (ຍອດບິນທີ່ຫຼຸດ) / Cr ເງິນສົດ ຫຼືທະນາຄານ (ຄືນເງິນ) + Cr ລູກໜີ້ (ໜີ້ທີ່ຫຼຸດ)
+ *              Dr ສິນຄ້າຄົງເຫຼືອ (ຂອງທີ່ກັບເຂົ້າສະຕັອກ) + Dr ສະຕັອກເສຍຫາຍ 5201 (ຂອງເສຍ) / Cr ຕົ້ນທຶນຂາຍ
  */
 export function returnLines(r: {
   oldTotal: number;
   oldPaid: number;
   newTotal: number;
   newPaid: number;
-  refund: number; // ເງິນສົດຄືນລູກຄ້າ
-  costReturned: number;
+  refund: number; // ເງິນຄືນລູກຄ້າ
+  /** ວິທີຄືນເງິນ (ບໍ່ລະບຸ = ເງິນສົດ) */
+  refundMethod?: "CASH" | "TRANSFER" | "OTHER";
+  costReturned: number; // ຕົ້ນທຶນຂອງທີ່ກັບເຂົ້າສະຕັອກ
+  /** ຕົ້ນທຶນຂອງເສຍທີ່ບໍ່ກັບເຂົ້າສະຕັອກ */
+  costScrapped?: number;
 }): JLine[] {
   const arReduction = r.oldTotal - r.oldPaid - (r.newTotal - r.newPaid);
+  const scrapped = r.costScrapped ?? 0;
   return normalize([
     dr(ACC.SALES, r.oldTotal - r.newTotal),
-    cr(ACC.CASH, r.refund),
+    cr(moneyAccount(r.refundMethod ?? "CASH"), r.refund),
     cr(ACC.AR, arReduction),
     dr(ACC.INVENTORY, r.costReturned),
-    cr(ACC.COGS, r.costReturned),
+    dr(ACC.STOCK_DIFF, scrapped),
+    cr(ACC.COGS, r.costReturned + scrapped),
   ]);
 }
 

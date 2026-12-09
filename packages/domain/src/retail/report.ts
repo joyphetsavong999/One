@@ -184,7 +184,7 @@ export async function getDailyReport(db: Db, q: DailyReportQuery) {
   const inDay = { gte: q.from, lt: q.to };
   const byUser = q.userId ? { userId: q.userId } : {};
 
-  const [sales, payments, shifts] = await Promise.all([
+  const [sales, payments, shifts, returns] = await Promise.all([
     db.sale.findMany({
       where: { channel: "RETAIL", createdAt: inDay, ...byUser },
       select: {
@@ -213,6 +213,11 @@ export async function getDailyReport(db: Db, q: DailyReportQuery) {
       where: { openedAt: inDay, ...byUser },
       include: { user: { select: { name: true } } },
       orderBy: { openedAt: "asc" },
+    }),
+    // ໃບຮັບຄືນຂອງມື້ (ຜູ້ຮັບຄືນ = userId) ສະເພາະບິນໜ້າຮ້ານ
+    db.saleReturn.findMany({
+      where: { createdAt: inDay, sale: { channel: "RETAIL" }, ...byUser },
+      select: { returnAmount: true, refundLak: true, items: { select: { total: true, restock: true } } },
     }),
   ]);
 
@@ -285,8 +290,17 @@ export async function getDailyReport(db: Db, q: DailyReportQuery) {
     staffOptions = await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
   }
 
+  // ຮັບຄືນ: ຈຳນວນໃບ, ມູນຄ່າສິນຄ້າ, ເງິນທີ່ຄືນ, ມູນຄ່າຂອງເສຍ (ລາຄາຂາຍ)
+  const returnsSummary = {
+    count: returns.length,
+    amount: r2(returns.reduce((a, x) => a + Number(x.returnAmount), 0)),
+    refund: r2(returns.reduce((a, x) => a + Number(x.refundLak), 0)),
+    scrapAmount: r2(returns.flatMap((x) => x.items).filter((i) => !i.restock).reduce((a, i) => a + Number(i.total), 0)),
+  };
+
   return {
     ...summary,
+    returns: returnsSummary,
     topProducts: summary.topProducts.map((p) => ({
       ...p,
       name: nameOf.get(p.productId)?.name ?? "—",

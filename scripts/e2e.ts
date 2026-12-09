@@ -367,6 +367,7 @@ async function main() {
   console.log("\n7. returnSaleItems 4/10");
   await callAction("returnSaleItems", {
     saleId: sale1.id,
+    reason: "CHANGE_MIND",
     items: [{ saleItemId: sale1.items[0].id, qty: 4 }],
   });
   p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });

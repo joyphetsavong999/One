@@ -53,6 +53,15 @@ describe("journal builders always balance", () => {
     expect(isBalanced(credit)).toBe(true);
     expect(bal(credit, ACC.AR)).toBe(-30000);
   });
+  it("ຮັບຄືນ: ຄືນເງິນໂອນ → ທະນາຄານ; ຂອງເສຍ → 5201 ບໍ່ເຂົ້າສະຕັອກ", () => {
+    const l = returnLines({ oldTotal: 100000, oldPaid: 100000, newTotal: 50000, newPaid: 50000, refund: 50000, refundMethod: "TRANSFER", costReturned: 20000, costScrapped: 10000 });
+    expect(isBalanced(l)).toBe(true);
+    expect(bal(l, ACC.BANK)).toBe(-50000);
+    expect(bal(l, ACC.CASH)).toBe(0);
+    expect(bal(l, ACC.INVENTORY)).toBe(20000);
+    expect(bal(l, ACC.STOCK_DIFF)).toBe(10000);
+    expect(bal(l, ACC.COGS)).toBe(-30000);
+  });
   it("ຍົກເລີກ / ຮັບເຄື່ອງ / ຈ່າຍຜູ້ສະໜອງ / ຄ່າໃຊ້ຈ່າຍ / ປັບສະຕັອກ / ກະ", () => {
     for (const l of [
       cancelLines({ total: 60000, costUnreturned: 40000 }),

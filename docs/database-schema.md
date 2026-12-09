@@ -407,6 +407,7 @@ model StockMovement {
 | `20261210090000_delivery` | delivery | `vehicles`, `vehicle_costs`, `delivery_trips`, `delivery_stops`, `delivery_proofs` (ຮູບເກັບໃນ DB) |
 | `20261210100000_hr` | hr | `employees.baseSalary`, `attendance`, `leave_requests`, `payroll_runs`, `payslips` |
 | `20261210110000_held_bills` | sales | `held_bills` (ບິນທີ່ພັກໄວ້ໃນ POS — ບໍ່ຈອງສະຕັອກ, ບໍ່ລົງບັນຊີ) |
+| `20261210120000_sale_returns` | sales | `sale_returns`, `sale_return_items`, enum `ReturnReason` (ໃບຮັບຄືນ RT- ພ້ອມເຫດຜົນ, ຂອງເສຍບໍ່ກັບສະຕັອກ) |
 
 ### ບັນຊີຄູ່ (ລົງອັດຕະໂນມັດ)
 - ທຸກລາຍການຜ່ານ `postJournal()` ໃນ `modules/accounting/server.ts`: ກວດ Dr = Cr ແລະງວດທີ່ປິດ, ເອີ້ນໃນ transaction ດຽວກັນກັບເຫດການ.
