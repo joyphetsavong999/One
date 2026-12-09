@@ -1,12 +1,9 @@
-import "server-only";
-import { Prisma } from "@/generated/prisma/client";
-import { prisma } from "@/core/db/prisma";
-import { nextCode } from "@/core/codes";
-import { notify } from "@/core/notify";
+import { Prisma } from "../generated/prisma/client";
+import type { Db, Tx } from "../db";
+import { nextCode } from "../codes";
+import { notify } from "../notify";
 
-// Public API ຝັ່ງ server ຂອງ module purchasing
-
-type Tx = Prisma.TransactionClient;
+// ສ້າງ PO ຈາກລາຍການ (ໃຊ້ຮ່ວມ web + api)
 
 export type PoLineInput = {
   productId: string;
@@ -17,8 +14,8 @@ export type PoLineInput = {
 };
 
 /** ແປງລາຍການເປັນຫົວໜ່ວຍຖານ + snapshot ຊື່ຫົວໜ່ວຍ */
-export async function buildPurchaseRows(items: PoLineInput[]) {
-  const products = await prisma.product.findMany({
+export async function buildPurchaseRows(db: Db, items: PoLineInput[]) {
+  const products = await db.product.findMany({
     where: { id: { in: items.map((i) => i.productId) } },
     include: { baseUnit: true, units: { include: { unit: true } } },
   });

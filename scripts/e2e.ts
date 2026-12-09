@@ -128,6 +128,8 @@ async function cleanup() {
   const e2eTrips = await prisma.deliveryTrip.findMany({ where: { vehicle: { plate: "E2E-1" } }, select: { id: true, code: true } });
   await prisma.notification.deleteMany({ where: { OR: [{ title: { in: e2eTrips.map((x) => x.code) } }, { type: "stop.failed", createdAt: { gte: t0 } }] } });
   await prisma.auditLog.deleteMany({ where: { refId: { in: e2eTrips.map((x) => x.id) } } });
+  // ເກັບ id ຄ່າລົດກ່ອນລຶບ (ໃຊ້ຫາລາຍການບັນຊີຂອງມັນ) — ຄ່າລົດອ້າງເຖິງຖ້ຽວ ຈຶ່ງລຶບກ່ອນລຶບຖ້ຽວ
+  const e2eCosts = await prisma.vehicleCost.findMany({ where: { vehicle: { plate: "E2E-1" } }, select: { id: true } });
   await prisma.vehicleCost.deleteMany({ where: { vehicle: { plate: "E2E-1" } } });
   await prisma.deliveryTrip.deleteMany({ where: { id: { in: e2eTrips.map((x) => x.id) } } });
   const e2eVehicle = await prisma.vehicle.findUnique({ where: { plate: "E2E-1" } });
@@ -157,9 +159,25 @@ async function cleanup() {
   const e2eCounts = await prisma.stockCount.findMany({ where: { note: "E2E COUNT" }, select: { id: true } });
   await prisma.auditLog.deleteMany({ where: { refId: { in: e2eCounts.map((x) => x.id) } } });
   await prisma.stockCount.deleteMany({ where: { id: { in: e2eCounts.map((x) => x.id) } } });
-  if (product) {
-    await prisma.journalEntry.deleteMany({ where: { createdAt: { gte: t0 }, reversalOfId: { not: null } } });
-    await prisma.journalEntry.deleteMany({ where: { createdAt: { gte: t0 } } });
+  // ລາຍການບັນຊີ: ລຶບສະເພາະທີ່ອ້າງເຖິງເອກະສານ E2E (ຫ້າມລຶບຕາມຊ່ວງເວລາ — ອາດລຶບຂອງຜູ້ໃຊ້ທີ່ຂາຍພ້ອມກັນ)
+  const e2ePayments = await prisma.supplierPayment.findMany({ where: { supplierId: { in: supplierIds } }, select: { id: true } });
+  const e2eExpenses = await prisma.expense.findMany({ where: { note: "E2E EXP" }, select: { id: true } });
+  const e2eRuns = await prisma.payrollRun.findMany({ where: { year: 2027, month: 2, createdAt: { gte: t0 } }, select: { id: true } });
+  // ຄ່າໃຊ້ຈ່າຍທົດສອບຖືກລຶບໃນ test ເອງ (ບໍ່ມີແຖວເຫຼືອ) → ຫາຈາກຂໍ້ຄວາມໃນ memo ຂອງລາຍການບັນຊີ
+  const e2eExpenseEntries = await prisma.journalEntry.findMany({ where: { refType: "expense", memo: { contains: "E2E EXP" } }, select: { refId: true } });
+  const journalRefIds = [
+    ...e2eExpenseEntries.map((x) => x.refId!).filter(Boolean),
+    ...saleIds,
+    ...e2ePos.map((x) => x.id),
+    ...productIds,
+    ...e2ePayments.map((x) => x.id),
+    ...e2eExpenses.map((x) => x.id),
+    ...e2eRuns.map((x) => x.id),
+    ...e2eCosts.map((x) => x.id),
+  ];
+  if (journalRefIds.length > 0) {
+    await prisma.journalEntry.deleteMany({ where: { refId: { in: journalRefIds }, reversalOfId: { not: null } } });
+    await prisma.journalEntry.deleteMany({ where: { refId: { in: journalRefIds } } });
   }
   await prisma.supplierPayment.deleteMany({ where: { supplierId: { in: supplierIds } } });
   await prisma.expense.deleteMany({ where: { note: "E2E EXP" } });
