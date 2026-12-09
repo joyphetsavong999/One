@@ -4,6 +4,7 @@ import type { Serialized } from "@/core/db/serialize";
 import type { PosPage, PrintedDocRows, SalesHistoryRows, ShiftsPage } from "@one/domain/retail/queries";
 import type { DailyReport } from "@one/domain/retail/report";
 import type { ReturnRows } from "@one/domain/retail/returns";
+import type { RetailDebtors } from "@one/domain/retail/debtors";
 
 // ອ່ານຂໍ້ມູນແອັບຂາຍໜ້າຮ້ານຈາກ api (NestJS) — Decimal / Date ກາຍເປັນ string (Serialized)
 
@@ -34,3 +35,6 @@ export const getDailyReport = (date: string, userId?: string) =>
 /** ໃບຮັບຄືນ (YYYY-MM-DD, ລວມວັນ to) */
 export const listReturns = (from: string, to: string) =>
   apiGet<Serialized<ReturnRows>>(`/retail/returns?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+
+/** ລູກໜີ້ໜ້າຮ້ານ ຈັດກຸ່ມຕາມລູກຄ້າ + ສະຫຼຸບ */
+export const listRetailDebtors = () => apiGet<Serialized<RetailDebtors>>("/retail/debtors");

@@ -9,6 +9,8 @@ import type { ApiUser } from "../core/auth/session.guard";
 import { SalesService } from "../sales/sales.service";
 import { ShiftsService } from "./shifts.service";
 import { HeldService } from "./held.service";
+import { DebtorsService } from "./debtors.service";
+import { getRetailDebtor, listRetailDebtors } from "@one/domain/retail/debtors";
 import { listHeldBills } from "@one/domain/retail/held";
 import { listReturns, lookupSaleForReturn } from "@one/domain/retail/returns";
 
@@ -23,7 +25,8 @@ export class RetailController {
     private readonly prisma: PrismaService,
     private readonly shifts: ShiftsService,
     private readonly sales: SalesService,
-    private readonly held: HeldService
+    private readonly held: HeldService,
+    private readonly debtors: DebtorsService
   ) {}
 
   // ── ອ່ານ ──
@@ -106,6 +109,21 @@ export class RetailController {
     return sale;
   }
 
+  /** ລູກໜີ້ໜ້າຮ້ານ (ບິນ RETAIL ທີ່ຄ້າງ) ຈັດກຸ່ມຕາມລູກຄ້າ */
+  @Get("debtors")
+  @RequireApp("retail", "VIEW")
+  debtorList() {
+    return listRetailDebtors(this.prisma);
+  }
+
+  @Get("debtors/:customerId")
+  @RequireApp("retail", "VIEW")
+  async debtor(@Param("customerId") customerId: string) {
+    const d = await getRetailDebtor(this.prisma, customerId);
+    if (!d) throw new NotFoundException();
+    return d;
+  }
+
   // ── ຂຽນ ──
   @Post("sales")
   @HttpCode(200)
@@ -149,5 +167,14 @@ export class RetailController {
   @RequireApp("retail", "EDIT")
   discard(@CurrentUser() user: ApiUser, @Param("id") id: string) {
     return this.held.discard(user, id);
+  }
+
+  // ── ລູກໜີ້ ──
+  /** ຮັບຊຳລະ: ບິນທີ່ເລືອກ (saleIds) ຫຼືທຸກບິນທີ່ຄ້າງ ເກົ່າສຸດກ່ອນ */
+  @Post("debtors/:customerId/payments")
+  @HttpCode(200)
+  @RequireApp("retail", "EDIT")
+  collectDebt(@CurrentUser() user: ApiUser, @Param("customerId") customerId: string, @Body() body: unknown) {
+    return this.debtors.collect(user, customerId, body);
   }
 }

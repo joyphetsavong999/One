@@ -3,7 +3,7 @@ import { Prisma } from "@one/domain/generated/prisma/client";
 import type { ActionResult } from "@one/domain/result";
 import { audit } from "@one/domain/audit";
 import { AccountingError, postJournal } from "@one/domain/accounting/posting";
-import { cancelLines, paymentLines, returnLines } from "@one/domain/accounting/journal";
+import { cancelLines, returnLines } from "@one/domain/accounting/journal";
 import { getExchangeRates } from "@one/domain/settings";
 import { moveStock, moveStockMany } from "@one/domain/warehouse/stock";
 import { getOpenShift } from "@one/domain/retail/shift";
@@ -11,6 +11,7 @@ import { previewReturn } from "@one/domain/sales/returns";
 import { nextCode } from "@one/domain/codes";
 import { notify } from "@one/domain/notify";
 import { recordSale, type SaleResult } from "@one/domain/sales/record";
+import { applySalePayment } from "@one/domain/sales/payment";
 import { reservedByProduct } from "@one/domain/sales/reserved";
 import { parseDeliveryDate, saleSchema, shippingSchema } from "@one/domain/sales/schema";
 import { paymentSchema, returnSchema, type PaymentResult, type ReturnResult } from "@one/domain/sales/inputs";
@@ -371,40 +372,16 @@ export class SalesService {
         // ຈ່າຍເກີນໜີ້ = ທອນຄືນ ບັນທຶກເທົ່າຍອດຄ້າງ
         const paidLak = Math.min(amountLak, outstanding);
         changeLak = Math.max(amountLak - outstanding, 0);
-        const newPaid = Number(sale.paidAmount) + paidLak;
-
-        await tx.payment.create({
-          data: {
-            saleId,
-            userId: user.id,
-            method,
-            currency,
-            amount: new Prisma.Decimal(paidLak.toFixed(2)),
-            amountForeign:
-              currency !== "LAK"
-                ? new Prisma.Decimal(amountReceived.toFixed(2))
-                : null,
-            exchangeRate:
-              exchangeRate !== null
-                ? new Prisma.Decimal(exchangeRate.toFixed(4))
-                : null,
-            note: note || null,
-          },
-        });
-        await tx.sale.update({
-          where: { id: saleId },
-          data: {
-            paidAmount: new Prisma.Decimal(newPaid.toFixed(2)),
-            paymentStatus: newPaid >= Number(sale.total) ? "PAID" : "PARTIAL",
-          },
-        });
-        // ລົງບັນຊີ: Dr ເງິນສົດ/ທະນາຄານ / Cr ລູກໜີ້
-        await postJournal(tx, {
-          refType: "sale",
-          refId: saleId,
-          memo: `ຮັບຊຳລະໜີ້ ${sale.code}`,
+        // ລົງ Payment + ຍອດບິນ + ບັນຊີ (Dr ເງິນສົດ/ທະນາຄານ / Cr ລູກໜີ້) — ແກນດຽວກັບການຊຳລະລວມ
+        await applySalePayment(tx, {
+          sale: { id: saleId, code: sale.code, total: sale.total, paidAmount: sale.paidAmount },
           userId: user.id,
-          lines: paymentLines(method, Number(paidLak.toFixed(2))),
+          method,
+          currency,
+          amountLak: paidLak,
+          amountForeign: currency !== "LAK" ? amountReceived : null,
+          exchangeRate,
+          note,
         });
       });
     } catch (e) {
