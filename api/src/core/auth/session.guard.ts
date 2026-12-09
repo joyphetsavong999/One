@@ -19,6 +19,7 @@ export type ApiUser = {
   name: string;
   role: "OWNER" | "ADMIN" | "STAFF";
   employeeCode: string | null;
+  employeeId: string | null;
   access: Access;
 };
 
@@ -63,7 +64,7 @@ export class SessionGuard implements CanActivate {
     if (!user || !user.canLogin || user.tokenVersion !== (token.tokenVersion ?? 0)) {
       throw new UnauthorizedException();
     }
-    req.user = { id: user.id, name: user.name, role: user.role, employeeCode: user.employeeCode, access: user.access };
+    req.user = { id: user.id, name: user.name, role: user.role, employeeCode: user.employeeCode, employeeId: user.employeeId, access: user.access };
 
     const need = this.reflector.getAllAndOverride<[AppKey, AccessLevel] | undefined>(REQUIRE_APP, targets);
     if (need && !canApp(user.access, need[0], need[1])) throw new ForbiddenException();

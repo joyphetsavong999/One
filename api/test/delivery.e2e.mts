@@ -2,29 +2,15 @@
 // ແລ່ນ: npm run build -w @one/api && npm run test:e2e -w @one/api
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import path from "node:path";
-import { config } from "dotenv";
-import pg from "pg";
-import { encode } from "@auth/core/jwt";
+import { COOKIE, cookieFor, newDb, ownerOf, startApi, type Api } from "./helpers.mts";
 
-const ROOT = path.resolve(import.meta.dirname, "../..");
-config({ path: path.join(ROOT, ".env"), quiet: true });
-const DB_URL = process.env.DATABASE_URL ?? "";
-if (!/127\.0\.0\.1:5433\/one_dev|localhost:5433\/one_dev/.test(DB_URL)) {
-  throw new Error("e2e ແລ່ນໄດ້ສະເພາະຖານຂໍ້ມູນ one_dev ເທົ່ານັ້ນ");
-}
-
-const PORT = 4100;
-const BASE = `http://127.0.0.1:${PORT}`;
-const COOKIE = "authjs.session-token";
 const TAG = `E2EAPI${Date.now()}`;
 // PNG 1x1
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
-const db = new pg.Client({ connectionString: DB_URL });
-let api: ChildProcess;
+const db = newDb();
+let api: Api;
 let ownerId = "";
 let ownerCookie = "";
 const outsiderId = `e2e_${randomUUID()}`;
@@ -33,39 +19,15 @@ let vehicleId = "";
 /** ຄ່າລົດທີ່ລຶບແລ້ວ (ລາຍການບັນຊີຍັງຢູ່) — ລ້າງໃນ after() */
 const costIdsForCleanup: string[] = [];
 
-async function cookieFor(id: string, tokenVersion: number) {
-  const token = await encode({ token: { sub: id, id, tokenVersion }, secret: process.env.AUTH_SECRET!, salt: COOKIE });
-  return `${COOKIE}=${token}`;
-}
-
-async function call(method: string, p: string, opts: { cookie?: string; json?: unknown; form?: FormData } = {}) {
-  const headers: Record<string, string> = {};
-  if (opts.cookie) headers.cookie = opts.cookie;
-  let body: BodyInit | undefined;
-  if (opts.json !== undefined) {
-    headers["content-type"] = "application/json";
-    body = JSON.stringify(opts.json);
-  } else if (opts.form) body = opts.form;
-  return fetch(`${BASE}${p}`, { method, headers, body });
-}
-
-async function waitHealthy() {
-  for (let i = 0; i < 50; i++) {
-    try {
-      if ((await fetch(`${BASE}/health`)).ok) return;
-    } catch {
-      /* ຍັງບໍ່ພ້ອມ */
-    }
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  throw new Error("api ບໍ່ເລີ່ມ");
+function call(method: string, p: string, opts: { cookie?: string; json?: unknown; form?: FormData } = {}) {
+  return api.call(method, p, opts);
 }
 
 before(async () => {
   await db.connect();
-  const owner = await db.query(`SELECT u.id, u."tokenVersion" FROM users u JOIN employees e ON e.id = u."employeeId" WHERE e.code = 'E-000'`);
-  ownerId = owner.rows[0].id;
-  ownerCookie = await cookieFor(ownerId, owner.rows[0].tokenVersion);
+  const owner = await ownerOf(db);
+  ownerId = owner.id;
+  ownerCookie = await cookieFor(ownerId, owner.tokenVersion);
   // ຜູ້ໃຊ້ທີ່ບໍ່ມີສິດແອັບໃດເລີຍ
   await db.query(
     `INSERT INTO users (id, username, "passwordHash", name, role, "isActive", "tokenVersion", "updatedAt") VALUES ($1, $1, 'x', 'E2E outsider', 'STAFF', true, 0, now())`,
@@ -77,15 +39,11 @@ before(async () => {
     `INSERT INTO sales (id, code, "userId", subtotal, total, "deliveryStatus", "shipAddress") VALUES ($1, $2, $3, 100000, 100000, 'PENDING', 'E2E address')`,
     [saleId, `${TAG}-INV`, ownerId]
   );
-  api = spawn(process.execPath, [path.join(ROOT, "api/dist/main.js")], {
-    env: { ...process.env, API_PORT: String(PORT) },
-    stdio: ["ignore", "ignore", "inherit"],
-  });
-  await waitHealthy();
+  api = await startApi(4100);
 });
 
 after(async () => {
-  api?.kill();
+  api?.stop();
   const trips = await db.query(`SELECT t.id FROM delivery_trips t JOIN delivery_stops s ON s."tripId" = t.id WHERE s."saleId" = $1`, [saleId]);
   const tripIds = trips.rows.map((r) => r.id);
   const costs = await db.query(`SELECT id FROM vehicle_costs WHERE "vehicleId" = $1`, [vehicleId]);

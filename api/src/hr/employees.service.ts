@@ -1,0 +1,90 @@
+import { randomBytes } from "node:crypto";
+import { Injectable } from "@nestjs/common";
+import bcrypt from "bcryptjs";
+import { Prisma } from "@one/domain/generated/prisma/client";
+import type { ActionResult } from "@one/domain/result";
+import { audit } from "@one/domain/audit";
+import { nextEmployeeCode } from "@one/domain/hr/employee-code";
+import { departmentSchema, employeeSchema } from "@one/domain/hr/schemas";
+import { PrismaService } from "../core/prisma.service";
+import type { ApiUser } from "../core/auth/session.guard";
+
+/** ພະນັກງານ ແລະພະແນກ */
+@Injectable()
+export class EmployeesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * ເພີ່ມ / ແກ້ໄຂພະນັກງານ (MANAGE). ພະນັກງານໃໝ່ໄດ້ລະຫັດ E-nnn + ບັນຊີ login ທີ່ຍັງບໍ່ມີລະຫັດຜ່ານທີ່ຮູ້
+   * (ເຂົ້າລະບົບບໍ່ໄດ້ຈົນກວ່າເຈົ້າຂອງຮ້ານຕັ້ງລະຫັດຜ່ານໃນແອັບຈັດການສິດ). ລາອອກ → ບັງຄັບອອກຈາກລະບົບທັນທີ
+   */
+  async save(user: ApiUser, input: unknown): Promise<ActionResult & { code?: string }> {
+    const parsed = employeeSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
+    const { id, name, departmentId, position, phone, startDate, baseSalary, status } = parsed.data;
+    const data = {
+      name,
+      departmentId: departmentId || null,
+      position: position || null,
+      phone: phone || null,
+      startDate: startDate ? new Date(`${startDate}T00:00:00Z`) : null,
+      baseSalary: new Prisma.Decimal(baseSalary.toFixed(2)),
+      status,
+    };
+    let code = "";
+    if (id) {
+      const before = await this.prisma.employee.findUnique({ where: { id }, include: { user: true } });
+      if (!before) return { ok: false, error: "ບໍ່ພົບພະນັກງານ" };
+      if (before.user?.id === user.id && status === "RESIGNED") return { ok: false, error: "ຕັ້ງຕົນເອງເປັນລາອອກບໍ່ໄດ້" };
+      if (before.user?.role === "OWNER" && status === "RESIGNED") return { ok: false, error: "ເຈົ້າຂອງຮ້ານລາອອກບໍ່ໄດ້ — ປ່ຽນສິດໃນແອັບຈັດການສິດກ່ອນ" };
+      code = before.code;
+      await this.prisma.$transaction(async (tx) => {
+        await tx.employee.update({ where: { id }, data });
+        if (before.user) {
+          await tx.user.update({
+            where: { id: before.user.id },
+            data: { name, ...(before.status !== "RESIGNED" && status === "RESIGNED" ? { tokenVersion: { increment: 1 } } : {}) },
+          });
+        }
+        await audit(tx, { userId: user.id, action: "hr.employee.update", refType: "employee", refId: id, detail: { code, name, status } });
+      });
+    } else {
+      // ລະຫັດຜ່ານສຸ່ມທີ່ບໍ່ມີໃຜຮູ້ → ເຂົ້າລະບົບບໍ່ໄດ້ຈົນກວ່າຈະຕັ້ງໃນແອັບຈັດການສິດ
+      const passwordHash = await bcrypt.hash(randomBytes(24).toString("hex"), 10);
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          const codes = await tx.employee.findMany({ select: { code: true } });
+          code = nextEmployeeCode(codes.map((c) => c.code));
+          const emp = await tx.employee.create({ data: { ...data, code } });
+          await tx.user.create({ data: { username: code.toLowerCase(), name, role: "STAFF", passwordHash, employeeId: emp.id } });
+          await audit(tx, { userId: user.id, action: "hr.employee.create", refType: "employee", refId: emp.id, detail: { code, name } });
+        });
+      } catch {
+        return { ok: false, error: "ບັນທຶກບໍ່ສຳເລັດ" };
+      }
+    }
+    return { ok: true, code };
+  }
+
+  async saveDepartment(user: ApiUser, input: unknown): Promise<ActionResult> {
+    const parsed = departmentSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "ກະລຸນາໃສ່ຊື່ພະແນກ" };
+    const { id, name } = parsed.data;
+    try {
+      const d = id
+        ? await this.prisma.department.update({ where: { id }, data: { name } })
+        : await this.prisma.department.create({ data: { name } });
+      await audit(this.prisma, { userId: user.id, action: id ? "hr.department.update" : "hr.department.create", refType: "department", refId: d.id, detail: { name } });
+    } catch {
+      return { ok: false, error: "ຊື່ພະແນກນີ້ມີຢູ່ແລ້ວ" };
+    }
+    return { ok: true };
+  }
+
+  async deleteDepartment(user: ApiUser, id: string): Promise<ActionResult> {
+    if ((await this.prisma.employee.count({ where: { departmentId: id } })) > 0) return { ok: false, error: "ຍັງມີພະນັກງານໃນພະແນກນີ້" };
+    await this.prisma.department.delete({ where: { id } });
+    await audit(this.prisma, { userId: user.id, action: "hr.department.delete", refType: "department", refId: id });
+    return { ok: true };
+  }
+}

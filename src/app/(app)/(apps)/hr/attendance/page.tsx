@@ -1,11 +1,8 @@
 import { format } from "date-fns";
-import { auth } from "@/core/auth/auth";
-import { canApp } from "@/core/access/permissions";
-import { prisma } from "@/core/db/prisma";
 import { getT } from "@/core/i18n/server";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { attendanceMonth, myAttendanceToday } from "@/modules/hr/queries";
+import { attendancePage } from "@/modules/hr/queries";
 import { CheckInCard } from "@/modules/hr/components/attendance-client";
 
 export async function generateMetadata() {
@@ -15,15 +12,9 @@ export async function generateMetadata() {
 
 export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const t = await getT();
-  const session = await auth();
   const sp = await searchParams;
-  const month = /^\d{4}-\d{2}$/.test(sp.month ?? "") ? sp.month! : format(new Date(), "yyyy-MM");
-  const canManage = canApp(session!.user.access, "hr", "MANAGE");
-  const me = await prisma.user.findUnique({ where: { id: session!.user.id }, select: { employeeId: true } });
-  const [today, data] = await Promise.all([
-    myAttendanceToday(me?.employeeId ?? null),
-    attendanceMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)), canManage ? undefined : (me?.employeeId ?? "-")),
-  ]);
+  // api ຕັດສິນເອງວ່າເຫັນໃຜໄດ້ (MANAGE ເຫັນທຸກຄົນ, ຄົນອື່ນເຫັນແຕ່ຂອງຕົນເອງ)
+  const { month, today, ...data } = await attendancePage(sp.month);
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">{t.menu.attendance}</h1>

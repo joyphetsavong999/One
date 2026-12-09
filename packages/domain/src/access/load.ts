@@ -9,6 +9,7 @@ export type AuthUser = {
   username: string;
   role: AppRole;
   employeeCode: string | null;
+  employeeId: string | null;
   tokenVersion: number;
   /** ບັນຊີໃຊ້ໄດ້ (ເປີດໃຊ້ + ພະນັກງານຍັງບໍ່ລາອອກ) */
   canLogin: boolean;
@@ -42,6 +43,7 @@ export async function loadAuthUser(db: Db, where: { id: string } | { username: s
     username: u.username,
     role: u.role,
     employeeCode: u.employee?.code ?? null,
+    employeeId: u.employeeId,
     tokenVersion: u.tokenVersion,
     canLogin: u.isActive && u.employee?.status !== "RESIGNED",
     access,

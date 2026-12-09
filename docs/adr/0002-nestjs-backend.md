@@ -1,6 +1,6 @@
-# ADR 0002: ຫຼັງບ້ານ NestJS (ນຳຮ່ອງ: ແອັບຂົນສົ່ງ)
+# ADR 0002: ຫຼັງບ້ານ NestJS (ຍ້າຍເທື່ອລະແອັບ)
 
-- ສະຖານະ: ນຳຮ່ອງ. ແອັບຂົນສົ່ງຍ້າຍແລ້ວ, ອີກ 10 ແອັບຍັງເປັນ server actions ຂອງ Next.
+- ສະຖານະ: ກຳລັງຍ້າຍ. **ຍ້າຍແລ້ວ:** ຂົນສົ່ງ, HR. ອີກ 9 ແອັບຍັງເປັນ server actions ຂອງ Next.
 - ວັນທີ: 2026-12-09
 
 ## ບໍລິບົດ
@@ -40,11 +40,16 @@ Browser ──► Next.js (ໜ້າຈໍ + BFF) ──HTTP 127.0.0.1──► 
    - permissions, access-load, audit, notify, codes
    - accounting posting (`postJournal`)
    - delivery: trip, queries (read model), schemas (Zod)
+   - hr: payroll (ຄິດໄລ່ເງິນເດືອນ), employee-code, queries, schemas
 
    ທຸກຟັງຊັນຮັບ `db`/`tx` ເປັນ argument (ບໍ່ມີ prisma ໂຕ global). web ເອີ້ນຜ່ານ alias `@one/domain/*`.
    ໄຟລ໌ເດີມໃນ `src/core/*` ເຫຼືອເປັນ re-export, ສະນັ້ນ import ຂອງແອັບອື່ນບໍ່ປ່ຽນ.
-5. **ຜົນຂອງ action** ເປັນ `{ ok, error }` (HTTP 200), ຄືກັບ `ActionResult` ເດີມ. ຂໍ້ຄວາມ error ເປັນພາສາລາວຄືເກົ່າ.
-6. **Migration ຍັງເປັນຂອງ root** (`prisma/`): schema ມີແຫຼ່ງດຽວ.
+5. **api ເປັນຜູ້ຕັດສິນວ່າໃຜເຫັນຫຍັງ:**
+   - ເງິນເດືອນສົ່ງອອກສະເພາະຜູ້ມີສິດ MANAGE.
+   - ລົງເວລາ ແລະລາພັກຂອງຄົນອື່ນ ເຫັນສະເພາະຜູ້ມີສິດ MANAGE.
+   - ຂໍ້ມູນ "ຂອງຕົນເອງ" ໃຊ້ຜູ້ໃຊ້ຈາກ session. api ບໍ່ຮັບ userId ຫຼື employeeId ຈາກ client.
+6. **ຜົນຂອງ action** ເປັນ `{ ok, error }` (HTTP 200), ຄືກັບ `ActionResult` ເດີມ. ຂໍ້ຄວາມ error ເປັນພາສາລາວຄືເກົ່າ.
+7. **Migration ຍັງເປັນຂອງ root** (`prisma/`): schema ມີແຫຼ່ງດຽວ.
 
 ## ຜົນທີ່ຕາມມາ
 
@@ -57,4 +62,4 @@ Browser ──► Next.js (ໜ້າຈໍ + BFF) ──HTTP 127.0.0.1──► 
 1. ຍ້າຍ read model + Zod schema ໄປ `packages/domain/src/<app>/`.
 2. ສ້າງ `api/src/<app>/` (module, controller ທີ່ມີ `@RequireApp`, service ທີ່ຍ້າຍ logic ມາ 1:1).
 3. ປ່ຽນ `src/modules/<app>/actions` ແລະ `queries` ເປັນໂຕເອີ້ນ api.
-4. ເພີ່ມ `api/test/<app>.e2e.mts` ແລະແລ່ນ `scripts/e2e.ts` ທັງໝົດ.
+4. ເພີ່ມ `api/test/<app>.e2e.mts` (ໃຊ້ `test/helpers.mts`) ແລະແລ່ນ `scripts/e2e.ts` ທັງໝົດ.
