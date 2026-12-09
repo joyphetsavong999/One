@@ -11,9 +11,11 @@ import { MasterModule } from "./master/master.module";
 import { PurchasingModule } from "./purchasing/purchasing.module";
 import { WarehouseModule } from "./warehouse/warehouse.module";
 import { WholesaleModule } from "./wholesale/wholesale.module";
+import { SalesModule } from "./sales/sales.module";
+import { RetailModule } from "./retail/retail.module";
 
 @Module({
-  imports: [CoreModule, DeliveryModule, HrModule, AccountingModule, AccessModule, MasterModule, PurchasingModule, WarehouseModule, WholesaleModule],
+  imports: [CoreModule, DeliveryModule, HrModule, AccountingModule, AccessModule, MasterModule, PurchasingModule, WarehouseModule, WholesaleModule, SalesModule, RetailModule],
   controllers: [HealthController],
   // ທຸກ route ຕ້ອງ login (ຍົກເວັ້ນທີ່ໝາຍ @Public) ແລະກວດສິດແອັບຕາມ @RequireApp
   providers: [{ provide: APP_GUARD, useClass: SessionGuard }],

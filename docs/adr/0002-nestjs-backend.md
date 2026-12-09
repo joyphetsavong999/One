@@ -1,6 +1,6 @@
 # ADR 0002: ຫຼັງບ້ານ NestJS (ຍ້າຍເທື່ອລະແອັບ)
 
-- ສະຖານະ: ກຳລັງຍ້າຍ. **ຍ້າຍແລ້ວ:** ຂົນສົ່ງ, HR, ບັນຊີ, ຈັດການສິດ, ຂໍ້ມູນຮ່ວມ, ຈັດຊື້, ສາງ, ຂາຍສົ່ງ. ອີກ 3 ແອັບຍັງເປັນ server actions ຂອງ Next.
+- ສະຖານະ: ກຳລັງຍ້າຍ. **ຍ້າຍແລ້ວ:** ຂົນສົ່ງ, HR, ບັນຊີ, ຈັດການສິດ, ຂໍ້ມູນຮ່ວມ, ຈັດຊື້, ສາງ, ຂາຍສົ່ງ, ຂາຍໜ້າຮ້ານ + ການຂາຍ (ລວມໜ້າພິມເອກະສານ). ເຫຼືອ exec ແລະສ່ວນກາງບາງສ່ວນ (ໜ້າຫຼັກ, ແຈ້ງເຕືອນ, ຮູບໂລໂກ້/QR/ຟອນ, login) ທີ່ຍັງອ່ານ DB ຈາກ Next.
 - ວັນທີ: 2026-12-09
 
 ## ບໍລິບົດ
@@ -43,7 +43,7 @@ Browser ──► Next.js (ໜ້າຈໍ + BFF) ──HTTP 127.0.0.1──► 
    - hr: payroll (ຄິດໄລ່ເງິນເດືອນ), employee-code, queries, schemas
    - accounting: journal, posting, statements (ງົບການເງິນ), range, queries, schemas
    - warehouse: stock (`moveStock`, `receiveStock`, `setStockCount`), costing — ຍ້າຍມາກ່ອນເພາະ PO ຮັບເຄື່ອງໃຊ້
-   - purchasing: po, orders (ສ້າງ PO), queries, schemas · master: pickers (ຕົວເລືອກສິນຄ້າ/ລູກຄ້າ) · warehouse: stock, costing, count, queries, schemas · sales: reserved (ຈຳນວນທີ່ໃບສັ່ງຂາຍຈອງ), record (recordSale — ບັນທຶກບິນ, web POS ເອີ້ນຜ່ານ wrapper ໃນ sales/server.ts), schema · retail: shift (getOpenShift) · wholesale: order, queries, schemas
+   - purchasing: po, orders (ສ້າງ PO), queries, schemas · master: pickers (ຕົວເລືອກສິນຄ້າ/ລູກຄ້າ) · warehouse: stock, costing, count, queries, schemas · sales: reserved (ຈຳນວນທີ່ໃບສັ່ງຂາຍຈອງ), record (recordSale — ບັນທຶກບິນ), schema, inputs, documents (ຂໍ້ມູນພິມ) · retail: shift, summary, queries · wholesale: order, queries, schemas
    - access: queries, schemas · master: queries, schemas · settings (ການຕັ້ງຄ່າຮ້ານ) · apps (`APP_KEYS`)
 
    ທຸກຟັງຊັນຮັບ `db`/`tx` ເປັນ argument (ບໍ່ມີ prisma ໂຕ global). web ເອີ້ນຜ່ານ alias `@one/domain/*`.
@@ -56,6 +56,7 @@ Browser ──► Next.js (ໜ້າຈໍ + BFF) ──HTTP 127.0.0.1──► 
    ສິ່ງທີ່ສົ່ງເປັນ JSON ບໍ່ໄດ້ (ເຊັ່ນ `Map`) ໃຫ້ຄິດໄລ່ທີ່ api ແລ້ວສົ່ງຜົນ (ເຊັ່ນ ງົບການເງິນ).
 7. **ຜົນຂອງ action** ເປັນ `{ ok, error }` (HTTP 200), ຄືກັບ `ActionResult` ເດີມ. ຂໍ້ຄວາມ error ເປັນພາສາລາວຄືເກົ່າ.
 8. **Migration ຍັງເປັນຂອງ root** (`prisma/`): schema ມີແຫຼ່ງດຽວ.
+9. **ຂະໜາດ body:** api ຮັບ JSON ໄດ້ສູງສຸດ 5MB (`api/src/main.ts`), ພໍສຳລັບສຳເນົາເອກະສານພິມ (HTML ສູງສຸດ 3MB). Server action ຂອງ Next ຮັບໄດ້ 4MB.
 
 ## ຜົນທີ່ຕາມມາ
 

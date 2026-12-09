@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shiftDifference, summarizeShift } from "./shift";
+import { shiftDifference, summarizeShift } from "./summary";
 
 describe("summarizeShift", () => {
   it("ຕັ້ງຕົ້ນ + ເງິນສົດຮັບ − ຄືນ; ເງິນໂອນບໍ່ນັບເຂົ້າລິ້ນຊັກ", () => {
