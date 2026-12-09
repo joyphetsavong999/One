@@ -246,3 +246,65 @@ describe("ເອກະສານພິມ (login ເທົ່ານັ້ນ)", (
     });
   });
 });
+
+describe("ລາຍງານປະຈຳວັນ", () => {
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  type Report = {
+    totals: Record<string, number>;
+    money: { sale: { cashLak: number }; refund: { cashLak: number } };
+    topProducts: { productId: string; qtyBase: number; revenue: number; name: string }[];
+    byStaff: { userId: string }[];
+    staffOptions: { id: string }[];
+    shifts: { id: string; status: string; expectedCash: number }[];
+    userId: string | null;
+  };
+  let newShift = "";
+
+  before(async () => {
+    // ກະໃໝ່ + ຂາຍ 2 × 2,000 ຈ່າຍສົດຄົບ
+    assert.deepEqual(await api.json("POST", "/retail/shifts", { cookie: cashier, json: { openingCash: 0 } }), { ok: true });
+    newShift = (await api.json<{ shift: { id: string } }>("GET", "/retail/shifts/mine", { cookie: cashier })).shift.id;
+    const r = await api.json<{ ok: boolean }>("POST", "/retail/sales", {
+      cookie: cashier,
+      json: { customerId, items: [{ productId, unitId: baseUnitId, qty: 2, unitPrice: 2000 }], payments: [{ method: "CASH", currency: "LAK", amountReceived: 4000 }] },
+    });
+    assert.equal(r.ok, true);
+  });
+
+  it("ສິດ: ບໍ່ມີສິດແອັບ → 403; ວັນທີຜິດ / ອະນາຄົດ → 400", async () => {
+    assert.equal((await api.call("GET", `/retail/report?date=${today}`, { cookie: outsider })).status, 403);
+    for (const q of ["", "?date=2026-02-30", "?date=09-12-2026", "?date=2999-01-01"]) {
+      assert.equal((await api.call("GET", `/retail/report${q}`, { cookie: cashier })).status, 400, q);
+    }
+  });
+
+  it("ແຄຊເຊຍ: ເຫັນແຕ່ຍອດຂອງຕົນເອງ (ສົ່ງ userId ຄົນອື່ນກໍບໍ່ປ່ຽນ), ບໍ່ມີຕົ້ນທຶນ / ກຳໄລ", async () => {
+    const own = await api.json<Report>("GET", `/retail/report?date=${today}`, { cookie: cashier });
+    const spoof = await api.json<Report>("GET", `/retail/report?date=${today}&userId=${mgrId}`, { cookie: cashier });
+    assert.deepEqual(spoof, own);
+    assert.equal(own.userId, cashierId);
+    // ບິນທີ່ສຳເລັດ 1 (4,000) + ບິນທີ່ຍົກເລີກ 1; ເງິນສົດທີ່ແຄຊເຊຍຮັບ = 2,000 (ບິນທຳອິດ) + 4,000
+    assert.equal(own.totals.bills, 1);
+    assert.equal(own.totals.total, 4000);
+    assert.equal(own.totals.cancelledBills, 1);
+    assert.equal(own.money.sale.cashLak, 6000);
+    assert.equal(own.money.refund.cashLak, 0); // ຄືນເງິນເປັນຂອງຜູ້ຈັດການ
+    assert.equal("cost" in own.totals || "profit" in own.totals, false);
+    assert.deepEqual([own.byStaff, own.staffOptions], [[], []]);
+    const p = own.topProducts.find((x) => x.productId === productId)!;
+    assert.deepEqual([p.qtyBase, p.revenue, p.name], [2, 4000, TAG]);
+    assert.equal(own.shifts.find((s) => s.id === newShift)?.expectedCash, 4000);
+    assert.equal(own.shifts.find((s) => s.id === shiftId)?.status, "CLOSED");
+  });
+
+  it("ຜູ້ຈັດການ: ກັ່ນຕອງຕາມພະນັກງານໄດ້ ແລະມີລາຍຊື່ໃຫ້ເລືອກ", async () => {
+    const r = await api.json<Report>("GET", `/retail/report?date=${today}&userId=${cashierId}`, { cookie: mgr });
+    assert.equal(r.userId, cashierId);
+    assert.equal(r.totals.bills, 1);
+    assert.deepEqual(r.byStaff.map((s) => s.userId), [cashierId]);
+    assert.ok(r.staffOptions.some((s) => s.id === cashierId));
+    const mine = await api.json<Report>("GET", `/retail/report?date=${today}&userId=${mgrId}`, { cookie: mgr });
+    assert.equal(mine.money.refund.cashLak, -2000);
+  });
+});

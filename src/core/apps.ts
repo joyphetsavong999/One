@@ -89,6 +89,7 @@ export const APPS: AppDef[] = [
       { href: "/retail/sales", labelKey: "sales", icon: FileText, mobile: true },
       { href: "/retail/documents", labelKey: "documents", icon: Archive },
       { href: "/retail/shifts", labelKey: "shifts", icon: Clock, mobile: true },
+      { href: "/retail/report", labelKey: "dailyReport", icon: ChartColumn },
     ],
   },
   {

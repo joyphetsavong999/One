@@ -1,7 +1,8 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from "@nestjs/common";
-import { canApp } from "@one/domain/access/permissions";
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query } from "@nestjs/common";
+import { canApp, hasPermission } from "@one/domain/access/permissions";
 import { getOpenShift } from "@one/domain/retail/shift";
 import { getPosPageData, getShiftsPageData, listPrintedDocs, listSalesHistory } from "@one/domain/retail/queries";
+import { getDailyReport, parseReportDay } from "@one/domain/retail/report";
 import { PrismaService } from "../core/prisma.service";
 import { CurrentUser, RequireApp } from "../core/auth/decorators";
 import type { ApiUser } from "../core/auth/session.guard";
@@ -50,6 +51,25 @@ export class RetailController {
   @RequireApp("retail", "VIEW")
   async myShift(@CurrentUser() user: ApiUser) {
     return { shift: await getOpenShift(this.prisma, user.id) };
+  }
+
+  /**
+   * ລາຍງານປະຈຳວັນ ?date=YYYY-MM-DD&userId=
+   * ບໍ່ມີສິດ MANAGE → ເຫັນແຕ່ຍອດຂອງຕົນເອງສະເໝີ (userId ທີ່ສົ່ງມາຖືກບໍ່ສົນໃຈ).
+   * ຕົ້ນທຶນ / ກຳໄລ ສະເພາະສິດ exec.viewProfit
+   */
+  @Get("report")
+  @RequireApp("retail", "VIEW")
+  report(@CurrentUser() user: ApiUser, @Query("date") date?: string, @Query("userId") userId?: string) {
+    const day = parseReportDay(date);
+    if (!day) throw new BadRequestException("BAD_DATE");
+    const seeAll = canApp(user.access, "retail", "MANAGE");
+    return getDailyReport(this.prisma, {
+      ...day,
+      userId: seeAll ? userId || null : user.id,
+      seeAll,
+      withProfit: hasPermission(user.access, "exec.viewProfit"),
+    });
   }
 
   // ── ຂຽນ ──

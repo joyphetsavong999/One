@@ -46,6 +46,7 @@ export const th: Dict = {
 
   // เมนู
   menu: {
+    dailyReport: "รายงานประจำวัน",
     deliveryBoard: "งานรอส่ง",
     trips: "เที่ยวส่ง",
     driverApp: "หน้าคนขับ",
@@ -694,6 +695,39 @@ export const th: Dict = {
   },
 
   // รายงาน
+  dayReport: {
+    title: "รายงานประจำวัน",
+    staff: "พนักงาน",
+    allStaff: "ทุกคน",
+    ownOnly: "แสดงเฉพาะยอดที่คุณขาย / รับ",
+    bills: "จำนวนบิล",
+    subtotal: "ยอดก่อนส่วนลด",
+    discount: "ส่วนลด",
+    net: "ยอดขายสุทธิ",
+    avgPerBill: "เฉลี่ย / บิล",
+    credit: "ขายเชื่อ (ยังไม่ได้รับ)",
+    cancelled: "บิลที่ยกเลิก",
+    cost: "ต้นทุน",
+    profit: "กำไรขั้นต้น",
+    money: "เงินที่รับในวัน",
+    fromSales: "ขายวันนี้",
+    debtCollected: "เก็บหนี้บิลเก่า",
+    refunds: "คืนเงิน",
+    netReceived: "รวมสุทธิ",
+    cash: "เงินสด",
+    transfer: "โอน / อื่นๆ",
+    cashByCurrency: "เงินสดตามสกุล",
+    topProducts: "สินค้าขายดี",
+    product: "สินค้า",
+    qty: "จำนวน",
+    revenue: "ยอดขาย",
+    byStaff: "ยอดตามพนักงาน",
+    shifts: "กะของวัน",
+    noShifts: "ไม่มีกะในวันนี้",
+    today: "วันนี้",
+    noSales: "ไม่มีการขายในวันนี้",
+  },
+
   report: {
     title: "รายงาน",
     salesDaily: "ยอดขายรายวัน",

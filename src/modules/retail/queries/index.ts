@@ -2,6 +2,7 @@ import "server-only";
 import { apiGet } from "@/core/api-client";
 import type { Serialized } from "@/core/db/serialize";
 import type { PosPage, PrintedDocRows, SalesHistoryRows, ShiftsPage } from "@one/domain/retail/queries";
+import type { DailyReport } from "@one/domain/retail/report";
 
 // ອ່ານຂໍ້ມູນແອັບຂາຍໜ້າຮ້ານຈາກ api (NestJS) — Decimal / Date ກາຍເປັນ string (Serialized)
 
@@ -22,3 +23,9 @@ export const getShiftsPageData = () => apiGet<Serialized<ShiftsPage>>("/retail/s
 export async function getMyOpenShift() {
   return (await apiGet<{ shift: Serialized<ShiftsPage["open"]> }>("/retail/shifts/mine")).shift;
 }
+
+/** ລາຍງານປະຈຳວັນ (YYYY-MM-DD). api ບັງຄັບໃຫ້ຜູ້ທີ່ບໍ່ມີສິດ MANAGE ເຫັນແຕ່ຍອດຂອງຕົນເອງ */
+export const getDailyReport = (date: string, userId?: string) =>
+  apiGet<Serialized<DailyReport>>(
+    `/retail/report?date=${encodeURIComponent(date)}${userId ? `&userId=${encodeURIComponent(userId)}` : ""}`
+  );

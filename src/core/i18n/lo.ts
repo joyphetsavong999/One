@@ -44,6 +44,7 @@ export const t = {
 
   // ເມນູ
   menu: {
+    dailyReport: "ລາຍງານປະຈຳວັນ",
     deliveryBoard: "ງານລໍຖ້າສົ່ງ",
     trips: "ຖ້ຽວສົ່ງ",
     driverApp: "ໜ້າຄົນຂັບ",
@@ -693,6 +694,39 @@ export const t = {
   },
 
   // ລາຍງານ
+  dayReport: {
+    title: "ລາຍງານປະຈຳວັນ",
+    staff: "ພະນັກງານ",
+    allStaff: "ທຸກຄົນ",
+    ownOnly: "ສະແດງສະເພາະຍອດທີ່ທ່ານຂາຍ / ຮັບ",
+    bills: "ຈຳນວນບິນ",
+    subtotal: "ຍອດກ່ອນສ່ວນຫຼຸດ",
+    discount: "ສ່ວນຫຼຸດ",
+    net: "ຍອດຂາຍສຸດທິ",
+    avgPerBill: "ສະເລ່ຍ / ບິນ",
+    credit: "ຂາຍຕິດໜີ້ (ຍັງບໍ່ໄດ້ຮັບ)",
+    cancelled: "ບິນທີ່ຍົກເລີກ",
+    cost: "ຕົ້ນທຶນ",
+    profit: "ກຳໄລຂັ້ນຕົ້ນ",
+    money: "ເງິນທີ່ຮັບໃນມື້",
+    fromSales: "ຂາຍມື້ນີ້",
+    debtCollected: "ເກັບໜີ້ບິນເກົ່າ",
+    refunds: "ຄືນເງິນ",
+    netReceived: "ລວມສຸດທິ",
+    cash: "ເງິນສົດ",
+    transfer: "ໂອນ / ອື່ນໆ",
+    cashByCurrency: "ເງິນສົດຕາມສະກຸນ",
+    topProducts: "ສິນຄ້າຂາຍດີ",
+    product: "ສິນຄ້າ",
+    qty: "ຈຳນວນ",
+    revenue: "ຍອດຂາຍ",
+    byStaff: "ຍອດຕາມພະນັກງານ",
+    shifts: "ກະຂອງມື້",
+    noShifts: "ບໍ່ມີກະໃນມື້ນີ້",
+    today: "ມື້ນີ້",
+    noSales: "ບໍ່ມີການຂາຍໃນມື້ນີ້",
+  },
+
   report: {
     title: "ລາຍງານ",
     salesDaily: "ຍອດຂາຍລາຍວັນ",
