@@ -32,21 +32,25 @@ before(async () => {
 
 after(async () => {
   api?.stop();
-  const jv = await db.query(`SELECT id FROM journal_entries WHERE "refType" = 'payroll' AND "refId" = $1`, [runId]);
-  const jvIds = jv.rows.map((r) => r.id);
-  await db.query(`DELETE FROM journal_lines WHERE "entryId" = ANY($1)`, [jvIds]);
-  await db.query(`DELETE FROM journal_entries WHERE id = ANY($1) AND "reversalOfId" IS NOT NULL`, [jvIds]);
-  await db.query(`DELETE FROM journal_entries WHERE id = ANY($1)`, [jvIds]);
-  await db.query(`DELETE FROM payslips WHERE "runId" = $1`, [runId]);
-  await db.query(`DELETE FROM payroll_runs WHERE id = $1`, [runId]);
-  const leaves = await db.query(`SELECT id FROM leave_requests WHERE "employeeId" = $1`, [empId]);
-  await db.query(`DELETE FROM leave_requests WHERE "employeeId" = $1`, [empId]);
-  await db.query(`DELETE FROM attendance WHERE "employeeId" = $1`, [empId]);
-  await db.query(`DELETE FROM notifications WHERE "userId" = $1 OR title LIKE $2`, [staffId, `%(${empCode})`]);
-  await db.query(`DELETE FROM audit_logs WHERE "refId" = ANY($1) OR "userId" = $2`, [[empId, runId, ...leaves.rows.map((r) => r.id)], staffId]);
-  await db.query(`DELETE FROM users WHERE id = ANY($1)`, [[staffId, outsiderId]]);
-  await db.query(`DELETE FROM employees WHERE id = $1`, [empId]);
-  await db.end();
+  // ປິດ connection ສະເໝີ — ຖ້າລ້າງຂໍ້ມູນລົ້ມ ໃຫ້ເຫັນ error ແທນທີ່ຈະຄ້າງ
+  try {
+    const jv = await db.query(`SELECT id FROM journal_entries WHERE "refType" = 'payroll' AND "refId" = $1`, [runId]);
+    const jvIds = jv.rows.map((r) => r.id);
+    await db.query(`DELETE FROM journal_lines WHERE "entryId" = ANY($1)`, [jvIds]);
+    await db.query(`DELETE FROM journal_entries WHERE id = ANY($1) AND "reversalOfId" IS NOT NULL`, [jvIds]);
+    await db.query(`DELETE FROM journal_entries WHERE id = ANY($1)`, [jvIds]);
+    await db.query(`DELETE FROM payslips WHERE "runId" = $1`, [runId]);
+    await db.query(`DELETE FROM payroll_runs WHERE id = $1`, [runId]);
+    const leaves = await db.query(`SELECT id FROM leave_requests WHERE "employeeId" = $1`, [empId]);
+    await db.query(`DELETE FROM leave_requests WHERE "employeeId" = $1`, [empId]);
+    await db.query(`DELETE FROM attendance WHERE "employeeId" = $1`, [empId]);
+    await db.query(`DELETE FROM notifications WHERE "userId" = $1 OR title LIKE $2`, [staffId, `%(${empCode})`]);
+    await db.query(`DELETE FROM audit_logs WHERE "refId" = ANY($1) OR "userId" = $2`, [[empId, runId, ...leaves.rows.map((r) => r.id)], staffId]);
+    await db.query(`DELETE FROM users WHERE id = ANY($1)`, [[staffId, outsiderId]]);
+    await db.query(`DELETE FROM employees WHERE id = $1`, [empId]);
+  } finally {
+    await db.end();
+  }
 });
 
 describe("ພະນັກງານ + ສິດ", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appsFor, canAccessPath } from "./apps";
+import { APPS, appsFor, canAccessPath } from "./apps";
 import { mergeAccess } from "./access/permissions";
 
 const base = { owner: false, roleApps: [], rolePerms: [], userApps: [], userPerms: [] };
@@ -17,5 +17,12 @@ describe("app registry access", () => {
     expect(canAccessPath("/delivery/driver", viewer)).toBe(false);
     expect(canAccessPath("/hr/leave", viewer)).toBe(true);
     expect(canAccessPath("/hr/payroll", viewer)).toBe(false);
+  });
+});
+
+describe("APP_KEYS ຂອງ domain", () => {
+  it("ກົງກັບ APPS ຂອງ web (ລຳດັບດຽວກັນ)", async () => {
+    const { APP_KEYS } = await import("@one/domain/apps");
+    expect([...APP_KEYS]).toEqual(APPS.map((a) => a.key));
   });
 });

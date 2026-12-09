@@ -12,7 +12,7 @@ import type { AppKey } from "@one/domain/apps";
 import { loadAuthUser } from "@one/domain/access/load";
 import { canApp, type Access, type AccessLevel } from "@one/domain/access/permissions";
 import { PrismaService } from "../prisma.service";
-import { IS_PUBLIC, REQUIRE_APP } from "./decorators";
+import { IS_PUBLIC, REQUIRE_APP, REQUIRE_OWNER } from "./decorators";
 
 export type ApiUser = {
   id: string;
@@ -44,7 +44,7 @@ async function readToken(req: Request): Promise<SessionToken | null> {
 
 /**
  * Guard ຂອງທຸກ route: ຕ້ອງ login → ອ່ານຜູ້ໃຊ້ + ສິດໃໝ່ຈາກ DB ທຸກ request
- * (ຄືກັບ jwt callback ຂອງ web: ປິດບັນຊີ / ລາອອກ / ບັງຄັບອອກ ມີຜົນທັນທີ) → ກວດ @RequireApp
+ * (ຄືກັບ jwt callback ຂອງ web: ປິດບັນຊີ / ລາອອກ / ບັງຄັບອອກ ມີຜົນທັນທີ) → ກວດ @RequireApp / @RequireOwner
  */
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -68,6 +68,7 @@ export class SessionGuard implements CanActivate {
 
     const need = this.reflector.getAllAndOverride<[AppKey, AccessLevel] | undefined>(REQUIRE_APP, targets);
     if (need && !canApp(user.access, need[0], need[1])) throw new ForbiddenException();
+    if (this.reflector.getAllAndOverride<boolean>(REQUIRE_OWNER, targets) && !user.access.owner) throw new ForbiddenException();
     return true;
   }
 }

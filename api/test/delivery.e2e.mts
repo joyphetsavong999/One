@@ -44,26 +44,30 @@ before(async () => {
 
 after(async () => {
   api?.stop();
-  const trips = await db.query(`SELECT t.id FROM delivery_trips t JOIN delivery_stops s ON s."tripId" = t.id WHERE s."saleId" = $1`, [saleId]);
-  const tripIds = trips.rows.map((r) => r.id);
-  const costs = await db.query(`SELECT id FROM vehicle_costs WHERE "vehicleId" = $1`, [vehicleId]);
-  const costIds = [...costs.rows.map((r) => r.id), ...costIdsForCleanup];
-  const jv = await db.query(`SELECT id FROM journal_entries WHERE "refType" = 'vehicleCost' AND "refId" = ANY($1)`, [costIds]);
-  const jvIds = jv.rows.map((r) => r.id);
-  await db.query(`DELETE FROM journal_lines WHERE "entryId" = ANY($1)`, [jvIds]);
-  await db.query(`DELETE FROM journal_entries WHERE id = ANY($1) AND "reversalOfId" IS NOT NULL`, [jvIds]);
-  await db.query(`DELETE FROM journal_entries WHERE id = ANY($1)`, [jvIds]);
-  await db.query(`DELETE FROM delivery_proofs WHERE "stopId" IN (SELECT id FROM delivery_stops WHERE "tripId" = ANY($1))`, [tripIds]);
-  await db.query(`DELETE FROM delivery_stops WHERE "tripId" = ANY($1)`, [tripIds]);
-  await db.query(`DELETE FROM vehicle_costs WHERE "vehicleId" = $1`, [vehicleId]);
-  const codes = await db.query(`SELECT code FROM delivery_trips WHERE id = ANY($1)`, [tripIds]);
-  await db.query(`DELETE FROM notifications WHERE title = ANY($1) OR title = $2`, [codes.rows.map((r) => r.code), `${TAG}-INV`]);
-  await db.query(`DELETE FROM delivery_trips WHERE id = ANY($1)`, [tripIds]);
-  await db.query(`DELETE FROM vehicles WHERE id = $1`, [vehicleId]);
-  await db.query(`DELETE FROM sales WHERE id = $1`, [saleId]);
-  await db.query(`DELETE FROM audit_logs WHERE "refId" = ANY($1)`, [[...tripIds, saleId, vehicleId]]);
-  await db.query(`DELETE FROM users WHERE id = $1`, [outsiderId]);
-  await db.end();
+  // ປິດ connection ສະເໝີ — ຖ້າລ້າງຂໍ້ມູນລົ້ມ ໃຫ້ເຫັນ error ແທນທີ່ຈະຄ້າງ
+  try {
+    const trips = await db.query(`SELECT t.id FROM delivery_trips t JOIN delivery_stops s ON s."tripId" = t.id WHERE s."saleId" = $1`, [saleId]);
+    const tripIds = trips.rows.map((r) => r.id);
+    const costs = await db.query(`SELECT id FROM vehicle_costs WHERE "vehicleId" = $1`, [vehicleId]);
+    const costIds = [...costs.rows.map((r) => r.id), ...costIdsForCleanup];
+    const jv = await db.query(`SELECT id FROM journal_entries WHERE "refType" = 'vehicleCost' AND "refId" = ANY($1)`, [costIds]);
+    const jvIds = jv.rows.map((r) => r.id);
+    await db.query(`DELETE FROM journal_lines WHERE "entryId" = ANY($1)`, [jvIds]);
+    await db.query(`DELETE FROM journal_entries WHERE id = ANY($1) AND "reversalOfId" IS NOT NULL`, [jvIds]);
+    await db.query(`DELETE FROM journal_entries WHERE id = ANY($1)`, [jvIds]);
+    await db.query(`DELETE FROM delivery_proofs WHERE "stopId" IN (SELECT id FROM delivery_stops WHERE "tripId" = ANY($1))`, [tripIds]);
+    await db.query(`DELETE FROM delivery_stops WHERE "tripId" = ANY($1)`, [tripIds]);
+    await db.query(`DELETE FROM vehicle_costs WHERE "vehicleId" = $1`, [vehicleId]);
+    const codes = await db.query(`SELECT code FROM delivery_trips WHERE id = ANY($1)`, [tripIds]);
+    await db.query(`DELETE FROM notifications WHERE title = ANY($1) OR title = $2`, [codes.rows.map((r) => r.code), `${TAG}-INV`]);
+    await db.query(`DELETE FROM delivery_trips WHERE id = ANY($1)`, [tripIds]);
+    await db.query(`DELETE FROM vehicles WHERE id = $1`, [vehicleId]);
+    await db.query(`DELETE FROM sales WHERE id = $1`, [saleId]);
+    await db.query(`DELETE FROM audit_logs WHERE "refId" = ANY($1)`, [[...tripIds, saleId, vehicleId]]);
+    await db.query(`DELETE FROM users WHERE id = $1`, [outsiderId]);
+  } finally {
+    await db.end();
+  }
 });
 
 describe("auth + ສິດ", () => {

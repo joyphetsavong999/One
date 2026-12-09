@@ -1,6 +1,6 @@
 # ADR 0002: ຫຼັງບ້ານ NestJS (ຍ້າຍເທື່ອລະແອັບ)
 
-- ສະຖານະ: ກຳລັງຍ້າຍ. **ຍ້າຍແລ້ວ:** ຂົນສົ່ງ, HR, ບັນຊີ. ອີກ 8 ແອັບຍັງເປັນ server actions ຂອງ Next.
+- ສະຖານະ: ກຳລັງຍ້າຍ. **ຍ້າຍແລ້ວ:** ຂົນສົ່ງ, HR, ບັນຊີ, ຈັດການສິດ, ຂໍ້ມູນຮ່ວມ. ອີກ 6 ແອັບຍັງເປັນ server actions ຂອງ Next.
 - ວັນທີ: 2026-12-09
 
 ## ບໍລິບົດ
@@ -34,7 +34,7 @@ Browser ──► Next.js (ໜ້າຈໍ + BFF) ──HTTP 127.0.0.1──► 
    - Next (Auth.js) ຍັງເປັນຜູ້ login. BFF ສົ່ງ cookie session ຕໍ່ໃຫ້ api.
    - `SessionGuard` ຂອງ api ຖອດລະຫັດ cookie ດ້ວຍ `getToken()` ຂອງ `@auth/core/jwt` ແລະ `AUTH_SECRET` ໂຕດຽວກັນ (ຮັບ Bearer ໄດ້ນຳ).
    - ຈາກນັ້ນອ່ານຜູ້ໃຊ້ + ສິດໃໝ່ຈາກ DB ທຸກ request ແລະກວດ `tokenVersion`. ຜົນ: ຖອນສິດ ຫຼືບັງຄັບອອກ ມີຜົນທັນທີ.
-   - `@RequireApp(app, level)` ໃຊ້ແທນ `requireApp()`. ທຸກ route ຕ້ອງ login ຍົກເວັ້ນ `@Public()`.
+   - `@RequireApp(app, level)` ໃຊ້ແທນ `requireApp()`, ແລະ `@RequireOwner()` ໃຊ້ແທນ `requireOwner()`. ທຸກ route ຕ້ອງ login ຍົກເວັ້ນ `@Public()`.
 4. **`packages/domain`: ໂຄດທີ່ສອງຝັ່ງໃຊ້ຮ່ວມ** (ບໍ່ຂຶ້ນກັບ Next ຫຼື Nest):
    - Prisma client (generate ມາທີ່ນີ້, `moduleFormat = "cjs"`)
    - permissions, access-load, audit, notify, codes
@@ -42,6 +42,7 @@ Browser ──► Next.js (ໜ້າຈໍ + BFF) ──HTTP 127.0.0.1──► 
    - delivery: trip, queries (read model), schemas (Zod)
    - hr: payroll (ຄິດໄລ່ເງິນເດືອນ), employee-code, queries, schemas
    - accounting: journal, posting, statements (ງົບການເງິນ), range, queries, schemas
+   - access: queries, schemas · master: queries, schemas · settings (ການຕັ້ງຄ່າຮ້ານ) · apps (`APP_KEYS`)
 
    ທຸກຟັງຊັນຮັບ `db`/`tx` ເປັນ argument (ບໍ່ມີ prisma ໂຕ global). web ເອີ້ນຜ່ານ alias `@one/domain/*`.
    ໄຟລ໌ເດີມໃນ `src/core/*` ເຫຼືອເປັນ re-export, ສະນັ້ນ import ຂອງແອັບອື່ນບໍ່ປ່ຽນ.
@@ -67,3 +68,5 @@ Browser ──► Next.js (ໜ້າຈໍ + BFF) ──HTTP 127.0.0.1──► 
 3. ປ່ຽນ `src/modules/<app>/actions` ແລະ `queries` ເປັນໂຕເອີ້ນ api.
    ໄຟລ໌ `"use server"` ຫ້າມ `export type { X }` (ທີ່ບໍ່ມີ `from`) ເພາະ Next ຈະພັງຕອນແລ່ນ. ໃຫ້ component import type ຈາກ `@one/domain` ໂດຍກົງ.
 4. ເພີ່ມ `api/test/<app>.e2e.mts` (ໃຊ້ `test/helpers.mts`) ແລະແລ່ນ `scripts/e2e.ts` ທັງໝົດ.
+   - test ຫ້າມລຶບທັງຕາຕະລາງ. ຖ້າຕ້ອງແກ້ຂໍ້ມູນທີ່ມີຢູ່ແລ້ວ (ເຊັ່ນ ການຕັ້ງຄ່າ), ໃຫ້ເກັບຄ່າເດີມໄວ້ກ່ອນ ແລ້ວຄືນທີລະ key ໃນ transaction.
+   - `after()` ຕ້ອງປິດ connection ໃນ `finally`. ຖ້າບໍ່ດັ່ງນັ້ນ ເມື່ອການລ້າງຂໍ້ມູນລົ້ມ test ຈະຄ້າງ ແລະບໍ່ສະແດງ error.

@@ -6,7 +6,7 @@
     "build": "nest build",
     "dev": "nest start --watch",
     "start": "node dist/main.js",
-    "test:e2e": "node --test --test-concurrency=1 test/*.e2e.mts"
+    "test:e2e": "node --test --test-concurrency=1 --test-timeout=120000 test/*.e2e.mts"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.24",

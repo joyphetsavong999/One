@@ -58,20 +58,24 @@ before(async () => {
 
 after(async () => {
   api?.stop();
-  const manual = await db.query(`SELECT id FROM journal_entries WHERE memo LIKE $1`, [`${TAG}%`]);
-  const pays = await db.query(`SELECT id FROM supplier_payments WHERE "supplierId" = $1`, [supplierId]);
-  for (const p of pays.rows) await entriesOf("supplierPayment", p.id);
-  const ids = [...new Set([...journalIds, ...manual.rows.map((r) => r.id)])];
-  await db.query(`DELETE FROM journal_lines WHERE "entryId" = ANY($1)`, [ids]);
-  await db.query(`DELETE FROM journal_entries WHERE id = ANY($1) AND "reversalOfId" IS NOT NULL`, [ids]);
-  await db.query(`DELETE FROM journal_entries WHERE id = ANY($1)`, [ids]);
-  await db.query(`DELETE FROM expenses WHERE id = ANY($1)`, [expenseIds]);
-  await db.query(`DELETE FROM supplier_payments WHERE "supplierId" = $1`, [supplierId]);
-  await db.query(`DELETE FROM suppliers WHERE id = $1`, [supplierId]);
-  await db.query(`DELETE FROM fiscal_periods WHERE year = $1 AND month = $2`, [YEAR, MONTH]);
-  await db.query(`DELETE FROM audit_logs WHERE "userId" = $1 OR "refId" = ANY($2) OR "refId" = $3`, [staffId, [...expenseIds, ...ids, ...pays.rows.map((r) => r.id)], `${YEAR}-${MONTH}`]);
-  await db.query(`DELETE FROM users WHERE id = ANY($1)`, [[staffId, outsiderId]]);
-  await db.end();
+  // ປິດ connection ສະເໝີ — ຖ້າລ້າງຂໍ້ມູນລົ້ມ ໃຫ້ເຫັນ error ແທນທີ່ຈະຄ້າງ
+  try {
+    const manual = await db.query(`SELECT id FROM journal_entries WHERE memo LIKE $1`, [`${TAG}%`]);
+    const pays = await db.query(`SELECT id FROM supplier_payments WHERE "supplierId" = $1`, [supplierId]);
+    for (const p of pays.rows) await entriesOf("supplierPayment", p.id);
+    const ids = [...new Set([...journalIds, ...manual.rows.map((r) => r.id)])];
+    await db.query(`DELETE FROM journal_lines WHERE "entryId" = ANY($1)`, [ids]);
+    await db.query(`DELETE FROM journal_entries WHERE id = ANY($1) AND "reversalOfId" IS NOT NULL`, [ids]);
+    await db.query(`DELETE FROM journal_entries WHERE id = ANY($1)`, [ids]);
+    await db.query(`DELETE FROM expenses WHERE id = ANY($1)`, [expenseIds]);
+    await db.query(`DELETE FROM supplier_payments WHERE "supplierId" = $1`, [supplierId]);
+    await db.query(`DELETE FROM suppliers WHERE id = $1`, [supplierId]);
+    await db.query(`DELETE FROM fiscal_periods WHERE year = $1 AND month = $2`, [YEAR, MONTH]);
+    await db.query(`DELETE FROM audit_logs WHERE "userId" = $1 OR "refId" = ANY($2) OR "refId" = $3`, [staffId, [...expenseIds, ...ids, ...pays.rows.map((r) => r.id)], `${YEAR}-${MONTH}`]);
+    await db.query(`DELETE FROM users WHERE id = ANY($1)`, [[staffId, outsiderId]]);
+  } finally {
+    await db.end();
+  }
 });
 
 describe("ລະດັບສິດ", () => {

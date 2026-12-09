@@ -1,23 +1,11 @@
 import "server-only";
-import { prisma } from "@/core/db/prisma";
-import { listCategories } from "@/modules/master/server";
+import { apiGet } from "@/core/api-client";
+import type { Serialized } from "@/core/db/serialize";
+import type { CustomerRows, ProductsPage, SettingsPage } from "@one/domain/master/queries";
 
-export function listCustomers() {
-  return prisma.customer.findMany({ where: { isActive: true }, orderBy: { name: "asc" } });
-}
+// ອ່ານຂໍ້ມູນແອັບຂໍ້ມູນຮ່ວມຈາກ api (NestJS) — Decimal / Date ກາຍເປັນ string (Serialized)
 
-export async function getProductsPageData() {
-  const [products, categories, units] = await Promise.all([
-    prisma.product.findMany({
-      include: {
-        category: { select: { name: true } },
-        baseUnit: { select: { name: true } },
-        units: { include: { unit: { select: { name: true } } } },
-      },
-      orderBy: { name: "asc" },
-    }),
-    listCategories(),
-    prisma.unit.findMany({ orderBy: { name: "asc" } }),
-  ]);
-  return { products, categories, units };
-}
+/** ຕົ້ນທຶນເປັນ "0" ຖ້າບໍ່ມີສິດ MANAGE (api ຕັດສິນ) */
+export const getProductsPageData = () => apiGet<Serialized<ProductsPage>>("/master/products");
+export const listCustomers = () => apiGet<Serialized<CustomerRows>>("/master/customers");
+export const settingsPage = () => apiGet<SettingsPage>("/master/settings");
