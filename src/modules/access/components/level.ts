@@ -12,5 +12,6 @@ export function levelLabel(t: Dict, level: AccessLevel | null | undefined): stri
 
 export function permissionLabel(t: Dict, permission: string): string {
   if (permission === "exec.viewProfit") return t.access.permViewProfit;
+  if (permission === "retail.priceCheck") return t.access.permPriceCheck;
   return permission;
 }

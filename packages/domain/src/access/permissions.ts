@@ -13,6 +13,7 @@ const RANK: Record<AccessLevel, number> = { VIEW: 1, EDIT: 2, MANAGE: 3 };
 /** ສິດການກະທຳພິເສດ (ນອກເໜືອລະດັບແອັບ). ເພີ່ມລາຍການໃໝ່ທີ່ນີ້ ແລະໃນຄຳແປ */
 export const PERMISSIONS = [
   "exec.viewProfit", // ເຫັນຕົ້ນທຶນ / ກຳໄລ ໃນພາບລວມ ແລະລາຍງານ
+  "retail.priceCheck", // ເປີດໜ້າກວດລາຄາສິນຄ້າ (ຜູ້ມີສິດຂາຍໜ້າຮ້ານ ເປີດໄດ້ຢູ່ແລ້ວ)
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -56,4 +57,12 @@ export function canApp(access: Access, app: AppKey, level: AccessLevel = "VIEW")
 
 export function hasPermission(access: Access, permission: Permission): boolean {
   return access.owner || access.perms.includes(permission);
+}
+
+/**
+ * ເປີດໜ້າກວດລາຄາໄດ້ບໍ່: ຜູ້ມີສິດຂາຍໜ້າຮ້ານ (retail EDIT ຂຶ້ນໄປ) ເຫັນລາຄາໃນ POS ຢູ່ແລ້ວ,
+ * ຄົນອື່ນຕ້ອງໄດ້ຮັບສິດ retail.priceCheck. ພະນັກງານຂົນສົ່ງ / ສາງ ບໍ່ໄດ້ສິດນີ້ → ບໍ່ເຫັນລາຄາ
+ */
+export function canPriceCheck(access: Access): boolean {
+  return canApp(access, "retail", "EDIT") || hasPermission(access, "retail.priceCheck");
 }

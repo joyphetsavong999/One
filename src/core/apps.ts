@@ -46,9 +46,10 @@ import {
   Users,
   Wallet,
   Warehouse,
+  ScanBarcode,
 } from "lucide-react";
 import type { Dict } from "@/core/i18n/lo";
-import { canApp, type Access, type AccessLevel } from "@/core/access/permissions";
+import { canApp, canPriceCheck, type Access, type AccessLevel } from "@/core/access/permissions";
 
 import type { AppKey } from "@one/domain/apps";
 export type { AppKey };
@@ -62,6 +63,8 @@ export type NavItem = {
   level?: AccessLevel; // ລະດັບຂັ້ນຕ່ຳໃນແອັບນີ້ (ບໍ່ລະບຸ = VIEW)
   mobile?: boolean; // ສະແດງໃນ bottom nav ມືຖື
   exact?: boolean; // active ສະເພາະ URL ກົງກັນ (ໃຊ້ກັບໜ້າ root ຂອງແອັບ)
+  /** ກົດສິດພິເສດ ແທນການກວດລະດັບ (ເຊັ່ນ ກວດລາຄາ: ສິດຂາຍ ຫຼືສິດ retail.priceCheck) */
+  allow?: (access: Access) => boolean;
 };
 
 export type AppDef = {
@@ -90,6 +93,7 @@ export const APPS: AppDef[] = [
       { href: "/retail/sales", labelKey: "sales", icon: FileText, mobile: true },
       { href: "/retail/documents", labelKey: "documents", icon: Archive },
       { href: "/retail/shifts", labelKey: "shifts", icon: Clock, mobile: true },
+      { href: "/retail/price-check", labelKey: "priceCheck", icon: ScanBarcode, mobile: true, allow: canPriceCheck },
       { href: "/retail/returns", labelKey: "returns", icon: PackageMinus },
       { href: "/retail/debtors", labelKey: "debtors", icon: Wallet },
       { href: "/retail/report", labelKey: "dailyReport", icon: ChartColumn },
@@ -239,6 +243,7 @@ export const APPS: AppDef[] = [
 ];
 
 function canSee(app: AppDef, item: NavItem, access: Access) {
+  if (item.allow) return item.allow(access);
   if (app.everyone && (item.level ?? "VIEW") === "VIEW") return true;
   return canApp(access, app.key, item.level ?? "VIEW");
 }

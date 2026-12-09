@@ -78,3 +78,13 @@ describe("toHeldPayload → restoreCart", () => {
     expect([missing.customerId, missing.customerMissing, missing.priceChanged]).toEqual([WALK_IN, true, 1]);
   });
 });
+
+describe("ລູກຄ້າໂຄງການໃນໜ້າຮ້ານ", () => {
+  it("ເອີ້ນບິນຄືນ: ລູກຄ້າໂຄງການ ທຽບກັບລາຄາຂາຍຍ່ອຍ (ໜ້າຮ້ານບໍ່ຂາຍລາຄາໂຄງການ)", () => {
+    const proj = { id: "cp", name: "ໂຄງການ", phone: null, address: null, priceTier: "PROJECT" as const };
+    const p = product({ priceProject: "60" });
+    const r = restoreCart(toHeldPayload(state([line({ unitId: "pc", unitName: "ເສັ້ນ", unitPrice: "100", extraQty: undefined })], "cp")), [p], [proj]);
+    expect(r.priceChanged).toBe(0);
+    expect(r.cart[0].unitOptions.map((u) => u.sellPrice)).toEqual(["100", "950"]);
+  });
+});

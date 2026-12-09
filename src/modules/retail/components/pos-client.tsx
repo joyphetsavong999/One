@@ -44,6 +44,7 @@ import {
   restoreCart,
   toHeldPayload,
   unitPriceFor,
+  retailTierOf,
   type CartLine,
   type CustomerOption,
   type PosProduct,
@@ -151,8 +152,8 @@ export function PosClient({
       : EMPTY_SHIPPING
   );
 
-  const tier: Tier =
-    customers.find((c) => c.id === customerId)?.priceTier ?? "RETAIL";
+  // ໜ້າຮ້ານບໍ່ຂາຍລາຄາໂຄງການ: ລູກຄ້າໂຄງການ = ລາຄາຂາຍຍ່ອຍ
+  const tier: Tier = retailTierOf(customers.find((c) => c.id === customerId)?.priceTier);
   const [pending, startTransition] = useTransition();
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -378,7 +379,7 @@ export function PosClient({
       shipAddress: c?.address ?? "",
       shipPhone: c?.phone ?? "",
     }));
-    const newTier: Tier = c?.priceTier ?? "RETAIL";
+    const newTier: Tier = retailTierOf(c?.priceTier);
     setCart((lines) =>
       lines.map((l) => {
         const p = products.find((x) => x.id === l.productId);

@@ -597,3 +597,131 @@ describe("ລູກໜີ້ໜ້າຮ້ານ + ຮັບຊຳລະລວ�
     assert.equal(await num(`SELECT COUNT(*)::int AS v FROM audit_logs WHERE action = 'debt.collect' AND "refId" = $1`, [debtorId]), 4);
   });
 });
+
+describe("ກວດລາຄາ / ຄົ້ນສິນຄ້າ", () => {
+  const viewerId = `e2e_${randomUUID()}`; // retail VIEW ຢ່າງດຽວ (ເຊັ່ນ ສາງ) → ບໍ່ເຫັນລາຄາ
+  const checkerId = `e2e_${randomUUID()}`; // ບໍ່ມີແອັບ ແຕ່ມີສິດ retail.priceCheck
+  let viewer = "";
+  let checker = "";
+  const pcCat = `e2e_${randomUUID()}`;
+  const bundleUnit = `e2e_${randomUUID()}`;
+  const pA = `e2e_${randomUUID()}`;
+  const pB = `e2e_${randomUUID()}`;
+  const pOff = `e2e_${randomUUID()}`;
+  const orderId = `e2e_${randomUUID()}`;
+  const bc = `${TAG}-BC-Bundle`;
+
+  before(async () => {
+    for (const [id, name] of [[viewerId, "E2E viewer"], [checkerId, "E2E price checker"]]) {
+      await db.query(
+        `INSERT INTO users (id, username, "passwordHash", name, role, "isActive", "tokenVersion", "updatedAt") VALUES ($1, $1, 'x', $2, 'STAFF', true, 0, now())`,
+        [id, name]
+      );
+    }
+    await db.query(`INSERT INTO user_app_access (id, "userId", app, level) VALUES ($1, $2, 'retail', 'VIEW')`, [`e2e_${randomUUID()}`, viewerId]);
+    await db.query(`INSERT INTO user_permissions (id, "userId", permission, allow) VALUES ($1, $2, 'retail.priceCheck', true)`, [`e2e_${randomUUID()}`, checkerId]);
+    [viewer, checker] = await Promise.all([cookieFor(viewerId), cookieFor(checkerId)]);
+
+    await db.query(`INSERT INTO categories (id, name) VALUES ($1, $2)`, [pcCat, `${TAG}-pc`]);
+    await db.query(`INSERT INTO units (id, name) VALUES ($1, $2)`, [bundleUnit, `${TAG}-bundle`]);
+    const ins = `INSERT INTO products (id, sku, barcode, name, "categoryId", "baseUnitId", "costPrice", "sellPrice", "priceWsCash", "priceProject", "stockQty", "minStock", "isActive", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, 55555, $7, $8, $9, $10, 20, $11, now())`;
+    await db.query(ins, [pA, `${TAG}-PA`, null, `${TAG} ເຫຼັກກ່ອງ 25x25`, pcCat, baseUnitId, 80000, 72000, 70000, 300, true]);
+    await db.query(ins, [pB, `${TAG}-PB`, null, `${TAG} ເຫຼັກກ່ອງ 50x50`, pcCat, baseUnitId, 90000, null, null, 0, true]);
+    await db.query(ins, [pOff, `${TAG}-OFF`, `${TAG}-BC-OFF`, `${TAG} ເຫຼັກກ່ອງ 25x25 ເກົ່າ`, pcCat, baseUnitId, 80000, null, null, 50, false]);
+    await db.query(`INSERT INTO product_units (id, "productId", "unitId", factor, "sellPrice", barcode) VALUES ($1, $2, $3, 100, 7800000, $4)`, [
+      `e2e_${randomUUID()}`,
+      pA,
+      bundleUnit,
+      bc,
+    ]);
+    // ໃບສັ່ງຂາຍທີ່ຍັງບໍ່ອອກບິນ ຈອງ 1 ມັດ (100) ຂອງ pA
+    await db.query(
+      `INSERT INTO sales_orders (id, code, "customerId", "userId", status, subtotal, total, "updatedAt") VALUES ($1, $2, $3, $4, 'OPEN', 0, 0, now())`,
+      [orderId, `${TAG}-SO`, customerId, mgrId]
+    );
+    await db.query(
+      `INSERT INTO sales_order_items (id, "orderId", "productId", "unitId", "unitName", qty, "qtyBase", "unitPrice", total) VALUES ($1, $2, $3, $4, 'bundle', 1, 100, 0, 0)`,
+      [`e2e_${randomUUID()}`, orderId, pA, bundleUnit]
+    );
+  });
+
+  after(async () => {
+    await db.query(`DELETE FROM sales_order_items WHERE "orderId" = $1`, [orderId]);
+    await db.query(`DELETE FROM sales_orders WHERE id = $1`, [orderId]);
+    await db.query(`DELETE FROM product_units WHERE "productId" = ANY($1)`, [[pA, pB, pOff]]);
+    await db.query(`DELETE FROM products WHERE id = ANY($1)`, [[pA, pB, pOff]]);
+    await db.query(`DELETE FROM units WHERE id = $1`, [bundleUnit]);
+    await db.query(`DELETE FROM categories WHERE id = $1`, [pcCat]);
+    await db.query(`DELETE FROM user_permissions WHERE "userId" = ANY($1)`, [[viewerId, checkerId]]);
+    await db.query(`DELETE FROM user_app_access WHERE "userId" = ANY($1)`, [[viewerId, checkerId]]);
+    await db.query(`DELETE FROM users WHERE id = ANY($1)`, [[viewerId, checkerId]]);
+  });
+
+  const q = (cookie: string, query: string) => api.call("GET", `/retail/price-check?${query}`, { cookie });
+
+  it("ສິດ: ສິດຂາຍ ຫຼື retail.priceCheck ເທົ່ານັ້ນ (retail VIEW / ຂາຍສົ່ງ / ບໍ່ມີສິດ → 403)", async () => {
+    assert.equal((await api.call("GET", "/retail/price-check?q=x")).status, 401);
+    for (const c of [viewer, ws, outsider]) {
+      assert.equal((await q(c, "q=x")).status, 403);
+      assert.equal((await api.call("GET", "/retail/price-check/categories", { cookie: c })).status, 403);
+    }
+    for (const c of [cashier, checker, mgr]) assert.equal((await q(c, "q=x")).status, 200);
+    const cats = await api.call("GET", "/retail/price-check/categories", { cookie: checker });
+    assert.equal(cats.status, 200);
+    const mine = ((await cats.json()) as { categories: { id: string; count: number }[] }).categories.find((c) => c.id === pcCat);
+    assert.equal(mine?.count, 2); // ບໍ່ນັບສິນຄ້າທີ່ປິດ
+  });
+
+  it("barcode ຂອງຫົວໜ່ວຍ (ໂຕພິມນ້ອຍ) → ສິນຄ້າທີ່ຖືກ, ໄຮໄລທ໌ຫົວໜ່ວຍ, ລາຄາ 3 ລະດັບ, ບໍ່ມີຕົ້ນທຶນ / ໂຄງການ", async () => {
+    const r = await q(checker, `q=${encodeURIComponent(bc.toLowerCase())}`);
+    assert.equal(r.status, 200);
+    const body = await r.json();
+    const raw = JSON.stringify(body);
+    assert.ok(!raw.includes("costPrice") && !raw.includes("55555"), "ຕ້ອງບໍ່ສົ່ງຕົ້ນທຶນ");
+    assert.ok(!raw.includes("priceProject") && !raw.includes("PROJECT") && !raw.includes("70000"), "ຕ້ອງບໍ່ສົ່ງລາຄາໂຄງການ");
+    const res = body as { match: string; items: { id: string; matchedUnitId: string; prices: { unitId: string; prices: Record<string, { price: number; fallback: boolean }> }[]; stock: Record<string, unknown> }[] };
+    assert.equal(res.match, "BARCODE");
+    assert.equal(res.items.length, 1);
+    const it0 = res.items[0];
+    assert.equal(it0.id, pA);
+    assert.equal(it0.matchedUnitId, bundleUnit);
+    const [base, bundle] = it0.prices;
+    assert.equal(base.unitId, baseUnitId);
+    assert.deepEqual(base.prices.RETAIL, { price: 80000, fallback: false });
+    assert.deepEqual(base.prices.WHOLESALE_CASH, { price: 72000, fallback: false });
+    assert.deepEqual(base.prices.WHOLESALE_CREDIT, { price: 80000, fallback: true });
+    assert.equal(bundle.prices.RETAIL.price, 7800000);
+    assert.equal(bundle.prices.WHOLESALE_CASH.price, 7200000);
+    // ມີ 300, ຈອງ 100 (ໃບສັ່ງຂາຍ) → ພ້ອມຂາຍ 200 = 2 ມັດ
+    assert.equal(it0.stock.onHand, 300);
+    assert.equal(it0.stock.reserved, 100);
+    assert.equal(it0.stock.sellable, 200);
+    assert.deepEqual(it0.stock.big, { unitName: `${TAG}-bundle`, factor: 100, whole: 2, rest: 0 });
+  });
+
+  it("SKU ກົງທັງໝົດ → 1 ລາຍການ", async () => {
+    const r = (await (await q(cashier, `q=${encodeURIComponent(`${TAG}-pb`.toLowerCase())}`)).json()) as { match: string; items: { id: string; stock: { out: boolean } }[] };
+    assert.equal(r.match, "SKU");
+    assert.deepEqual(r.items.map((i) => i.id), [pB]);
+    assert.equal(r.items[0].stock.out, true);
+  });
+
+  it("ຄົ້ນຫຼາຍຄຳ: ທຸກຄຳຕ້ອງພົບ, ບໍ່ມີສິນຄ້າທີ່ປິດ", async () => {
+    const all = (await (await q(checker, `q=${encodeURIComponent(`${TAG} ກ່ອງ`)}`)).json()) as { match: string; items: { id: string }[] };
+    assert.equal(all.match, "SEARCH");
+    assert.deepEqual(all.items.map((i) => i.id).sort(), [pA, pB].sort());
+    const one = (await (await q(checker, `q=${encodeURIComponent(`ກ່ອງ ${TAG} 25x25`)}`)).json()) as { items: { id: string }[] };
+    assert.deepEqual(one.items.map((i) => i.id), [pA]);
+    const off = (await (await q(checker, `q=${encodeURIComponent(`${TAG}-BC-OFF`)}`)).json()) as { match: string; items: unknown[] };
+    assert.equal(off.match, "NONE");
+    assert.equal(off.items.length, 0);
+  });
+
+  it("ໝວດ → ສິນຄ້າເປີດໃຊ້ໃນໝວດ; q ວ່າງ / ຍາວເກີນ → 400", async () => {
+    const r = (await (await q(checker, `categoryId=${pcCat}`)).json()) as { match: string; items: { id: string }[] };
+    assert.equal(r.match, "CATEGORY");
+    assert.deepEqual(r.items.map((i) => i.id).sort(), [pA, pB].sort());
+    assert.equal((await q(checker, "q=")).status, 400);
+    assert.equal((await q(checker, `q=${"x".repeat(101)}`)).status, 400);
+  });
+});

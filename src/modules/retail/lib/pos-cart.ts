@@ -1,8 +1,10 @@
 import type { HeldPayload } from "@one/domain/retail/held";
+import { basePriceFor, retailTierOf, unitPriceFor, type Tier } from "@one/domain/sales/pricing";
 
 // ກະຕ່າຂອງ POS: type, ສູດລາຄາຕາມລະດັບ ແລະການແປງກະຕ່າ ↔ ບິນທີ່ພັກ (pure — ທົດສອບໄດ້)
 
-export type Tier = "RETAIL" | "WHOLESALE_CASH" | "WHOLESALE_CREDIT" | "PROJECT";
+export type { Tier };
+export { basePriceFor, unitPriceFor, retailTierOf };
 
 export type PosProduct = {
   id: string;
@@ -37,35 +39,6 @@ export type CustomerOption = {
   address: string | null;
   priceTier: Tier;
 };
-
-/** ລາຄາ/ຫົວໜ່ວຍຖານ ຕາມລະດັບລາຄາ (ບໍ່ຕັ້ງລະດັບນັ້ນ = ໃຊ້ຂາຍຍ່ອຍ) */
-export function basePriceFor(p: PosProduct, tier: Tier): string {
-  const tierPrice =
-    tier === "WHOLESALE_CASH"
-      ? p.priceWsCash
-      : tier === "WHOLESALE_CREDIT"
-        ? p.priceWsCredit
-        : tier === "PROJECT"
-          ? p.priceProject
-          : null;
-  return tierPrice ?? p.sellPrice;
-}
-
-/** ລາຄາ/ຫົວໜ່ວຍທີ່ເລືອກ: ຍ່ອຍໃຊ້ລາຄາຫົວໜ່ວຍໂດຍກົງ, ລະດັບອື่นຄິດ = ຖານ × factor */
-export function unitPriceFor(p: PosProduct, unitId: string, tier: Tier): string {
-  if (unitId === p.baseUnitId) return basePriceFor(p, tier);
-  const pu = p.units.find((u) => u.unitId === unitId);
-  if (!pu) return basePriceFor(p, tier);
-  if (tier === "RETAIL") return pu.sellPrice;
-  const tierBase =
-    tier === "WHOLESALE_CASH"
-      ? p.priceWsCash
-      : tier === "WHOLESALE_CREDIT"
-        ? p.priceWsCredit
-        : p.priceProject;
-  if (!tierBase) return pu.sellPrice;
-  return String(Number(tierBase) * Number(pu.factor));
-}
 
 export type ShippingForm = {
   shipAddress: string;
@@ -178,7 +151,7 @@ export type RestoredCart = PosSaleState & {
 export function restoreCart(payload: HeldPayload, products: PosProduct[], customers: CustomerOption[]): RestoredCart {
   const customer = payload.customerId ? customers.find((c) => c.id === payload.customerId) : undefined;
   const customerMissing = !!payload.customerId && !customer;
-  const tier: Tier = customer?.priceTier ?? "RETAIL";
+  const tier: Tier = retailTierOf(customer?.priceTier);
   let dropped = 0;
   let priceChanged = 0;
   const cart: CartLine[] = [];

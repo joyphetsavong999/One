@@ -1,5 +1,5 @@
-import { BadRequestException, Body, NotFoundException, Controller, Get, HttpCode, Param, Post, Query } from "@nestjs/common";
-import { canApp, hasPermission } from "@one/domain/access/permissions";
+import { BadRequestException, Body, ForbiddenException, NotFoundException, Controller, Get, HttpCode, Param, Post, Query } from "@nestjs/common";
+import { canApp, canPriceCheck, hasPermission } from "@one/domain/access/permissions";
 import { getOpenShift } from "@one/domain/retail/shift";
 import { getPosPageData, getShiftsPageData, listPrintedDocs, listSalesHistory } from "@one/domain/retail/queries";
 import { getDailyReport, parseReportDay } from "@one/domain/retail/report";
@@ -13,6 +13,12 @@ import { DebtorsService } from "./debtors.service";
 import { getRetailDebtor, listRetailDebtors } from "@one/domain/retail/debtors";
 import { listHeldBills } from "@one/domain/retail/held";
 import { listReturns, lookupSaleForReturn } from "@one/domain/retail/returns";
+import {
+  PRICE_CHECK_MAX_Q,
+  priceCheckByCategory,
+  priceCheckCategories,
+  searchPriceCheck,
+} from "@one/domain/retail/price-check";
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -46,6 +52,26 @@ export class RetailController {
   @RequireApp("retail", "VIEW")
   documents(@Query("kind") kind?: string) {
     return listPrintedDocs(this.prisma, kind === "SALE" ? "SALE" : kind === "QUOTE" ? "QUOTE" : null);
+  }
+
+  /**
+   * ກວດລາຄາ ?q= (barcode / SKU / ຄຳຄົ້ນ) ຫຼື ?categoryId=. ບໍ່ມີ @RequireApp:
+   * ຜູ້ມີສິດຂາຍ (retail EDIT) ຫຼືສິດ retail.priceCheck ເທົ່ານັ້ນ — ຂົນສົ່ງ / ສາງ ບໍ່ເຫັນລາຄາ
+   */
+  @Get("price-check")
+  priceCheck(@CurrentUser() user: ApiUser, @Query("q") q?: string, @Query("categoryId") categoryId?: string) {
+    if (!canPriceCheck(user.access)) throw new ForbiddenException();
+    const query = (q ?? "").trim();
+    if (query.length > PRICE_CHECK_MAX_Q) throw new BadRequestException("Q_TOO_LONG");
+    if (query) return searchPriceCheck(this.prisma, query);
+    if (categoryId) return priceCheckByCategory(this.prisma, categoryId);
+    throw new BadRequestException("EMPTY_Q");
+  }
+
+  @Get("price-check/categories")
+  async priceCheckCats(@CurrentUser() user: ApiUser) {
+    if (!canPriceCheck(user.access)) throw new ForbiddenException();
+    return { categories: await priceCheckCategories(this.prisma) };
   }
 
   /** ກະທີ່ເປີດຢູ່ຂອງຂ້ອຍ + ປະຫວັດກະ (ທຸກຄົນ ຖ້າເປັນຜູ້ຈັດການ) */

@@ -5,6 +5,7 @@ import type { PosPage, PrintedDocRows, SalesHistoryRows, ShiftsPage } from "@one
 import type { DailyReport } from "@one/domain/retail/report";
 import type { ReturnRows } from "@one/domain/retail/returns";
 import type { RetailDebtors } from "@one/domain/retail/debtors";
+import type { PriceCheckCategory } from "@one/domain/retail/price-check";
 
 // ອ່ານຂໍ້ມູນແອັບຂາຍໜ້າຮ້ານຈາກ api (NestJS) — Decimal / Date ກາຍເປັນ string (Serialized)
 
@@ -38,3 +39,7 @@ export const listReturns = (from: string, to: string) =>
 
 /** ລູກໜີ້ໜ້າຮ້ານ ຈັດກຸ່ມຕາມລູກຄ້າ + ສະຫຼຸບ */
 export const listRetailDebtors = () => apiGet<Serialized<RetailDebtors>>("/retail/debtors");
+
+/** ໝວດສິນຄ້າທີ່ມີສິນຄ້າເປີດໃຊ້ (ປຸ່ມໝວດໃນໜ້າກວດລາຄາ) */
+export const listPriceCheckCategories = async () =>
+  (await apiGet<{ categories: PriceCheckCategory[] }>("/retail/price-check/categories")).categories;
