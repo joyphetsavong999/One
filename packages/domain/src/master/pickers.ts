@@ -38,3 +38,24 @@ export function listCustomerOptions(db: Db) {
     orderBy: { name: "asc" },
   });
 }
+
+/**
+ * ລູກຄ້າສຳລັບ POS: + ວົງເງິນ ແລະໜີ້ຄ້າງລວມທຸກ channel (ສູດດຽວກັບການກວດວົງເງິນຕອນຂາຍ)
+ * ເພື່ອໃຫ້ແຄຊເຊຍເຫັນວ່າຕິດໜີ້ໄດ້ອີກເທົ່າໃດ ກ່ອນກົດຂາຍ
+ */
+export async function listPosCustomerOptions(db: Db) {
+  const [customers, debts] = await Promise.all([
+    db.customer.findMany({
+      where: { isActive: true },
+      select: { id: true, name: true, phone: true, address: true, priceTier: true, creditLimit: true },
+      orderBy: { name: "asc" },
+    }),
+    db.sale.groupBy({
+      by: ["customerId"],
+      where: { status: "COMPLETED", paymentStatus: { in: ["UNPAID", "PARTIAL"] }, customerId: { not: null } },
+      _sum: { total: true, paidAmount: true },
+    }),
+  ]);
+  const owed = new Map(debts.map((d) => [d.customerId, Number(d._sum.total ?? 0) - Number(d._sum.paidAmount ?? 0)]));
+  return customers.map((c) => ({ ...c, outstanding: Math.round((owed.get(c.id) ?? 0) * 100) / 100 }));
+}

@@ -49,6 +49,7 @@ import {
 import { useT } from "@/core/i18n/client";
 import { holdBill, resumeHeldBill } from "@/modules/retail/actions/held";
 import { HeldBillsDialog, type ResumeMode } from "@/modules/retail/components/held-bills-dialog";
+import { CustomerPicker } from "@/modules/retail/components/customer-picker";
 import {
   EMPTY_SHIPPING,
   WALK_IN,
@@ -190,6 +191,12 @@ export function PosClient({
   canManage?: boolean;
 }) {
   const t = useT();
+  // ລູກຄ້າທີ່ເພີ່ມຈາກ POS (ສະແດງທັນທີ ກ່ອນໜ້າ refresh) — ລວມກັບລາຍການຈາກ server ບໍ່ໃຫ້ຊ້ຳ
+  const [addedCustomers, setAddedCustomers] = useState<CustomerOption[]>([]);
+  const allCustomers = useMemo(
+    () => [...customers.filter((c) => !addedCustomers.some((a) => a.id === c.id)), ...addedCustomers],
+    [customers, addedCustomers]
+  );
   // ຕັ້ງຄ່າການພິມ + ບິນລ່າສຸດ: ເກັບໃນ browser ຂອງເຄື່ອງນີ້ (server render = ຄ່າເລີ່ມຕົ້ນ)
   const printPrefs = parsePrefs(useSyncExternalStore(subscribePrintStore, prefsSnapshot, () => null));
   const lastSaleRaw = parseLastSale(
@@ -233,7 +240,7 @@ export function PosClient({
   );
 
   // ໜ້າຮ້ານບໍ່ຂາຍລາຄາໂຄງການ: ລູກຄ້າໂຄງການ = ລາຄາຂາຍຍ່ອຍ
-  const tier: Tier = retailTierOf(customers.find((c) => c.id === customerId)?.priceTier);
+  const tier: Tier = retailTierOf(allCustomers.find((c) => c.id === customerId)?.priceTier);
   const [pending, startTransition] = useTransition();
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -369,7 +376,7 @@ export function PosClient({
 
   /** ຊື່ລູກຄ້າທີ່ສະແດງ (ລູກຄ້າໃນລະບົບ ຫຼືພິມເອງ) */
   const customerLabel =
-    customerId === WALK_IN ? customerName.trim() : (customers.find((c) => c.id === customerId)?.name ?? "");
+    customerId === WALK_IN ? customerName.trim() : (allCustomers.find((c) => c.id === customerId)?.name ?? "");
 
   /** ພັກກະຕ່າປັດຈຸບັນ → server. true = ສຳເລັດ (ກະຕ່າຖືກລ້າງ) */
   async function holdCurrent(label: string): Promise<boolean> {
@@ -407,7 +414,7 @@ export function PosClient({
       toast.error(res.error);
       return false;
     }
-    const r = restoreCart(res.payload, products, customers);
+    const r = restoreCart(res.payload, products, allCustomers);
     if (quoteId && quoteId !== r.quoteId) window.history.replaceState(null, "", "/retail/pos");
     setCart(r.cart);
     setCustomerId(r.customerId);
@@ -454,7 +461,7 @@ export function PosClient({
   /** ເລືອກລູກຄ້າ → ເຕີມທີ່ຢູ່/ເບີໂທ + ປັບລາຄາທັງກະຕ່າຕາມລະດັບລາຄາຂອງລູກຄ້າ */
   function selectCustomer(id: string) {
     setCustomerId(id);
-    const c = customers.find((x) => x.id === id);
+    const c = allCustomers.find((x) => x.id === id);
     setShipping((s) => ({
       ...s,
       shipAddress: c?.address ?? "",
@@ -979,20 +986,12 @@ export function PosClient({
                   </span>
                 )}
               </Label>
-              <Select value={customerId} onValueChange={selectCustomer}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={WALK_IN}>{t.customer.walkIn}</SelectItem>
-                  {customers.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                      {c.phone ? ` (${c.phone})` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <CustomerPicker
+                customers={allCustomers}
+                value={customerId}
+                onSelect={selectCustomer}
+                onCreated={(c) => setAddedCustomers((list) => [...list.filter((x) => x.id !== c.id), c])}
+              />
               {shortfall > 0 && customerId === WALK_IN && (
                 <p className="text-xs text-destructive">
                   ຮັບເງິນບໍ່ຄົບຍອດ = ຕິດໜີ້ — ຕ້ອງເລືອກລູກຄ້າ

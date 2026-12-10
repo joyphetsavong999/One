@@ -1044,3 +1044,65 @@ describe("ຍົກເລີກບິນ: ເຫດຜົນ + ຄືນເງ�
     assert.equal((await cancel(id, { reason: "x" })).ok, true, "ຖ້ຽວຈົບແລ້ວ → ຍົກເລີກໄດ້");
   });
 });
+
+describe("ລູກຄ້າໃນ POS: ຄົ້ນ + ເພີ່ມໃໝ່", () => {
+  const made: string[] = [];
+  const phone = `020${String(Date.now()).slice(-8)}`; // ເບີ test ບໍ່ຊ້ຳກັບຂໍ້ມູນຈິງ
+  type R = { ok: boolean; created?: boolean; error?: string; customer?: { id: string; name: string; phone: string | null; priceTier: string; creditLimit: string; outstanding: number } };
+  const add = async (json: Record<string, unknown>, cookie = cashier) => {
+    const r = await api.json<R>("POST", "/retail/customers", { cookie, json });
+    if (r.customer && !made.includes(r.customer.id)) made.push(r.customer.id);
+    return r;
+  };
+
+  after(async () => {
+    await db.query(`DELETE FROM audit_logs WHERE "refType" = 'customer' AND "refId" = ANY($1)`, [made]);
+    await db.query(`DELETE FROM customers WHERE id = ANY($1)`, [made]);
+  });
+
+  it("ແຄຊເຊຍເພີ່ມໄດ້: ລາຄາຍ່ອຍ + ວົງເງິນ 0 ເຖິງຈະສົ່ງຄ່າອື່ນມາ; audit", async () => {
+    const r = await add({ name: `${TAG} ລູກຄ້າ POS`, phone: `${phone.slice(0, 3)} ${phone.slice(3, 7)}-${phone.slice(7)}`, address: "ບ້ານ test", creditLimit: 999999, priceTier: "WHOLESALE_CASH" });
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.created, true);
+    assert.deepEqual([r.customer!.priceTier, Number(r.customer!.creditLimit), r.customer!.outstanding], ["RETAIL", 0, 0]);
+    const a = (await db.query(`SELECT detail FROM audit_logs WHERE action = 'customer.create' AND "refId" = $1`, [r.customer!.id])).rows;
+    assert.equal(a.length, 1);
+    assert.equal(a[0].detail.source, "pos");
+  });
+
+  it("ເບີຊ້ຳ (ຂຽນຕ່າງຮູບແບບ / +856) → ໄດ້ຄົນເດີມ ບໍ່ສ້າງໃໝ່", async () => {
+    const r = await add({ name: "ຊື່ອື່ນ", phone: `+856 ${phone.slice(1)}` });
+    assert.equal(r.ok, true);
+    assert.equal(r.created, false);
+    assert.equal(r.customer!.name, `${TAG} ລູກຄ້າ POS`);
+    assert.equal(await num(`SELECT COUNT(*)::int AS v FROM customers WHERE name = $1`, ["ຊື່ອື່ນ"]), 0);
+  });
+
+  it("2 ເຄື່ອງເພີ່ມເບີໃໝ່ດຽວກັນພ້ອມກັນ → ໄດ້ລູກຄ້າຄົນດຽວ", async () => {
+    const p2 = `030${String(Date.now()).slice(-7)}`;
+    const [a, b] = await Promise.all([add({ name: `${TAG} ພ້ອມກັນ A`, phone: p2 }), add({ name: `${TAG} ພ້ອມກັນ B`, phone: p2 })]);
+    assert.equal(a.customer!.id, b.customer!.id);
+    assert.equal([a.created, b.created].filter(Boolean).length, 1);
+  });
+
+  it("ບໍ່ມີຊື່ / ເບີຜິດ → ປະຕິເສດ; ບໍ່ມີເບີ → ສ້າງໄດ້; ບໍ່ມີສິດໜ້າຮ້ານ → 403", async () => {
+    assert.deepEqual(await add({ name: "  " }), { ok: false, error: "ກະລຸນາໃສ່ຊື່ລູກຄ້າ" });
+    assert.deepEqual(await add({ name: "x", phone: "12ab" }), { ok: false, error: "ເບີໂທບໍ່ຖືກຕ້ອງ" });
+    const r = await add({ name: `${TAG} ບໍ່ມີເບີ` });
+    assert.equal(r.created, true);
+    assert.equal((await api.call("POST", "/retail/customers", { cookie: outsider, json: { name: "x" } })).status, 403);
+    assert.equal((await api.call("POST", "/retail/customers", { cookie: ws, json: { name: "x" } })).status, 403);
+  });
+
+  it("ຂໍ້ມູນ POS: ລູກຄ້າມີວົງເງິນ ແລະໜີ້ຄ້າງລວມທຸກ channel", async () => {
+    const pos = await api.json<{ customers: { id: string; creditLimit: string; outstanding: number }[] }>("GET", "/retail/pos", { cookie: cashier });
+    const c = pos.customers.find((x) => x.id === customerId)!;
+    const owed = await num(
+      `SELECT COALESCE(SUM(total - "paidAmount"), 0)::float AS v FROM sales WHERE "customerId" = $1 AND status = 'COMPLETED' AND "paymentStatus" IN ('UNPAID', 'PARTIAL')`,
+      [customerId]
+    );
+    assert.equal(Number(c.creditLimit), 100000);
+    assert.equal(c.outstanding, owed);
+    assert.ok(pos.customers.some((x) => x.id === made[0]), "ລູກຄ້າໃໝ່ຂຶ້ນໃນ POS");
+  });
+});

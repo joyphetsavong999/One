@@ -12,6 +12,7 @@ import { HeldService } from "./held.service";
 import { DebtorsService } from "./debtors.service";
 import { getRetailDebtor, listRetailDebtors } from "@one/domain/retail/debtors";
 import { listHeldBills } from "@one/domain/retail/held";
+import { createQuickCustomer, quickCustomerSchema, type QuickCustomerResult } from "@one/domain/retail/customers";
 import { listReturns, lookupSaleForReturn } from "@one/domain/retail/returns";
 import {
   PRICE_CHECK_MAX_Q,
@@ -58,6 +59,22 @@ export class RetailController {
    * ກວດລາຄາ ?q= (barcode / SKU / ຄຳຄົ້ນ) ຫຼື ?categoryId=. ບໍ່ມີ @RequireApp:
    * ຜູ້ມີສິດຂາຍ (retail EDIT) ຫຼືສິດ retail.priceCheck ເທົ່ານັ້ນ — ຂົນສົ່ງ / ສາງ ບໍ່ເຫັນລາຄາ
    */
+  /** ເພີ່ມລູກຄ້າໃໝ່ຈາກ POS (ລາຄາຍ່ອຍ, ວົງເງິນ 0). ເບີໂທຊ້ຳ → ໄດ້ຄົນເດີມ (created: false) */
+  @Post("customers")
+  @HttpCode(200)
+  @RequireApp("retail", "EDIT")
+  async addCustomer(@CurrentUser() user: ApiUser, @Body() body: unknown): Promise<QuickCustomerResult> {
+    const parsed = quickCustomerSchema.safeParse(body);
+    if (!parsed.success) {
+      const bad = parsed.error.issues[0];
+      if (bad?.path[0] === "name") return { ok: false, error: "ກະລຸນາໃສ່ຊື່ລູກຄ້າ" };
+      if (bad?.path[0] === "phone") return { ok: false, error: "ເບີໂທບໍ່ຖືກຕ້ອງ" };
+      return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
+    }
+    const r = await this.prisma.$transaction((tx) => createQuickCustomer(tx, user.id, parsed.data));
+    return { ok: true, ...r };
+  }
+
   @Get("price-check")
   priceCheck(@CurrentUser() user: ApiUser, @Query("q") q?: string, @Query("categoryId") categoryId?: string) {
     if (!canPriceCheck(user.access)) throw new ForbiddenException();

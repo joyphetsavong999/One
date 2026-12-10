@@ -1,7 +1,7 @@
 import { Prisma } from "../generated/prisma/client";
 import type { Db } from "../db";
 import { getExchangeRates } from "../settings";
-import { listActiveProductsWithUnits, listCustomerOptions } from "../master/pickers";
+import { listActiveProductsWithUnits, listPosCustomerOptions } from "../master/pickers";
 import { listCategories } from "../master/queries";
 import { reservedByProduct } from "../sales/reserved";
 import { computeShiftSummary, getOpenShift } from "./shift";
@@ -34,7 +34,7 @@ export async function getPosPageData(db: Db, quoteId: string | undefined) {
   const [products, categories, customers, rates, hotItems] = await Promise.all([
     listActiveProductsWithUnits(db),
     listCategories(db),
-    listCustomerOptions(db),
+    listPosCustomerOptions(db),
     getExchangeRates(db),
     // ສິນຄ້າຂາຍດີ 30 ວັນຫຼ້າສຸດ — ສະແດງກ່ອນໃນ POS
     db.saleItem.groupBy({

@@ -39,6 +39,9 @@ export type CustomerOption = {
   phone: string | null;
   address: string | null;
   priceTier: Tier;
+  /** ວົງເງິນເຄຣດິດ (0 = ຈ່າຍສົດ) ແລະໜີ້ຄ້າງລວມທຸກ channel — ສະແດງໃນຊ່ອງເລືອກລູກຄ້າ */
+  creditLimit?: string;
+  outstanding?: number;
 };
 
 export type ShippingForm = {
