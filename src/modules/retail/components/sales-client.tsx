@@ -13,15 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -40,7 +31,6 @@ import {
 } from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
 import {
-  cancelSale,
   markSaleDelivered,
   updateSaleShipping,
   type SaleShippingInput,
@@ -48,6 +38,7 @@ import {
 import { formatMoney, formatQty } from "@/core/currency";
 import { useT } from "@/core/i18n/client";
 import { ReturnDialog } from "@/modules/retail/components/return-dialog";
+import { CancelDialog } from "@/modules/retail/components/cancel-dialog";
 
 export type SaleRow = {
   id: string;
@@ -201,16 +192,6 @@ export function SalesClient({
         toast.success(t.saveSuccess);
         setViewing(null);
       } else toast.error(res.error);
-    });
-  }
-
-  function confirmCancel() {
-    if (!cancelling) return;
-    startTransition(async () => {
-      const res = await cancelSale(cancelling.id);
-      if (res.ok) toast.success(t.saveSuccess);
-      else toast.error(res.error);
-      setCancelling(null);
     });
   }
 
@@ -628,22 +609,8 @@ export function SalesClient({
         </DialogContent>
       </Dialog>
 
-      {/* ຢືນຢັນຍົກເລີກບິນ */}
-      <AlertDialog open={!!cancelling} onOpenChange={(o) => !o && setCancelling(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t.sale.cancelBill} — {cancelling?.code}?
-            </AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
-            <AlertDialogAction disabled={pending} onClick={confirmCancel}>
-              {t.confirm}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* ຍົກເລີກບິນ: ເຫດຜົນ + ຄືນເງິນ (mount ສະເພາະຕອນເປີດ) */}
+      {cancelling && <CancelDialog sale={cancelling} onClose={() => setCancelling(null)} />}
     </div>
   );
 }

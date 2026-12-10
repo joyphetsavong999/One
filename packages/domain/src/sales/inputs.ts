@@ -36,6 +36,16 @@ export type ReturnInput = {
 
 export type ReturnResult = { ok: true; code: string; refundLak: number } | { ok: false; error: string };
 
+/** ຍົກເລີກບິນ: ເຫດຜົນບັງຄັບ. ມີເງິນຈ່າຍແລ້ວ → ຄືນທັງໝົດດ້ວຍວິທີທີ່ເລືອກ (ເງິນສົດຕ້ອງມີກະ) */
+export const cancelSchema = z.object({
+  saleId: z.string().min(1),
+  reason: z.string().trim().min(1).max(300),
+  refundMethod: z.enum(["CASH", "TRANSFER"]).default("CASH"),
+});
+
+export type CancelSaleInput = { saleId: string; reason: string; refundMethod?: "CASH" | "TRANSFER" };
+export type CancelResult = { ok: true; refundLak: number } | { ok: false; error: string };
+
 export const paymentSchema = z.object({
   saleId: z.string().min(1),
   method: z.enum(["CASH", "TRANSFER", "OTHER"]),

@@ -14,7 +14,9 @@ import { recordSale, type SaleResult } from "@one/domain/sales/record";
 import { applySalePayment } from "@one/domain/sales/payment";
 import { canApp } from "@one/domain/access/permissions";
 import { parseDeliveryDate, saleSchema, shippingSchema } from "@one/domain/sales/schema";
-import { paymentSchema, returnSchema, type PaymentResult, type ReturnResult } from "@one/domain/sales/inputs";
+import { cancelSchema, paymentSchema, returnSchema, type CancelResult, type PaymentResult, type ReturnResult } from "@one/domain/sales/inputs";
+import { previewCancel } from "@one/domain/sales/cancel";
+import { orderStatusAfter } from "@one/domain/wholesale/order";
 import { PrismaService } from "../core/prisma.service";
 import type { ApiUser } from "../core/auth/session.guard";
 
@@ -273,40 +275,95 @@ export class SalesService {
     return { ok: true, code, refundLak };
   }
 
-  async cancel(user: ApiUser, id: string): Promise<ActionResult> {
+  /**
+   * ຍົກເລີກບິນ (MANAGE): ຄືນສະຕັອກສ່ວນທີ່ຍັງບໍ່ໄດ້ຮັບຄືນ, ຄືນເງິນທີ່ຮ້ານຍັງຖືຢູ່ (ເງິນສົດຕ້ອງມີກະ — ຫັກອອກຈາກກະ),
+   * ຍົກເລີກໜີ້ທີ່ເຫຼືອ, ຄືນຈຳນວນໃຫ້ໃບສັ່ງຂາຍ (ຖ້າອອກຈາກໃບສັ່ງ). ຫ້າມຖ້າບິນຢູ່ໃນຖ້ຽວຈັດສົ່ງທີ່ຍັງບໍ່ຈົບ
+   */
+  async cancel(user: ApiUser, input: unknown): Promise<CancelResult> {
+    const parsed = cancelSchema.safeParse(input);
+    if (!parsed.success) {
+      const noReason = parsed.error.issues.some((i) => i.path[0] === "reason");
+      return { ok: false, error: noReason ? "ກະລຸນາໃສ່ເຫດຜົນທີ່ຍົກເລີກ" : "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
+    }
+    const { saleId: id, reason, refundMethod } = parsed.data;
+    let refundLak = 0;
+    let tripCode = "";
     try {
       await this.prisma.$transaction(async (tx) => {
-        const sale = await tx.sale.findUniqueOrThrow({
+        // ລັອກບິນ — 2 ຄົນຍົກເລີກພ້ອມກັນ ສຳເລັດຄັ້ງດຽວ
+        await tx.$queryRaw`SELECT id FROM sales WHERE id = ${id} FOR UPDATE`;
+        const sale = await tx.sale.findUnique({
           where: { id },
-          include: { items: true },
+          include: { items: true, deliveryStops: { include: { trip: { select: { code: true, status: true } } } } },
         });
+        if (!sale) throw new Error("NOT_FOUND");
         if (sale.status !== "COMPLETED") throw new Error("ALREADY_CANCELLED");
+        const onTrip = sale.deliveryStops.find(
+          (st) => st.status === "PENDING" && (st.trip.status === "PLANNED" || st.trip.status === "IN_PROGRESS")
+        );
+        if (onTrip) {
+          tripCode = onTrip.trip.code;
+          throw new Error("ON_TRIP");
+        }
 
-        // ຄືນສະຕັອກທຸກລາຍການ
+        const p = previewCancel(sale);
+        refundLak = p.refund;
+        const refundBy = refundLak > 0 ? refundMethod : null;
+        // ຄືນເງິນສົດ → ຕ້ອງມີກະເປີດ (ເງິນອອກຈາກລິ້ນຊັກຖືກນັບໃນກະຂອງຜູ້ກົດ)
+        if (refundBy === "CASH" && !(await getOpenShift(tx, user.id))) throw new Error("NEED_SHIFT");
+
         // ຄືນສະຕັອກສະເພາະສ່ວນທີ່ຍັງບໍ່ໄດ້ຮັບຄືນ (ສ່ວນທີ່ຮັບຄືນແລ້ວ ຄືນສະຕັອກໄປຕອນຮັບຄືນ)
         await moveStockMany(
           tx,
           sale.items
-            .map((item) => {
-              const qty = Number(item.qty);
-              const notReturned = qty > 0 ? (qty - Number(item.returnedQty)) / qty : 0;
-              return {
-                productId: item.productId,
-                userId: user.id,
-                type: "RETURN" as const,
-                qtyBase: Number(item.qtyBase) * notReturned,
-                refType: "sale" as const,
-                refId: sale.id,
-                note: `ຍົກເລີກບິນ ${sale.code}`,
-              };
-            })
+            .map((item, i) => ({
+              productId: item.productId,
+              userId: user.id,
+              type: "RETURN" as const,
+              qtyBase: p.backQtyBase[i],
+              refType: "sale" as const,
+              refId: sale.id,
+              note: `ຍົກເລີກບິນ ${sale.code}`,
+            }))
             .filter((m) => m.qtyBase > 1e-9)
         );
         await tx.sale.update({
           where: { id },
-          data: { status: "CANCELLED" },
+          data: { status: "CANCELLED", paidAmount: new Prisma.Decimal((Number(sale.paidAmount) - refundLak).toFixed(2)) },
         });
-        // ລົງບັນຊີ: ກັບລາຍຮັບທີ່ເຫຼືອເຂົ້າລູກໜີ້ (ເງິນທີ່ຮັບແລ້ວ = ເຄຣດິດລູກຄ້າ) + ຕົ້ນທຶນສ່ວນທີ່ຍັງບໍ່ຄືນ ກັບເຂົ້າສະຕັອກ
+        if (refundBy) {
+          await tx.payment.create({
+            data: {
+              saleId: sale.id,
+              userId: user.id,
+              method: refundBy,
+              currency: "LAK",
+              amount: new Prisma.Decimal((-refundLak).toFixed(2)),
+              note: `ຄືນເງິນ ຍົກເລີກບິນ ${sale.code}`,
+            },
+          });
+        }
+
+        // ບິນຈາກໃບສັ່ງຂາຍ → ຄືນຈຳນວນທີ່ສົ່ງ (ສ່ວນທີ່ຍັງບໍ່ໄດ້ຮັບຄືນ) ໃຫ້ໃບສັ່ງ ເພື່ອຈອງ ແລະອອກບິນໃໝ່ໄດ້
+        if (sale.salesOrderId) {
+          const order = await tx.salesOrder.findUnique({ where: { id: sale.salesOrderId }, include: { items: true } });
+          if (order && order.status !== "CANCELLED") {
+            for (const item of sale.items) {
+              let left = Number(item.qty) - Number(item.returnedQty);
+              for (const oi of order.items.filter((x) => x.productId === item.productId && x.unitName === item.unitName)) {
+                if (left <= 1e-9) break;
+                const take = Math.min(left, Number(oi.deliveredQty));
+                if (take <= 1e-9) continue;
+                oi.deliveredQty = new Prisma.Decimal((Number(oi.deliveredQty) - take).toFixed(4));
+                await tx.salesOrderItem.update({ where: { id: oi.id }, data: { deliveredQty: oi.deliveredQty } });
+                left -= take;
+              }
+            }
+            await tx.salesOrder.update({ where: { id: order.id }, data: { status: orderStatusAfter(order.items) } });
+          }
+        }
+
+        // ລົງບັນຊີ: ກັບລາຍຮັບ (ສ່ວນທີ່ຄ້າງ → ລູກໜີ້, ສ່ວນທີ່ຈ່າຍແລ້ວ → ເງິນທີ່ຄືນ) + ຕົ້ນທຶນສ່ວນທີ່ຍັງບໍ່ຄືນ ກັບເຂົ້າສະຕັອກ
         await postJournal(tx, {
           refType: "sale",
           refId: sale.id,
@@ -314,11 +371,9 @@ export class SalesService {
           userId: user.id,
           lines: cancelLines({
             total: Number(sale.total),
-            costUnreturned: sale.items.reduce((sum, item) => {
-              const qty = Number(item.qty);
-              const notReturned = qty > 0 ? (qty - Number(item.returnedQty)) / qty : 0;
-              return sum + Number((Number(item.costBase) * Number(item.qtyBase) * notReturned).toFixed(2));
-            }, 0),
+            costUnreturned: p.costUnreturned,
+            refund: refundLak,
+            refundMethod: refundBy ?? "CASH",
           }),
         });
         await audit(tx, {
@@ -326,19 +381,28 @@ export class SalesService {
           action: "sale.cancel",
           refType: "sale",
           refId: sale.id,
-          detail: { code: sale.code, total: Number(sale.total) },
+          detail: {
+            code: sale.code,
+            total: Number(sale.total),
+            reason,
+            refundLak,
+            refundMethod: refundBy,
+            debtCancelled: p.debtCancelled,
+            salesOrderId: sale.salesOrderId,
+          },
         });
       }, { timeout: 60_000, maxWait: 10_000 });
     } catch (e) {
-      return {
-        ok: false,
-        error:
-          e instanceof Error && e.message === "ALREADY_CANCELLED"
-            ? "ບິນນີ້ຖືກຍົກເລີກແລ້ວ"
-            : "ຍົກເລີກບິນບໍ່ສຳເລັດ",
-      };
+      const m = e instanceof Error ? e.message : "";
+      if (e instanceof AccountingError) return { ok: false, error: e.message };
+      if (m === "ALREADY_CANCELLED") return { ok: false, error: "ບິນນີ້ຖືກຍົກເລີກແລ້ວ" };
+      if (m === "NOT_FOUND") return { ok: false, error: "ບໍ່ພົບບິນ" };
+      if (m === "NEED_SHIFT") return { ok: false, error: "ກະລຸນາເປີດກະກ່ອນຄືນເງິນສົດ" };
+      if (m === "ON_TRIP") return { ok: false, error: `ບິນນີ້ຢູ່ໃນຖ້ຽວຈັດສົ່ງ ${tripCode} — ເອົາອອກຈາກຖ້ຽວກ່ອນ` };
+      console.error("cancelSale failed:", e);
+      return { ok: false, error: "ຍົກເລີກບິນບໍ່ສຳເລັດ" };
     }
-    return { ok: true };
+    return { ok: true, refundLak };
   }
 
   /** ຮັບຊຳລະໜີ້ຈາກລູກໜີ້ — ຈ່າຍບາງສ່ວນ/ຫຼາຍງວດໄດ້ */

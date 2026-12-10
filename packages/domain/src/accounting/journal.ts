@@ -90,13 +90,21 @@ export function returnLines(r: {
 }
 
 /**
- * ຍົກເລີກບິນ: ກັບລາຍຮັບທີ່ເຫຼືອ ເຂົ້າລູກໜີ້ (ເງິນທີ່ຮັບໄວ້ແລ້ວ = ເຄຣດິດຂອງລູກຄ້າ)
+ * ຍົກເລີກບິນ: ກັບລາຍຮັບ — ສ່ວນທີ່ຍັງຄ້າງ ອອກຈາກລູກໜີ້, ສ່ວນທີ່ຈ່າຍແລ້ວ ຄືນເປັນເງິນສົດ/ໂອນ
  *              + ກັບຕົ້ນທຶນຂອງສ່ວນທີ່ຍັງບໍ່ໄດ້ຮັບຄືນ ເຂົ້າສະຕັອກ
  */
-export function cancelLines(c: { total: number; costUnreturned: number }): JLine[] {
+export function cancelLines(c: {
+  total: number;
+  costUnreturned: number;
+  /** ເງິນທີ່ຄືນລູກຄ້າ (ບໍ່ລະບຸ = 0 → ເງິນທີ່ຮັບແລ້ວຄ້າງເປັນເຄຣດິດລູກຄ້າ ຄືເກົ່າ) */
+  refund?: number;
+  refundMethod?: "CASH" | "TRANSFER" | "OTHER";
+}): JLine[] {
+  const refund = c.refund ?? 0;
   return normalize([
     dr(ACC.SALES, c.total),
-    cr(ACC.AR, c.total),
+    cr(ACC.AR, c.total - refund),
+    cr(moneyAccount(c.refundMethod ?? "CASH"), refund),
     dr(ACC.INVENTORY, c.costUnreturned),
     cr(ACC.COGS, c.costUnreturned),
   ]);

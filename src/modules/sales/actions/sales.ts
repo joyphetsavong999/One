@@ -5,13 +5,13 @@ import type { ActionResult } from "@/core/access/guard";
 import { apiSend } from "@/core/api-client";
 import type { SaleInput, SaleShippingInput } from "@one/domain/sales/schema";
 import type { SaleResult } from "@one/domain/sales/record";
-import type { ReturnInput, ReturnResult } from "@one/domain/sales/inputs";
+import type { CancelResult, CancelSaleInput, ReturnInput, ReturnResult } from "@one/domain/sales/inputs";
 
 // ໂຕກາງ (BFF): logic ຢູ່ api/src/sales/sales.service.ts
 
 export type { SaleInput, SalePaymentLine, SaleShippingInput } from "@one/domain/sales/schema";
 export type { SaleResult } from "@one/domain/sales/record";
-export type { ReturnInput, ReturnResult } from "@one/domain/sales/inputs";
+export type { CancelResult, CancelSaleInput, ReturnInput, ReturnResult } from "@one/domain/sales/inputs";
 
 const sale = (id: string, op: string) => `/sales/${encodeURIComponent(id)}/${op}`;
 
@@ -50,8 +50,12 @@ export async function returnSaleItems(input: ReturnInput): Promise<ReturnResult>
   return r;
 }
 
-export async function cancelSale(id: string): Promise<ActionResult> {
-  const r = await apiSend<ActionResult>("POST", sale(id, "cancel"));
-  if (r.ok) revalidate(["/retail/sales", "/master/products", "/warehouse/stock", "/wholesale/debtors", "/exec"]);
+/** ຍົກເລີກບິນ (MANAGE): ເຫດຜົນບັງຄັບ, ມີເງິນຈ່າຍແລ້ວ → ຄືນດ້ວຍ ສົດ (ຕ້ອງມີກະ) / ໂອນ */
+export async function cancelSale(input: CancelSaleInput): Promise<CancelResult> {
+  const { saleId, ...rest } = input ?? ({} as CancelSaleInput);
+  if (!saleId) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
+  const r = await apiSend<CancelResult>("POST", sale(saleId, "cancel"), rest);
+  if (r.ok)
+    revalidate(["/retail/sales", "/retail/shifts", "/retail/report", "/retail/debtors", "/retail/pos", "/master/products", "/warehouse/stock", "/wholesale/orders", "/wholesale/debtors", "/exec"]);
   return r;
 }

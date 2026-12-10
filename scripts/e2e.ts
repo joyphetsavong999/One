@@ -402,9 +402,13 @@ async function main() {
 
   // ── 9. ยกเลิกบิลแรก (ขาย 10 คืนไปแล้ว 4) → ต้องคืนสต็อกแค่ 6 ที่ยังไม่ได้คืน ──
   console.log("\n9. cancelSale บิลที่รับคืนไปบางส่วนแล้ว (10 − 4)");
-  await callAction("cancelSale", sale1.id);
-  const s1c = await prisma.sale.findUniqueOrThrow({ where: { id: sale1.id } });
+  const noReason = await callAction("cancelSale", { saleId: sale1.id, reason: "" });
+  check("ยกเลิกโดยไม่มีเหตุผล → ถูกปฏิเสธ", noReason.includes("ກະລຸນາໃສ່ເຫດຜົນ"));
+  await callAction("cancelSale", { saleId: sale1.id, reason: "E2E ຍົກເລີກ", refundMethod: "CASH" });
+  const s1c = await prisma.sale.findUniqueOrThrow({ where: { id: sale1.id }, include: { payments: true } });
   check("บิล CANCELLED", s1c.status === "CANCELLED");
+  const cancelRefund = s1c.payments.filter((x) => Number(x.amount) < 0).map((x) => Number(x.amount));
+  check("คืนเงินสดที่ยังถือไว้ 60,000 (100,000 − คืนตอนรับคืน 40,000)", cancelRefund.some((a) => near(a, -60000)), `got ${cancelRefund.join(",")}`);
   p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
   check("stock = 125 (119 + 6)", near(Number(p.stockQty), 125), `got ${p.stockQty}`);
   const audits = await prisma.auditLog.findMany({

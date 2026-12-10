@@ -26,6 +26,7 @@ let baseUnitId = "";
 let shiftId = "";
 let saleId = "";
 let saleCode = "";
+let cancelRefund = 0; // ເງິນທີ່ຄືນຕອນຍົກເລີກບິນ (ຜູ້ຈັດການ, ໂອນ) — ລາຍງານປະຈຳວັນນັບນຳ
 
 const num = async (sql: string, p: unknown[]) => Number((await db.query(sql, p)).rows[0].v);
 const stock = () => num(`SELECT "stockQty"::float AS v FROM products WHERE id = $1`, [productId]);
@@ -197,10 +198,17 @@ describe("ກະເງິນ + ຂາຍ POS", () => {
   });
 
   it("ຍົກເລີກບິນ (MANAGE) → ສະຕັອກຄືນ 10; ຍົກເລີກ / ຮັບຊຳລະຊ້ຳບໍ່ໄດ້", async () => {
-    assert.deepEqual(await api.json("POST", `/sales/${saleId}/cancel`, { cookie: mgr }), { ok: true });
+    const paid = Number((await saleRow()).paidAmount);
+    const r = await api.json<{ ok: boolean; refundLak?: number; error?: string }>("POST", `/sales/${saleId}/cancel`, {
+      cookie: mgr,
+      json: { reason: "e2e", refundMethod: "TRANSFER" },
+    });
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.refundLak, paid);
+    cancelRefund = paid;
     assert.equal(await stock(), 10);
     assert.equal((await saleRow()).status, "CANCELLED");
-    assert.deepEqual(await api.json("POST", `/sales/${saleId}/cancel`, { cookie: mgr }), { ok: false, error: "ບິນນີ້ຖືກຍົກເລີກແລ້ວ" });
+    assert.deepEqual(await api.json("POST", `/sales/${saleId}/cancel`, { cookie: mgr, json: { reason: "e2e" } }), { ok: false, error: "ບິນນີ້ຖືກຍົກເລີກແລ້ວ" });
     assert.deepEqual(await api.json("POST", `/sales/${saleId}/payments`, { cookie: ws, json: { method: "CASH", amountReceived: 1 } }), { ok: false, error: "ບິນນີ້ຖືກຍົກເລີກແລ້ວ" });
     await saleJournalBalanced();
   });
@@ -318,7 +326,7 @@ describe("ລາຍງານປະຈຳວັນ", () => {
     assert.deepEqual(r.byStaff.map((s) => s.userId), [cashierId]);
     assert.ok(r.staffOptions.some((s) => s.id === cashierId));
     const mine = await api.json<Report>("GET", `/retail/report?date=${today}&userId=${mgrId}`, { cookie: mgr });
-    assert.equal(mine.money.refund.totalLak, -2000); // ຄືນເງິນໂອນ
+    assert.equal(mine.money.refund.totalLak, -2000 - cancelRefund); // ຄືນເງິນໂອນ: ຮັບຄືນ + ຍົກເລີກບິນ
   });
 });
 
@@ -882,5 +890,157 @@ describe("ສະຕັອກພ້ອມຂາຍ (ແຄຊເຊຍຖືກ�
     assert.ok(n >= 1, "ຕ້ອງມີແຈ້ງເຕືອນ");
     // ບໍ່ອະນຸຍາດ → ສະຕັອກຕິດລົບແລ້ວ ກໍຂາຍບໍ່ໄດ້
     assert.equal((await sell(mgr, [base(1)])).ok, false);
+  });
+});
+
+describe("ຍົກເລີກບິນ: ເຫດຜົນ + ຄືນເງິນ + ໃບສັ່ງຂາຍ + ຖ້ຽວຈັດສົ່ງ", () => {
+  const mgr2Id = `e2e_${randomUUID()}`; // ຜູ້ຈັດການ ທີ່ຍັງບໍ່ມີກະ
+  let mgr2 = "";
+  const vehicleId = `e2e_${randomUUID()}`;
+  const tripId = `e2e_${randomUUID()}`;
+  const orders: string[] = [];
+  type C = { ok: boolean; refundLak?: number; error?: string };
+  const cancel = (id: string, json: Record<string, unknown>, cookie = mgr2) => api.json<C>("POST", `/sales/${id}/cancel`, { cookie, json });
+  const sell = async (qty: number, payments: Record<string, unknown>[]) => {
+    const r = await api.json<{ ok: boolean; id: string; error?: string }>("POST", "/retail/sales", {
+      cookie: cashier,
+      json: { customerId, items: [{ productId, unitId: baseUnitId, qty, unitPrice: 2000 }], payments },
+    });
+    assert.equal(r.ok, true, r.error);
+    return r.id;
+  };
+  const cash = (n: number) => [{ method: "CASH", currency: "LAK", amountReceived: n }];
+  const row = async (id: string) => (await db.query(`SELECT status, "paidAmount" FROM sales WHERE id = $1`, [id])).rows[0];
+  const acc = (id: string, code: string) =>
+    num(
+      `SELECT COALESCE(SUM(l.debit - l.credit), 0)::float AS v FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" JOIN accounts a ON a.id = l."accountId" WHERE e."refType" = 'sale' AND e."refId" = $1 AND a.code = $2`,
+      [id, code]
+    );
+
+  before(async () => {
+    await db.query(
+      `INSERT INTO users (id, username, "passwordHash", name, role, "isActive", "tokenVersion", "updatedAt") VALUES ($1, $1, 'x', 'E2E manager 2', 'STAFF', true, 0, now())`,
+      [mgr2Id]
+    );
+    await db.query(`INSERT INTO user_app_access (id, "userId", app, level) VALUES ($1, $2, 'retail', 'MANAGE')`, [`e2e_${randomUUID()}`, mgr2Id]);
+    mgr2 = await cookieFor(mgr2Id);
+    await db.query(`UPDATE products SET "stockQty" = 100 WHERE id = $1`, [productId]);
+    const mine = await api.json<{ shift: { id: string } | null }>("GET", "/retail/shifts/mine", { cookie: cashier });
+    if (!mine.shift) await api.json("POST", "/retail/shifts", { cookie: cashier, json: { openingCash: 0 } });
+  });
+
+  after(async () => {
+    await db.query(`DELETE FROM delivery_stops WHERE "tripId" = $1`, [tripId]);
+    await db.query(`DELETE FROM delivery_trips WHERE id = $1`, [tripId]);
+    await db.query(`DELETE FROM vehicles WHERE id = $1`, [vehicleId]);
+    await db.query(`UPDATE sales SET "salesOrderId" = NULL WHERE "salesOrderId" = ANY($1)`, [orders]);
+    await db.query(`DELETE FROM sales_order_items WHERE "orderId" = ANY($1)`, [orders]);
+    await db.query(`DELETE FROM audit_logs WHERE "refId" = ANY($1)`, [orders]);
+    await db.query(`DELETE FROM sales_orders WHERE id = ANY($1)`, [orders]);
+    const shifts = (await db.query(`SELECT id FROM cash_shifts WHERE "userId" = $1`, [mgr2Id])).rows.map((r) => r.id);
+    const jv = (await db.query(`SELECT id FROM journal_entries WHERE "refType" = 'shift' AND "refId" = ANY($1)`, [shifts])).rows.map((r) => r.id);
+    await db.query(`DELETE FROM journal_lines WHERE "entryId" = ANY($1)`, [jv]);
+    await db.query(`DELETE FROM journal_entries WHERE id = ANY($1)`, [jv]);
+    await db.query(`DELETE FROM audit_logs WHERE "userId" = $1 OR "refId" = ANY($2)`, [mgr2Id, shifts]);
+    await db.query(`UPDATE payments SET "userId" = $2 WHERE "userId" = $1`, [mgr2Id, cashierId]); // ໃຫ້ cleanup ລວມລຶບຕາມບິນ
+    await db.query(`UPDATE stock_movements SET "userId" = $2 WHERE "userId" = $1`, [mgr2Id, cashierId]);
+    await db.query(`UPDATE journal_entries SET "userId" = $2 WHERE "userId" = $1`, [mgr2Id, cashierId]);
+    await db.query(`DELETE FROM cash_shifts WHERE id = ANY($1)`, [shifts]);
+    await db.query(`DELETE FROM user_app_access WHERE "userId" = $1`, [mgr2Id]);
+    await db.query(`DELETE FROM users WHERE id = $1`, [mgr2Id]);
+  });
+
+  it("ບໍ່ມີເຫດຜົນ → ປະຕິເສດ; ແຄຊເຊຍ → 403", async () => {
+    const id = await sell(1, cash(2000));
+    assert.deepEqual(await cancel(id, {}), { ok: false, error: "ກະລຸນາໃສ່ເຫດຜົນທີ່ຍົກເລີກ" });
+    assert.deepEqual(await cancel(id, { reason: "   " }), { ok: false, error: "ກະລຸນາໃສ່ເຫດຜົນທີ່ຍົກເລີກ" });
+    assert.equal((await api.call("POST", `/sales/${id}/cancel`, { cookie: cashier, json: { reason: "x" } })).status, 403);
+    assert.equal((await row(id)).status, "COMPLETED");
+  });
+
+  it("ບິນຈ່າຍສົດ: ຄືນເງິນສົດ ບໍ່ມີກະ → ປະຕິເສດ (ບໍ່ມີຫຍັງປ່ຽນ); ຄືນໂອນ → ໄດ້ ບໍ່ຕ້ອງມີກະ", async () => {
+    const id = await sell(2, cash(4000));
+    const before = await stock();
+    assert.deepEqual(await cancel(id, { reason: "ລູກຄ້າບໍ່ເອົາ", refundMethod: "CASH" }), { ok: false, error: "ກະລຸນາເປີດກະກ່ອນຄືນເງິນສົດ" });
+    assert.equal((await row(id)).status, "COMPLETED");
+    assert.equal(await stock(), before);
+    const r = await cancel(id, { reason: "ລູກຄ້າບໍ່ເອົາ", refundMethod: "TRANSFER" });
+    assert.deepEqual(r, { ok: true, refundLak: 4000 });
+    assert.equal(await stock(), before + 2);
+    const s = await row(id);
+    assert.deepEqual([s.status, Number(s.paidAmount)], ["CANCELLED", 0]);
+    const refund = (await db.query(`SELECT method, amount, note FROM payments WHERE "saleId" = $1 AND amount < 0`, [id])).rows[0];
+    assert.deepEqual([refund.method, Number(refund.amount)], ["TRANSFER", -4000]);
+    assert.equal(await acc(id, "1201"), 0, "ລູກໜີ້ຂອງບິນຕ້ອງເປັນ 0");
+    assert.equal(await acc(id, "1102"), -4000, "ທະນາຄານອອກ 4,000");
+    const a = (await db.query(`SELECT detail FROM audit_logs WHERE action = 'sale.cancel' AND "refId" = $1`, [id])).rows[0].detail;
+    assert.equal(a.reason, "ລູກຄ້າບໍ່ເອົາ");
+    assert.equal(a.refundLak, 4000);
+  });
+
+  it("ມີກະ: ຄືນເງິນສົດ → ເງິນທີ່ຄວນມີໃນກະຫຼຸດລົງ, ບັນຊີເງິນສົດອອກ", async () => {
+    assert.equal((await api.json<{ ok: boolean }>("POST", "/retail/shifts", { cookie: mgr2, json: { openingCash: 10000 } })).ok, true);
+    const id = await sell(3, cash(6000));
+    const cashIn = async () => (await api.json<{ openSummary: { cashInLak: number } }>("GET", "/retail/shifts", { cookie: mgr2 })).openSummary.cashInLak;
+    const before = await cashIn();
+    assert.deepEqual(await cancel(id, { reason: "ອອກບິນຜິດ", refundMethod: "CASH" }), { ok: true, refundLak: 6000 });
+    assert.equal(await cashIn(), before - 6000);
+    assert.equal(await acc(id, "1101"), 0, "ຮັບ 6,000 ແລ້ວຄືນ 6,000");
+    assert.equal(await acc(id, "1201"), 0);
+  });
+
+  it("ບິນຕິດໜີ້ຈ່າຍບາງສ່ວນ: ຄືນສ່ວນທີ່ຈ່າຍ, ຍົກເລີກໜີ້ທີ່ເຫຼືອ; ບິນບໍ່ຈ່າຍ: ບໍ່ມີເງິນຄືນ", async () => {
+    const id = await sell(3, cash(1000)); // 6,000 ຈ່າຍ 1,000
+    assert.deepEqual(await cancel(id, { reason: "x", refundMethod: "TRANSFER" }), { ok: true, refundLak: 1000 });
+    assert.equal(await acc(id, "1201"), 0);
+    const id2 = await sell(1, []);
+    assert.deepEqual(await cancel(id2, { reason: "x" }), { ok: true, refundLak: 0 });
+    assert.equal((await db.query(`SELECT count(*)::int c FROM payments WHERE "saleId" = $1`, [id2])).rows[0].c, 0);
+    assert.equal(await acc(id2, "1201"), 0);
+  });
+
+  it("2 ຄົນຍົກເລີກພ້ອມກັນ → ສຳເລັດຄັ້ງດຽວ, ຄືນເງິນຄັ້ງດຽວ", async () => {
+    const id = await sell(1, cash(2000));
+    const before = await stock();
+    const rs = await Promise.all([cancel(id, { reason: "a", refundMethod: "TRANSFER" }), cancel(id, { reason: "b", refundMethod: "TRANSFER" })]);
+    assert.equal(rs.filter((r) => r.ok).length, 1, JSON.stringify(rs));
+    assert.equal(await stock(), before + 1);
+    assert.equal((await db.query(`SELECT count(*)::int c FROM payments WHERE "saleId" = $1 AND amount < 0`, [id])).rows[0].c, 1);
+  });
+
+  it("ບິນຈາກໃບສັ່ງຂາຍ → ຈຳນວນກັບໄປໃບສັ່ງ (ເປີດ / ຈອງຄືນ), ອອກບິນໃໝ່ໄດ້", async () => {
+    const soId = `e2e_${randomUUID()}`;
+    const itemId = `e2e_${randomUUID()}`;
+    orders.push(soId);
+    await db.query(
+      `INSERT INTO sales_orders (id, code, "customerId", "userId", status, subtotal, total, "updatedAt") VALUES ($1, $2, $3, $4, 'OPEN', 6000, 6000, now())`,
+      [soId, `${TAG}-SOC`, customerId, wsId]
+    );
+    const unitName = (await db.query(`SELECT name FROM units WHERE id = $1`, [baseUnitId])).rows[0].name;
+    await db.query(
+      `INSERT INTO sales_order_items (id, "orderId", "productId", "unitId", "unitName", qty, "qtyBase", "unitPrice", total) VALUES ($1, $2, $3, $4, $5, 3, 3, 2000, 6000)`,
+      [itemId, soId, productId, baseUnitId, unitName]
+    );
+    const inv = await api.json<{ ok: boolean; id: string; error?: string }>("POST", `/wholesale/orders/${soId}/invoice`, { cookie: ws, json: { lines: [{ itemId, qty: 3 }] } });
+    assert.equal(inv.ok, true, inv.error);
+    assert.equal((await db.query(`SELECT status FROM sales_orders WHERE id = $1`, [soId])).rows[0].status, "DELIVERED");
+    assert.deepEqual(await cancel(inv.id, { reason: "ສົ່ງຜິດ" }), { ok: true, refundLak: 0 });
+    const so = (await db.query(`SELECT o.status, i."deliveredQty" FROM sales_orders o JOIN sales_order_items i ON i."orderId" = o.id WHERE o.id = $1`, [soId])).rows[0];
+    assert.deepEqual([so.status, Number(so.deliveredQty)], ["OPEN", 0]);
+    const again = await api.json<{ ok: boolean; error?: string }>("POST", `/wholesale/orders/${soId}/invoice`, { cookie: ws, json: { lines: [{ itemId, qty: 3 }] } });
+    assert.equal(again.ok, true, again.error);
+  });
+
+  it("ບິນໃນຖ້ຽວຈັດສົ່ງທີ່ຍັງບໍ່ຈົບ → ປະຕິເສດ ບອກລະຫັດຖ້ຽວ", async () => {
+    const id = await sell(1, []);
+    await db.query(`INSERT INTO vehicles (id, plate, name) VALUES ($1, $2, 'e2e')`, [vehicleId, `${TAG}-V`]);
+    await db.query(
+      `INSERT INTO delivery_trips (id, code, "vehicleId", "driverId", date, status, "createdById") VALUES ($1, $2, $3, $4, now(), 'IN_PROGRESS', $4)`,
+      [tripId, `${TAG}-TRIP`, vehicleId, wsId]
+    );
+    await db.query(`INSERT INTO delivery_stops (id, "tripId", "saleId", seq) VALUES ($1, $2, $3, 1)`, [`e2e_${randomUUID()}`, tripId, id]);
+    assert.deepEqual(await cancel(id, { reason: "x" }), { ok: false, error: `ບິນນີ້ຢູ່ໃນຖ້ຽວຈັດສົ່ງ ${TAG}-TRIP — ເອົາອອກຈາກຖ້ຽວກ່ອນ` });
+    await db.query(`UPDATE delivery_trips SET status = 'DONE' WHERE id = $1`, [tripId]);
+    assert.equal((await cancel(id, { reason: "x" })).ok, true, "ຖ້ຽວຈົບແລ້ວ → ຍົກເລີກໄດ້");
   });
 });

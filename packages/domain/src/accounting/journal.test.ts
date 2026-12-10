@@ -65,6 +65,8 @@ describe("journal builders always balance", () => {
   it("ຍົກເລີກ / ຮັບເຄື່ອງ / ຈ່າຍຜູ້ສະໜອງ / ຄ່າໃຊ້ຈ່າຍ / ປັບສະຕັອກ / ກະ", () => {
     for (const l of [
       cancelLines({ total: 60000, costUnreturned: 40000 }),
+      cancelLines({ total: 60000, costUnreturned: 40000, refund: 60000, refundMethod: "CASH" }),
+      cancelLines({ total: 300000, costUnreturned: 0, refund: 50000, refundMethod: "TRANSFER" }),
       receiptLines(400000),
       supplierPaymentLines("TRANSFER", 400000),
       expenseLines(ACC.EXP_RENT, "CASH", 1500000),
@@ -101,5 +103,20 @@ describe("payroll lines", () => {
     const payable = [...a, ...p].filter((l) => l.account === "2201").reduce((s, l) => s + l.debit - l.credit, 0);
     expect(payable).toBe(0);
     expect(p.find((l) => l.credit > 0)?.account).toBe("1102");
+  });
+});
+
+describe("cancelLines with refund", () => {
+  it("paid bill: Dr sales / Cr cash, AR untouched", () => {
+    const l = cancelLines({ total: 100000, costUnreturned: 60000, refund: 100000, refundMethod: "CASH" });
+    expect(l.find((x) => x.account === ACC.CASH)?.credit).toBe(100000);
+    expect(l.find((x) => x.account === ACC.AR)).toBeUndefined();
+    expect(isBalanced(l)).toBe(true);
+  });
+  it("partly paid by transfer: AR for the unpaid part, bank for the refund", () => {
+    const l = cancelLines({ total: 300000, costUnreturned: 0, refund: 50000, refundMethod: "TRANSFER" });
+    expect(l.find((x) => x.account === ACC.AR)?.credit).toBe(250000);
+    expect(l.find((x) => x.account === ACC.BANK)?.credit).toBe(50000);
+    expect(isBalanced(l)).toBe(true);
   });
 });

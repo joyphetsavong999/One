@@ -44,8 +44,8 @@ export class SalesController {
   @Post(":id/cancel")
   @HttpCode(200)
   @RequireApp("retail", "MANAGE")
-  cancel(@CurrentUser() user: ApiUser, @Param("id") id: string) {
-    return this.sales.cancel(user, id);
+  cancel(@CurrentUser() user: ApiUser, @Param("id") id: string, @Body() body: unknown) {
+    return this.sales.cancel(user, withId(body, "saleId", id));
   }
 
   @Post(":id/payments")
