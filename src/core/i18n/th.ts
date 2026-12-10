@@ -814,6 +814,17 @@ export const th: Dict = {
     },
   },
 
+  posPrint: {
+    print: "พิมพ์ใบเสร็จ",
+    lastBill: "บิลล่าสุด {code}",
+    settings: "ตั้งค่าการพิมพ์ (เครื่องนี้)",
+    paper: "กระดาษ",
+    receipt: "ใบเสร็จ 80mm",
+    invoice: "บิล A4",
+    auto: "พิมพ์อัตโนมัติหลังขาย",
+    autoHint: "บันทึกไว้ในเครื่องนี้เท่านั้น",
+    printing: "กำลังพิมพ์ {code}…",
+  },
   held: {
     hold: "พักบิล",
     heldBills: "บิลที่พัก",
@@ -1003,6 +1014,10 @@ export const th: Dict = {
     paymentTerms: "เงื่อนไขการชำระ",
     termCash: "เงินสด",
     termCredit: "ค้างชำระ",
+    paidWith: "ชำระด้วย",
+    received: "รับมา",
+    change: "เงินทอน",
+    paidOn: "ชำระ {d}",
     bankAccounts: "ชื่อบัญชี",
     scanPay: "สแกนจ่าย",
     signPayer: "ผู้ชำระเงิน",

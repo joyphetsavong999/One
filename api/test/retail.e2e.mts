@@ -725,3 +725,52 @@ describe("ກວດລາຄາ / ຄົ້ນສິນຄ້າ", () => {
     assert.equal((await q(checker, `q=${"x".repeat(101)}`)).status, 400);
   });
 });
+
+describe("ໃບບິນ: ເງິນທອນ + ຍອດທີ່ຮັບແທ້", () => {
+  const sell = (payments: Record<string, unknown>[]) =>
+    api.json<{ ok: boolean; id?: string; code?: string; changeLak?: number; error?: string }>("POST", "/retail/sales", {
+      cookie: cashier,
+      json: { customerId, items: [{ productId, unitId: baseUnitId, qty: 1, unitPrice: 2000 }], payments },
+    });
+  type Doc = { code: string; changeLak: string; payments: { method: string; currency: string; amount: string; amountForeign: string | null; tendered: string | null }[] };
+
+  before(async () => {
+    await db.query(`UPDATE products SET "stockQty" = 100 WHERE id = $1`, [productId]);
+    const mine = await api.json<{ shift: { id: string } | null }>("GET", "/retail/shifts/mine", { cookie: cashier });
+    if (!mine.shift) assert.equal((await api.json<{ ok: boolean }>("POST", "/retail/shifts", { cookie: cashier, json: { openingCash: 0 } })).ok, true);
+  });
+
+  it("ຈ່າຍສົດ 5,000 ສຳລັບ 2,000 → ສົ່ງ id ກັບ, ເກັບທອນ 3,000 ແລະຍອດທີ່ຮັບ 5,000", async () => {
+    const r = await sell([{ method: "CASH", currency: "LAK", amountReceived: 5000 }]);
+    assert.equal(r.ok, true, r.error);
+    const row = (await db.query(`SELECT id, "changeLak" FROM sales WHERE code = $1`, [r.code])).rows[0];
+    assert.equal(r.id, row.id);
+    assert.equal(Number(row.changeLak), 3000);
+    const p = (await db.query(`SELECT amount, tendered FROM payments WHERE "saleId" = $1`, [row.id])).rows;
+    assert.deepEqual(p.map((x) => [Number(x.amount), Number(x.tendered)]), [[2000, 5000]]);
+    const doc = await api.json<Doc>("GET", `/sales/${row.id}/document`, { cookie: cashier });
+    assert.equal(Number(doc.changeLak), 3000);
+    assert.equal(Number(doc.payments[0].tendered), 5000);
+    const jb = await db.query(
+      `SELECT SUM(l.debit)::float AS dr, SUM(l.credit)::float AS cr FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" WHERE e."refType" = 'sale' AND e."refId" = $1`,
+      [row.id]
+    );
+    assert.equal(jb.rows[0].dr, jb.rows[0].cr);
+  });
+
+  it("ກີບ + ໂດລາ: ໂດລາເກັບຍອດທີ່ຮັບແທ້ (1 $), ຍອດຕັດບິນຄືເກົ່າ", async (t) => {
+    const rates = (await api.json<{ rates: { USD: number } }>("GET", "/retail/pos", { cookie: cashier })).rates;
+    if (!(rates.USD > 1000)) return t.skip("ຍັງບໍ່ຕັ້ງເຣດໂດລາ");
+    const r = await sell([
+      { method: "CASH", currency: "LAK", amountReceived: 1000 },
+      { method: "CASH", currency: "USD", amountReceived: 1 },
+    ]);
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.changeLak, rates.USD - 1000);
+    const doc = await api.json<Doc>("GET", `/sales/${r.id}/document`, { cookie: cashier });
+    const usd = doc.payments.find((p) => p.currency === "USD")!;
+    assert.equal(Number(usd.tendered), 1);
+    assert.equal(Number(usd.amount), 1000);
+    assert.equal(Number(doc.changeLak), rates.USD - 1000);
+  });
+});

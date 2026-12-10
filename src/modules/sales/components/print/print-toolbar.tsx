@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Minimize2, Printer } from "lucide-react";
@@ -74,6 +75,19 @@ export function PrintToolbar({
     }
     window.print();
   };
+
+  // ?autoprint=1 (ພິມຈາກ POS ຜ່ານກອບທີ່ເບິ່ງບໍ່ເຫັນ): ລໍຟອນ ແລ້ວພິມ + ເກັບສຳເນົາ 1 ຄັ້ງ.
+  // ພິມແລ້ວແຈ້ງໜ້າແມ່ (POS) ໃຫ້ລຶບກອບອອກ
+  const autoPrinted = useRef(false);
+  const autoprint = searchParams.get("autoprint") === "1";
+  useEffect(() => {
+    if (!autoprint || autoPrinted.current) return;
+    autoPrinted.current = true;
+    const done = () => window.parent?.postMessage({ type: "one:printed" }, window.location.origin);
+    window.addEventListener("afterprint", done, { once: true });
+    document.fonts.ready.then(() => handlePrint());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ພິມຄັ້ງດຽວຕອນເປີດໜ້າ
+  }, [autoprint]);
 
   // ສ້າງ URL ໃໝ່ໂດຍຮັກສາ param ເດີມໄວ້ ແລ້ວທັບສະເພາະທີ່ສົ່ງມາ (null = ລົບ)
   const withParams = (over: Record<string, string | null>) => {

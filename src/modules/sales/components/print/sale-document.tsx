@@ -3,6 +3,7 @@ import type { DocConfig } from "@/modules/sales/lib/print";
 import type { ShopSettings } from "@/core/settings";
 import { formatMoney, formatQty } from "@/core/currency";
 import { t } from "@/core/i18n/lo";
+import { A4Payments, type PrintPayments } from "./payment-summary";
 
 export type PrintSale = {
   code: string;
@@ -11,6 +12,9 @@ export type PrintSale = {
   discount: string;
   total: string;
   paidAmount: string;
+  /** ເງິນທອນ + ການຈ່າຍ — ມີສະເພາະບິນຂາຍ (ໃບສະເໜີລາຄາບໍ່ມີ) */
+  changeLak?: string | null;
+  payments?: PrintPayments["payments"];
   customerName: string | null;
   shipAddress: string | null;
   shipPhone: string | null;
@@ -466,6 +470,7 @@ export function SaleDocument({
                 <b>{t.doc.paymentTerms}:</b>{" "}
                 {sale.paymentStatus === "PAID" ? t.doc.termCash : t.doc.termCredit}
               </div>
+              <A4Payments sale={sale} />
               {settings.bank_info && (
                 <div className="flex items-start gap-2">
                   <div>

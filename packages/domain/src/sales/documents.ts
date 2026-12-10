@@ -13,6 +13,11 @@ export function saleDocument(db: Db, id: string) {
           product: { select: { name: true, size: true, weightPerUnit: true } },
         },
       },
+      // ການຈ່າຍເງິນ — ພິມສ່ວນ "ຊຳລະດ້ວຍ / ຮັບມາ / ທອນ"
+      payments: {
+        select: { method: true, currency: true, amount: true, amountForeign: true, exchangeRate: true, tendered: true, paidAt: true },
+        orderBy: { paidAt: "asc" },
+      },
     },
   });
 }

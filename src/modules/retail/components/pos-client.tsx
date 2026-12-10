@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
-import { Archive, Package, PauseCircle, Plus, Search, ShoppingCart, Trash2, X } from "lucide-react";
+import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { Archive, Package, PauseCircle, Plus, Printer, Search, Settings2, ShoppingCart, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,6 +21,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Switch } from "@/components/ui/switch";
+import {
+  lastSaleSnapshot,
+  parseLastSale,
+  parsePrefs,
+  prefsSnapshot,
+  printSale,
+  saveLastSale,
+  savePrefs,
+  subscribePrintStore,
+  type PosPaper,
+} from "@/modules/retail/lib/print-frame";
 import { createSale, type SaleInput } from "@/modules/sales/actions/sales";
 import { CURRENCIES, formatMoney, formatQty, type CurrencyCode } from "@/core/currency";
 import {
@@ -98,6 +111,54 @@ export type InitialQuote = {
 };
 
 
+/** ⚙ ຕັ້ງຄ່າການພິມຂອງເຄື່ອງນີ້: ເຈ້ຍ 80mm / A4 + ພິມອັດຕະໂນມັດຫຼັງຂາຍ */
+function PrintSettings({
+  paper,
+  auto,
+  onChange,
+}: {
+  paper: PosPaper;
+  auto: boolean;
+  onChange: (p: { paper?: PosPaper; auto?: boolean }) => void;
+}) {
+  const t = useT();
+  const p = t.posPrint;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="icon-sm" aria-label={p.settings} title={p.settings}>
+          <Settings2 className="size-3.5" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-64 space-y-3">
+        <div className="text-sm font-medium">{p.settings}</div>
+        <div className="space-y-1.5">
+          <div className="text-xs text-muted-foreground">{p.paper}</div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(["receipt", "invoice"] as const).map((v) => (
+              <Button
+                key={v}
+                type="button"
+                size="sm"
+                variant={paper === v ? "default" : "outline"}
+                aria-pressed={paper === v}
+                onClick={() => onChange({ paper: v })}
+              >
+                {v === "receipt" ? p.receipt : p.invoice}
+              </Button>
+            ))}
+          </div>
+        </div>
+        <label className="flex items-center justify-between gap-2 text-sm">
+          {p.auto}
+          <Switch checked={auto} onCheckedChange={(v) => onChange({ auto: v === true })} aria-label={p.auto} />
+        </label>
+        <p className="text-xs text-muted-foreground">{p.autoHint}</p>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function PosClient({
   products,
   categories,
@@ -107,6 +168,7 @@ export function PosClient({
   initialQuote,
   heldCount: initialHeldCount = 0,
   currentUserId,
+  shiftId,
   canManage = false,
 }: {
   products: PosProduct[];
@@ -118,10 +180,18 @@ export function PosClient({
   /** ຈຳນວນບິນທີ່ພັກໄວ້ (ທັງຮ້ານ) ຕອນໂຫຼດໜ້າ */
   heldCount?: number;
   currentUserId: string;
+  /** ກະທີ່ເປີດຢູ່ — ປຸ່ມ "ບິນລ່າສຸດ" ສະແດງສະເພາະບິນຂອງກະນີ້ */
+  shiftId: string;
   /** ສິດ MANAGE ໃນແອັບຂາຍໜ້າຮ້ານ — ລຶບບິນທີ່ຄົນອື່ນພັກໄດ້ */
   canManage?: boolean;
 }) {
   const t = useT();
+  // ຕັ້ງຄ່າການພິມ + ບິນລ່າສຸດ: ເກັບໃນ browser ຂອງເຄື່ອງນີ້ (server render = ຄ່າເລີ່ມຕົ້ນ)
+  const printPrefs = parsePrefs(useSyncExternalStore(subscribePrintStore, prefsSnapshot, () => null));
+  const lastSaleRaw = parseLastSale(
+    useSyncExternalStore(subscribePrintStore, () => lastSaleSnapshot(currentUserId), () => null)
+  );
+  const lastSale = lastSaleRaw && lastSaleRaw.shiftId === shiftId ? lastSaleRaw : null;
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false); // ເປີດ dropdown ຜົນຄົ້ນຫາ
   const [categoryId, setCategoryId] = useState(""); // "" = ທຸກໝວດ
@@ -438,12 +508,18 @@ export function PosClient({
     startTransition(async () => {
       const res = await createSale(payload);
       if (res.ok) {
+        saveLastSale(currentUserId, { id: res.id, code: res.code, shiftId });
+        const paper = printPrefs.paper;
+        if (printPrefs.auto) printSale(res.id, paper);
         toast.success(
           `${t.saveSuccess} — ${res.code}` +
             (res.changeLak > 0
               ? ` | ${t.sale.change}: ${formatMoney(res.changeLak)} ₭`
               : ""),
-          { duration: 6000 }
+          {
+            duration: 10000,
+            action: { label: `🖨 ${t.posPrint.print}`, onClick: () => printSale(res.id, paper) },
+          }
         );
         resetSale();
         setPayOpen(false);
@@ -662,8 +738,27 @@ export function PosClient({
                 <Archive className="size-3.5" />
                 {heldCount > 0 ? `${t.held.heldBills} (${heldCount})` : t.held.heldBills}
               </Button>
+              <PrintSettings
+                paper={printPrefs.paper}
+                auto={printPrefs.auto}
+                onChange={(p) => savePrefs({ ...printPrefs, ...p })}
+              />
             </div>
           </div>
+          {lastSale && (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="justify-start"
+              onClick={() => {
+                toast.info(t.posPrint.printing.replace("{code}", lastSale.code));
+                printSale(lastSale.id, printPrefs.paper);
+              }}
+            >
+              <Printer className="size-3.5" />
+              {t.posPrint.lastBill.replace("{code}", lastSale.code)}
+            </Button>
+          )}
           <Separator />
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
             {cart.length === 0 && (

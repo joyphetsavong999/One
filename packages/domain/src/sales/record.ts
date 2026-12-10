@@ -10,7 +10,7 @@ import { parseDeliveryDate, type SaleData } from "./schema";
 // ບັນທຶກບິນຂາຍ — ໃຊ້ຮ່ວມ web (POS) + api (ອອກບິນຈາກໃບສັ່ງຂາຍ)
 
 export type SaleResult =
-  | { ok: true; code: string; changeLak: number }
+  | { ok: true; id: string; code: string; changeLak: number }
   | { ok: false; error: string };
 
 export type RecordSaleOptions = {
@@ -110,6 +110,8 @@ export async function recordSale(
     amountForeign: number | null;
     exchangeRate: number | null;
     lak: number;
+    /** ຍອດທີ່ຮັບແທ້ ໃນສະກຸນທີ່ຮັບ (ກ່ອນຫັກເງິນທອນ) — ພິມໃບບິນ */
+    tendered: number;
   };
   let rates: { THB: number; USD: number } | null = null;
   const payLines: PayLine[] = [];
@@ -131,6 +133,7 @@ export async function recordSale(
       amountForeign,
       exchangeRate,
       lak,
+      tendered: pl.amountReceived,
     });
   }
 
@@ -172,6 +175,7 @@ export async function recordSale(
   const channel = opts.channel ?? (tier && tier !== "RETAIL" ? "WHOLESALE" : "RETAIL");
 
   let code = "";
+  let saleId = "";
   try {
     await prisma.$transaction(async (tx) => {
       code = await nextCode(tx, "INV");
@@ -188,6 +192,7 @@ export async function recordSale(
           discount: new Prisma.Decimal(discount.toFixed(2)),
           total: new Prisma.Decimal(total.toFixed(2)),
           paidAmount: new Prisma.Decimal(paidLak.toFixed(2)),
+          changeLak: new Prisma.Decimal(changeLak.toFixed(2)),
           customerName: customerId ? null : customerName || null,
           shipAddress: shipAddress || null,
           shipPhone: shipPhone || null,
@@ -235,6 +240,7 @@ export async function recordSale(
         });
       }
 
+      saleId = sale.id;
       if (opts.afterCreate) await opts.afterCreate(tx, sale.id);
 
       // ບັນທຶກແຕ່ລະຊ່ອງທາງ — ຕັດສ່ວນເກີນ (ເງິນທອນ) ອອກຈາກຊ່ອງທາງທ້າຍ
@@ -263,6 +269,7 @@ export async function recordSale(
               line.exchangeRate !== null
                 ? new Prisma.Decimal(line.exchangeRate.toFixed(4))
                 : null,
+            tendered: new Prisma.Decimal(line.tendered.toFixed(2)),
           },
         });
       }
@@ -287,5 +294,5 @@ export async function recordSale(
     return { ok: false, error: "ບັນທຶກການຂາຍບໍ່ສຳເລັດ" };
   }
 
-  return { ok: true, code, changeLak };
+  return { ok: true, id: saleId, code, changeLak };
 }

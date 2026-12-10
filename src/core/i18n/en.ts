@@ -798,6 +798,17 @@ export const en: Dict = {
     },
   },
 
+  posPrint: {
+    print: "Print receipt",
+    lastBill: "Last bill {code}",
+    settings: "Print settings (this device)",
+    paper: "Paper",
+    receipt: "80mm receipt",
+    invoice: "A4 invoice",
+    auto: "Print automatically after each sale",
+    autoHint: "Saved on this device only",
+    printing: "Printing {code}…",
+  },
   held: {
     hold: "Hold bill",
     heldBills: "Held bills",
@@ -983,6 +994,10 @@ export const en: Dict = {
     paymentTerms: "Payment terms",
     termCash: "Cash",
     termCredit: "Credit",
+    paidWith: "Paid by",
+    received: "Received",
+    change: "Change",
+    paidOn: "Paid {d}",
     bankAccounts: "Account name",
     scanPay: "Scan to pay",
     signPayer: "Payer",

@@ -813,6 +813,17 @@ export const t = {
     },
   },
 
+  posPrint: {
+    print: "ພິມໃບບິນ",
+    lastBill: "ບິນລ່າສຸດ {code}",
+    settings: "ຕັ້ງຄ່າການພິມ (ເຄື່ອງນີ້)",
+    paper: "ເຈ້ຍ",
+    receipt: "ໃບບິນ 80mm",
+    invoice: "ບິນ A4",
+    auto: "ພິມອັດຕະໂນມັດຫຼັງຂາຍ",
+    autoHint: "ເກັບໄວ້ໃນເຄື່ອງນີ້ເທົ່ານັ້ນ",
+    printing: "ກຳລັງພິມ {code}…",
+  },
   held: {
     hold: "ພັກບິນ",
     heldBills: "ບິນທີ່ພັກ",
@@ -1002,6 +1013,10 @@ export const t = {
     paymentTerms: "ເງື່ອນໄຂການຊຳລະ",
     termCash: "ເງິນສົດ",
     termCredit: "ຕິດໜີ້",
+    paidWith: "ຊຳລະດ້ວຍ",
+    received: "ຮັບມາ",
+    change: "ເງິນທອນ",
+    paidOn: "ຊຳລະ {d}",
     bankAccounts: "ຊື່ບັນຊີ",
     scanPay: "ສະແກນຈ່າຍ",
     signPayer: "ຜູ້ຊຳລະເງິນ",

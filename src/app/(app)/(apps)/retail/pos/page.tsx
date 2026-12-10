@@ -17,7 +17,8 @@ export default async function PosPage({
 }) {
   const { quote: quoteId } = await searchParams;
   // ຕ້ອງເປີດກະກ່ອນຂາຍ
-  if (!(await getMyOpenShift())) return <OpenShiftForm />;
+  const shift = await getMyOpenShift();
+  if (!shift) return <OpenShiftForm />;
 
   const [{ products, categories, customers, rates, hotIds, initialQuote, heldCount }, session] = await Promise.all([
     getPosPageData(quoteId),
@@ -34,6 +35,7 @@ export default async function PosPage({
       initialQuote={initialQuote}
       heldCount={heldCount}
       currentUserId={session!.user.id}
+      shiftId={shift.id}
       canManage={canApp(session!.user.access, "retail", "MANAGE")}
     />
   );

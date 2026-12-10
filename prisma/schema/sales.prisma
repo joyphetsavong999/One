@@ -57,6 +57,7 @@ model Sale {
   discount   Decimal @default(0) @db.Decimal(16, 2)
   total      Decimal @db.Decimal(16, 2)
   paidAmount Decimal @default(0) @db.Decimal(16, 2) // ຍອດຈ່າຍແລ້ວລວມ (LAK, cache ຈາກ payments)
+  changeLak  Decimal @default(0) @db.Decimal(16, 2) // ເງິນທອນຕອນຂາຍ (LAK) — ພິມໃບບິນ
 
   // ຂໍ້ມູນຈັດສົ່ງ — ພິມລົງບິນຂາຍ/ໃບສົ່ງເຄື່ອງ
   shipAddress String? // ທີ່ຢູ່ຈັດສົ່ງ
@@ -281,6 +282,7 @@ model Payment {
   amount        Decimal       @db.Decimal(16, 2) // ຍອດແປງເປັນ LAK ແລ້ວ (ໃຊ້ຕັດໜີ້)
   amountForeign Decimal?      @db.Decimal(16, 2) // ຍອດຕາມສະກຸນທີ່ຮັບ (ຖ້າບໍ່ແມ່ນ LAK)
   exchangeRate  Decimal?      @db.Decimal(16, 4) // ເຣດ ณ ວັນຈ່າຍ (1 ຕ່າງປະເທດ = ? LAK)
+  tendered      Decimal?      @db.Decimal(16, 2) // ຍອດທີ່ຮັບແທ້ ໃນສະກຸນທີ່ຮັບ ກ່ອນຫັກເງິນທອນ (null = ບິນເກົ່າ / ຮັບຊຳລະໜີ້)
   paidAt        DateTime      @default(now())
   note          String?
 

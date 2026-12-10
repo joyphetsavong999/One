@@ -798,6 +798,17 @@ export const zh: Dict = {
     },
   },
 
+  posPrint: {
+    print: "打印小票",
+    lastBill: "最近单据 {code}",
+    settings: "打印设置（本机）",
+    paper: "纸张",
+    receipt: "80mm 小票",
+    invoice: "A4 销售单",
+    auto: "销售后自动打印",
+    autoHint: "仅保存在本机",
+    printing: "正在打印 {code}…",
+  },
   held: {
     hold: "挂单",
     heldBills: "已挂单据",
@@ -983,6 +994,10 @@ export const zh: Dict = {
     paymentTerms: "付款条件",
     termCash: "现金",
     termCredit: "赊账",
+    paidWith: "付款方式",
+    received: "实收",
+    change: "找零",
+    paidOn: "付款 {d}",
     bankAccounts: "账户名",
     scanPay: "扫码支付",
     signPayer: "付款人",
