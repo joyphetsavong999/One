@@ -1,6 +1,5 @@
 import { auth } from "@/core/auth/auth";
 import { canApp } from "@/core/access/permissions";
-import { serialize } from "@/core/db/serialize";
 import { getT } from "@/core/i18n/server";
 import { getStockPageData } from "@/modules/warehouse/queries";
 import { StockClient } from "@/modules/warehouse/components/stock-client";
@@ -22,8 +21,8 @@ export default async function StockPage() {
     <div className="space-y-4">
       <h1 className="text-xl font-bold">{t.stock.title}</h1>
       <StockClient
-        products={serialize(products)}
-        movements={serialize(movements)}
+        products={products}
+        movements={movements}
         canManage={canManage}
       />
     </div>

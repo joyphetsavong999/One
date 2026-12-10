@@ -1,12 +1,13 @@
 // E2E: เรียก server actions ผ่าน HTTP แบบเดียวกับเบราว์เซอร์ แล้วตรวจผลใน DB จริง
-// รัน: npm run build && npm start -- --port 3124 แล้ว npx tsx scripts/e2e.ts
+// รัน: npm run build && npm start (web :3000 + api :4000) แล้ว npx tsx scripts/e2e.ts
+//      (web พอร์ตอื่น: E2E_BASE=http://localhost:3124 npx tsx scripts/e2e.ts)
 // สร้าง/ลบข้อมูลทดสอบเองทั้งหมด (ปลอดภัยกับข้อมูลจริง)
 import "dotenv/config";
 import { readFileSync } from "fs";
-import { PrismaClient, Prisma } from "../src/generated/prisma/client";
+import { PrismaClient, Prisma } from "../packages/domain/src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 
-const BASE = "http://localhost:3124";
+const BASE = process.env.E2E_BASE ?? "http://localhost:3000";
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
 
@@ -99,6 +100,105 @@ function check(label: string, cond: boolean, detail = "") {
   }
 }
 const near = (a: number, b: number, eps = 0.01) => Math.abs(a - b) < eps;
+
+/**
+ * ລ້າງຂໍ້ມູນທົດສອບ — ຊອກຈາກເຄື່ອງໝາຍ E2E (SKU E2E-PROD, ລູກຄ້າ/ຜູ້ສະໜອງ E2E, ລົດ E2E-1 …)
+ * ແລະ t0 = ເວລາສ້າງສິນຄ້າທົດສອບ. ແລ່ນທຸກເທື່ອ ເຖິງວ່າ e2e ລົ້ມກາງທາງ; ແລ່ນດ່ຽວໄດ້: npx tsx scripts/e2e.ts --cleanup
+ */
+async function cleanup() {
+  const product = await prisma.product.findFirst({ where: { sku: "E2E-PROD" } });
+  const t0 = product?.createdAt ?? new Date();
+  const customer = await prisma.customer.findFirst({ where: { name: "E2E ລູກຄ້າ" } });
+  const supplier = await prisma.supplier.findFirst({ where: { name: "E2E ຜູ້ສະໜອງ" } });
+  const admin = await prisma.user.findUniqueOrThrow({ where: { username: "admin" } });
+  // ກະທີ່ e2e ເປີດເອງ (admin, ເປີດຫຼັງສ້າງສິນຄ້າທົດສອບ)
+  const e2eShifts = product
+    ? await prisma.cashShift.findMany({ where: { userId: admin.id, openingCash: 100000, openedAt: { gte: t0 } }, select: { id: true } })
+    : [];
+  const productIds = product ? [product.id] : [];
+  const customerIds = customer ? [customer.id] : [];
+  const supplierIds = supplier ? [supplier.id] : [];
+  const saleIds = (
+    await prisma.sale.findMany({
+      where: { OR: [{ items: { some: { productId: { in: productIds } } } }, { customerId: { in: customerIds } }] },
+      select: { id: true },
+    })
+  ).map((x) => x.id);
+  await prisma.auditLog.deleteMany({ where: { refId: { in: [...saleIds, ...productIds, ...e2eShifts.map((x) => x.id)] } } });
+  const e2eTrips = await prisma.deliveryTrip.findMany({ where: { vehicle: { plate: "E2E-1" } }, select: { id: true, code: true } });
+  await prisma.notification.deleteMany({ where: { OR: [{ title: { in: e2eTrips.map((x) => x.code) } }, { type: "stop.failed", createdAt: { gte: t0 } }] } });
+  await prisma.auditLog.deleteMany({ where: { refId: { in: e2eTrips.map((x) => x.id) } } });
+  // ເກັບ id ຄ່າລົດກ່ອນລຶບ (ໃຊ້ຫາລາຍການບັນຊີຂອງມັນ) — ຄ່າລົດອ້າງເຖິງຖ້ຽວ ຈຶ່ງລຶບກ່ອນລຶບຖ້ຽວ
+  const e2eCosts = await prisma.vehicleCost.findMany({ where: { vehicle: { plate: "E2E-1" } }, select: { id: true } });
+  await prisma.vehicleCost.deleteMany({ where: { vehicle: { plate: "E2E-1" } } });
+  await prisma.deliveryTrip.deleteMany({ where: { id: { in: e2eTrips.map((x) => x.id) } } });
+  const e2eVehicle = await prisma.vehicle.findUnique({ where: { plate: "E2E-1" } });
+  if (e2eVehicle) {
+    await prisma.auditLog.deleteMany({ where: { refId: e2eVehicle.id } });
+    await prisma.vehicle.delete({ where: { id: e2eVehicle.id } });
+  }
+  await prisma.payment.deleteMany({ where: { saleId: { in: saleIds } } });
+  const soIds = (await prisma.salesOrder.findMany({ where: { customerId: { in: customerIds } }, select: { id: true } })).map((x) => x.id);
+  await prisma.auditLog.deleteMany({ where: { refId: { in: soIds } } });
+  await prisma.salesOrder.deleteMany({ where: { id: { in: soIds } } });
+  await prisma.quotation.deleteMany({ where: { OR: [{ customerName: "E2E ໂຄງການ" }, { customerId: { in: customerIds } }] } });
+  await prisma.sale.deleteMany({ where: { id: { in: saleIds } } });
+  await prisma.cashShift.deleteMany({ where: { id: { in: e2eShifts.map((x) => x.id) } } });
+  await prisma.stockMovement.deleteMany({ where: { productId: { in: productIds } } });
+  await prisma.supplierPrice.deleteMany({ where: { productId: { in: productIds } } });
+  const e2ePos = await prisma.purchase.findMany({ where: { supplierId: { in: supplierIds } }, select: { id: true, code: true } });
+  await prisma.notification.deleteMany({ where: { title: { in: e2ePos.map((x) => x.code) } } });
+  const e2ePrs = await prisma.purchaseRequest.findMany({ where: { note: "E2E PR" }, select: { id: true, code: true } });
+  await prisma.notification.deleteMany({ where: { title: { in: e2ePrs.map((x) => x.code) } } });
+  await prisma.auditLog.deleteMany({ where: { refId: { in: e2ePrs.map((x) => x.id) } } });
+  await prisma.auditLog.deleteMany({ where: { refType: "purchase", refId: { in: e2ePos.map((x) => x.id) } } });
+  await prisma.purchaseItem.deleteMany({ where: { OR: [{ productId: { in: productIds } }, { purchaseId: { in: e2ePos.map((x) => x.id) } }] } });
+  await prisma.supplierPayment.deleteMany({ where: { purchaseId: { in: e2ePos.map((x) => x.id) } } });
+  await prisma.purchase.deleteMany({ where: { id: { in: e2ePos.map((x) => x.id) } } });
+  await prisma.purchaseRequest.deleteMany({ where: { id: { in: e2ePrs.map((x) => x.id) } } });
+  const e2eCounts = await prisma.stockCount.findMany({ where: { note: "E2E COUNT" }, select: { id: true } });
+  await prisma.auditLog.deleteMany({ where: { refId: { in: e2eCounts.map((x) => x.id) } } });
+  await prisma.stockCount.deleteMany({ where: { id: { in: e2eCounts.map((x) => x.id) } } });
+  // ລາຍການບັນຊີ: ລຶບສະເພາະທີ່ອ້າງເຖິງເອກະສານ E2E (ຫ້າມລຶບຕາມຊ່ວງເວລາ — ອາດລຶບຂອງຜູ້ໃຊ້ທີ່ຂາຍພ້ອມກັນ)
+  const e2ePayments = await prisma.supplierPayment.findMany({ where: { supplierId: { in: supplierIds } }, select: { id: true } });
+  const e2eExpenses = await prisma.expense.findMany({ where: { note: "E2E EXP" }, select: { id: true } });
+  const e2eRuns = await prisma.payrollRun.findMany({ where: { year: 2027, month: 2, createdAt: { gte: t0 } }, select: { id: true } });
+  // ຄ່າໃຊ້ຈ່າຍທົດສອບຖືກລຶບໃນ test ເອງ (ບໍ່ມີແຖວເຫຼືອ) → ຫາຈາກຂໍ້ຄວາມໃນ memo ຂອງລາຍການບັນຊີ
+  const e2eExpenseEntries = await prisma.journalEntry.findMany({ where: { refType: "expense", memo: { contains: "E2E EXP" } }, select: { refId: true } });
+  const journalRefIds = [
+    ...e2eExpenseEntries.map((x) => x.refId!).filter(Boolean),
+    ...saleIds,
+    ...e2ePos.map((x) => x.id),
+    ...productIds,
+    ...e2ePayments.map((x) => x.id),
+    ...e2eExpenses.map((x) => x.id),
+    ...e2eRuns.map((x) => x.id),
+    ...e2eCosts.map((x) => x.id),
+  ];
+  if (journalRefIds.length > 0) {
+    await prisma.journalEntry.deleteMany({ where: { refId: { in: journalRefIds }, reversalOfId: { not: null } } });
+    await prisma.journalEntry.deleteMany({ where: { refId: { in: journalRefIds } } });
+  }
+  await prisma.supplierPayment.deleteMany({ where: { supplierId: { in: supplierIds } } });
+  await prisma.expense.deleteMany({ where: { note: "E2E EXP" } });
+  await prisma.auditLog.deleteMany({ where: { action: { in: ["supplierPayment.create", "expense.delete", "expense.create"] }, createdAt: { gte: t0 } } });
+  if (product) await prisma.product.delete({ where: { id: product.id } });
+  await prisma.payrollRun.deleteMany({ where: { year: 2027, month: 2, createdAt: { gte: t0 } } });
+  await prisma.leaveRequest.deleteMany({ where: { reason: { in: ["E2E LEAVE", "E2E UNPAID"] } } });
+  await prisma.notification.deleteMany({ where: { type: { in: ["leave.request", "leave.decided"] }, createdAt: { gte: t0 } } });
+  await prisma.auditLog.deleteMany({ where: { action: { startsWith: "hr." }, createdAt: { gte: t0 } } });
+  const e2eEmp = await prisma.employee.findFirst({ where: { name: "E2E ພະນັກງານ" } });
+  if (e2eEmp) {
+    await prisma.user.deleteMany({ where: { employeeId: e2eEmp.id } });
+    await prisma.employee.delete({ where: { id: e2eEmp.id } });
+  }
+  await prisma.department.deleteMany({ where: { name: "E2E ພະແນກ" } });
+  // ລົງເວລາຂອງ admin ທີ່ e2e ສ້າງ (ລົງເວລາຫຼັງເລີ່ມ e2e)
+  if (admin.employeeId && product) await prisma.attendance.deleteMany({ where: { employeeId: admin.employeeId, checkIn: { gte: t0 } } });
+  if (customer) await prisma.customer.delete({ where: { id: customer.id } });
+  if (supplier) await prisma.supplier.delete({ where: { id: supplier.id } });
+  console.log("cleanup done");
+}
 
 async function main() {
   await login();
@@ -267,6 +367,7 @@ async function main() {
   console.log("\n7. returnSaleItems 4/10");
   await callAction("returnSaleItems", {
     saleId: sale1.id,
+    reason: "CHANGE_MIND",
     items: [{ saleItemId: sale1.items[0].id, qty: 4 }],
   });
   p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
@@ -301,9 +402,13 @@ async function main() {
 
   // ── 9. ยกเลิกบิลแรก (ขาย 10 คืนไปแล้ว 4) → ต้องคืนสต็อกแค่ 6 ที่ยังไม่ได้คืน ──
   console.log("\n9. cancelSale บิลที่รับคืนไปบางส่วนแล้ว (10 − 4)");
-  await callAction("cancelSale", sale1.id);
-  const s1c = await prisma.sale.findUniqueOrThrow({ where: { id: sale1.id } });
+  const noReason = await callAction("cancelSale", { saleId: sale1.id, reason: "" });
+  check("ยกเลิกโดยไม่มีเหตุผล → ถูกปฏิเสธ", noReason.includes("ກະລຸນາໃສ່ເຫດຜົນ"));
+  await callAction("cancelSale", { saleId: sale1.id, reason: "E2E ຍົກເລີກ", refundMethod: "CASH" });
+  const s1c = await prisma.sale.findUniqueOrThrow({ where: { id: sale1.id }, include: { payments: true } });
   check("บิล CANCELLED", s1c.status === "CANCELLED");
+  const cancelRefund = s1c.payments.filter((x) => Number(x.amount) < 0).map((x) => Number(x.amount));
+  check("คืนเงินสดที่ยังถือไว้ 60,000 (100,000 − คืนตอนรับคืน 40,000)", cancelRefund.some((a) => near(a, -60000)), `got ${cancelRefund.join(",")}`);
   p = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
   check("stock = 125 (119 + 6)", near(Number(p.stockQty), 125), `got ${p.stockQty}`);
   const audits = await prisma.auditLog.findMany({
@@ -509,67 +614,22 @@ async function main() {
 
   console.log(`\n=== ผล: ผ่าน ${passed} / ไม่ผ่าน ${failed} ===`);
 
-  // ── ล้างข้อมูลทดสอบ ──
-  const saleIds = (
-    await prisma.sale.findMany({
-      where: { items: { some: { productId: product.id } } }, select: { id: true },
-    })
-  ).map((x) => x.id);
-  await prisma.auditLog.deleteMany({ where: { refId: { in: [...saleIds, product.id, ...(e2eOpenedShift && shift ? [shift.id] : [])] } } });
-  const e2eTrips = await prisma.deliveryTrip.findMany({ where: { vehicle: { plate: "E2E-1" } }, select: { id: true, code: true } });
-  await prisma.notification.deleteMany({ where: { OR: [{ title: { in: e2eTrips.map((x) => x.code) } }, { type: "stop.failed", createdAt: { gte: t0 } }] } });
-  await prisma.auditLog.deleteMany({ where: { refId: { in: e2eTrips.map((x) => x.id) } } });
-  await prisma.vehicleCost.deleteMany({ where: { vehicle: { plate: "E2E-1" } } });
-  await prisma.deliveryTrip.deleteMany({ where: { id: { in: e2eTrips.map((x) => x.id) } } });
-  const e2eVehicle = await prisma.vehicle.findUnique({ where: { plate: "E2E-1" } });
-  if (e2eVehicle) {
-    await prisma.auditLog.deleteMany({ where: { refId: e2eVehicle.id } });
-    await prisma.vehicle.delete({ where: { id: e2eVehicle.id } });
-  }
-  await prisma.payment.deleteMany({ where: { saleId: { in: saleIds } } });
-  const soIds = (await prisma.salesOrder.findMany({ where: { customerId: customer.id }, select: { id: true } })).map((x) => x.id);
-  await prisma.auditLog.deleteMany({ where: { refId: { in: soIds } } });
-  await prisma.salesOrder.deleteMany({ where: { id: { in: soIds } } });
-  await prisma.quotation.deleteMany({ where: { OR: [{ customerName: "E2E ໂຄງການ" }, { customerId: customer.id }] } });
-  await prisma.sale.deleteMany({ where: { id: { in: saleIds } } });
-  if (e2eOpenedShift && shift) await prisma.cashShift.delete({ where: { id: shift.id } });
-  await prisma.stockMovement.deleteMany({ where: { productId: product.id } });
-  await prisma.supplierPrice.deleteMany({ where: { productId: product.id } });
-  const e2ePos = await prisma.purchase.findMany({ where: { supplierId: supplier.id }, select: { code: true } });
-  await prisma.notification.deleteMany({ where: { title: { in: e2ePos.map((x) => x.code) } } });
-  const e2ePrs = await prisma.purchaseRequest.findMany({ where: { note: "E2E PR" }, select: { id: true, code: true } });
-  await prisma.notification.deleteMany({ where: { title: { in: e2ePrs.map((x) => x.code) } } });
-  await prisma.auditLog.deleteMany({ where: { refId: { in: e2ePrs.map((x) => x.id) } } });
-  await prisma.auditLog.deleteMany({ where: { refType: "purchase", refId: { in: (await prisma.purchase.findMany({ where: { supplierId: supplier.id }, select: { id: true } })).map((x) => x.id) } } });
-  await prisma.purchaseItem.deleteMany({ where: { productId: product.id } });
-  await prisma.purchase.deleteMany({ where: { supplierId: supplier.id } });
-  await prisma.purchaseRequest.deleteMany({ where: { id: { in: e2ePrs.map((x) => x.id) } } });
-  const e2eCounts = await prisma.stockCount.findMany({ where: { note: "E2E COUNT" }, select: { id: true } });
-  await prisma.auditLog.deleteMany({ where: { refId: { in: e2eCounts.map((x) => x.id) } } });
-  await prisma.stockCount.deleteMany({ where: { id: { in: e2eCounts.map((x) => x.id) } } });
-  await prisma.journalEntry.deleteMany({ where: { createdAt: { gte: t0 }, reversalOfId: { not: null } } });
-  await prisma.journalEntry.deleteMany({ where: { createdAt: { gte: t0 } } });
-  await prisma.supplierPayment.deleteMany({ where: { supplierId: supplier.id } });
-  await prisma.expense.deleteMany({ where: { note: "E2E EXP" } });
-  await prisma.auditLog.deleteMany({ where: { action: { in: ["supplierPayment.create", "expense.delete", "expense.create"] }, createdAt: { gte: t0 } } });
-  await prisma.product.delete({ where: { id: product.id } });
-  await prisma.payrollRun.deleteMany({ where: { year: 2027, month: 2, createdAt: { gte: t0 } } });
-  await prisma.leaveRequest.deleteMany({ where: { reason: { in: ["E2E LEAVE", "E2E UNPAID"] } } });
-  await prisma.notification.deleteMany({ where: { type: { in: ["leave.request", "leave.decided"] }, createdAt: { gte: t0 } } });
-  await prisma.auditLog.deleteMany({ where: { action: { startsWith: "hr." }, createdAt: { gte: t0 } } });
-  const e2eEmp = await prisma.employee.findFirst({ where: { name: "E2E ພະນັກງານ" } });
-  if (e2eEmp) {
-    await prisma.user.deleteMany({ where: { employeeId: e2eEmp.id } });
-    await prisma.employee.delete({ where: { id: e2eEmp.id } });
-  }
-  await prisma.department.deleteMany({ where: { name: "E2E ພະແນກ" } });
-  if (admin.employeeId && !hadAttendance) await prisma.attendance.deleteMany({ where: { employeeId: admin.employeeId, date: todayUtc } });
-  await prisma.customer.delete({ where: { id: customer.id } });
-  await prisma.supplier.delete({ where: { id: supplier.id } });
-  console.log("cleanup done");
+  await cleanup();
   if (failed > 0) process.exit(1);
 }
 
-main()
-  .catch((e) => { console.error(e); process.exit(1); })
-  .finally(() => prisma.$disconnect());
+if (process.argv.includes("--cleanup")) {
+  cleanup()
+    .catch((e) => { console.error(e); process.exit(1); })
+    .finally(() => prisma.$disconnect());
+} else {
+  let ok = false;
+  main()
+    .then(() => { ok = true; })
+    .catch((e) => { console.error(e); process.exitCode = 1; })
+    // ລົ້ມກາງທາງ → ຍັງລ້າງຂໍ້ມູນທົດສອບ (ຖ້າສຳເລັດ main ລ້າງແລ້ວ)
+    .finally(async () => {
+      if (!ok) await cleanup().catch((e) => console.error("cleanup failed:", e));
+      await prisma.$disconnect();
+    });
+}

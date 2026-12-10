@@ -1,6 +1,5 @@
 import { auth } from "@/core/auth/auth";
 import { canApp } from "@/core/access/permissions";
-import { serialize } from "@/core/db/serialize";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SimpleNameCrud } from "@/components/shared/simple-name-crud";
 import { saveCategory, deleteCategory, saveUnit, deleteUnit } from "@/modules/master/actions/catalog";
@@ -21,10 +20,8 @@ export default async function ProductsPage() {
 
   const { products, categories, units } = await getProductsPageData();
 
-  // ຕົ້ນທຶນສົ່ງໄປສະເພາະຄົນທີ່ແກ້ໄຂສິນຄ້າໄດ້ (ຟອມແກ້ໄຂໃຊ້) — ຄົນອື່ນບໍ່ໄດ້ຮັບຕົວເລກຈິງ
-  const productRows = canManage
-    ? serialize(products)
-    : serialize(products).map((p) => ({ ...p, costPrice: "0" }));
+  // ຕົ້ນທຶນສົ່ງໄປສະເພາະຄົນທີ່ແກ້ໄຂສິນຄ້າໄດ້ — api ຕັດສິນ (ຄົນອື່ນໄດ້ "0")
+  const productRows = products;
 
   return (
     <div className="space-y-4">

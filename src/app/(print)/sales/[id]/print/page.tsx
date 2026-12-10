@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
-import { prisma } from "@/core/db/prisma";
-import { serialize } from "@/core/db/serialize";
+import { getSaleDocument } from "@/modules/sales/queries";
 import { getExchangeRates, getSettings } from "@/core/settings";
 import { DOC_CONFIG, isDocType, type DocType } from "@/modules/sales/lib/print";
 import { SaleDocument } from "@/modules/sales/components/print/sale-document";
@@ -38,18 +37,7 @@ export default async function SalePrintPage({
     : undefined;
 
   const [sale, settings, rates] = await Promise.all([
-    prisma.sale.findUnique({
-      where: { id },
-      include: {
-        customer: { select: { name: true, phone: true, address: true } },
-        user: { select: { name: true } },
-        items: {
-          include: {
-            product: { select: { name: true, size: true, weightPerUnit: true } },
-          },
-        },
-      },
-    }),
+    getSaleDocument(id),
     getSettings(),
     getExchangeRates(),
   ]);
@@ -71,12 +59,12 @@ export default async function SalePrintPage({
       <div className="py-6 print:py-0">
         {docType === "receipt" ? (
           <div id="print-capture" className="mx-auto w-fit shadow print:shadow-none">
-            <Receipt80 sale={serialize(sale)} settings={settings} />
+            <Receipt80 sale={sale} settings={settings} />
           </div>
         ) : (
           <div id="print-capture" className="mx-auto max-w-[210mm] shadow print:shadow-none">
             <SaleDocument
-              sale={serialize(sale)}
+              sale={sale}
               settings={settings}
               rates={rates}
               config={DOC_CONFIG[docType]}

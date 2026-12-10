@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getPrintedDoc } from "@/modules/sales/actions/printed-docs";
+import { getPrintedDoc } from "@/modules/sales/queries";
 import { ArchiveToolbar } from "./archive-toolbar";
 import { t } from "@/core/i18n/lo";
 

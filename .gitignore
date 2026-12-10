@@ -42,6 +42,11 @@ next-env.d.ts
 
 # prisma generated client
 /src/generated/
+/packages/domain/src/generated/
 
 # database backups
 /backups
+
+# api (NestJS) build output
+/api/dist/
+/api/node_modules/

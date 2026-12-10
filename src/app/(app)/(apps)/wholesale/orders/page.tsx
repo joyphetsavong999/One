@@ -1,6 +1,5 @@
 import { auth } from "@/core/auth/auth";
 import { canApp } from "@/core/access/permissions";
-import { serialize } from "@/core/db/serialize";
 import { getT } from "@/core/i18n/server";
 import { listSalesOrders } from "@/modules/wholesale/queries";
 import { OrdersClient } from "@/modules/wholesale/components/orders-client";
@@ -16,7 +15,7 @@ export default async function OrdersPage() {
     <div className="space-y-4">
       <h1 className="text-xl font-bold">{t.order.title}</h1>
       <OrdersClient
-        orders={serialize(orders)}
+        orders={orders}
         canManage={canApp(session!.user.access, "wholesale", "MANAGE")}
       />
     </div>

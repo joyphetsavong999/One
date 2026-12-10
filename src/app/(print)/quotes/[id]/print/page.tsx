@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { prisma } from "@/core/db/prisma";
+import { getQuoteDocument } from "@/modules/sales/queries";
 import { getExchangeRates, getSettings } from "@/core/settings";
 import { DOC_CONFIG } from "@/modules/sales/lib/print";
 import { SaleDocument, type PrintSale } from "@/modules/sales/components/print/sale-document";
@@ -32,26 +32,7 @@ export default async function QuotePrintPage({
     ? (fs as (typeof FONT_SIZES)[number])
     : undefined;
   const [quote, settings, rates] = await Promise.all([
-    prisma.quotation.findUnique({
-      where: { id },
-      include: {
-        customer: { select: { name: true, phone: true, address: true } },
-        user: { select: { name: true } },
-        items: {
-          include: {
-            product: {
-              select: {
-                name: true,
-                size: true,
-                weightPerUnit: true,
-                baseUnitId: true,
-                units: { select: { unitId: true, factor: true } },
-              },
-            },
-          },
-        },
-      },
-    }),
+    getQuoteDocument(id),
     getSettings(),
     getExchangeRates(),
   ]);
@@ -73,7 +54,7 @@ export default async function QuotePrintPage({
     vehicleNo: null,
     deliveryDate: null,
     note: quote.note,
-    createdAt: quote.createdAt.toISOString(),
+    createdAt: quote.createdAt,
     customer: quote.customer,
     user: quote.user,
     items: quote.items.map((it) => {

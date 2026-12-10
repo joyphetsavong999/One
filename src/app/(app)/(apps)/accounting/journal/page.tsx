@@ -4,7 +4,7 @@ import { canApp } from "@/core/access/permissions";
 import { formatMoney } from "@/core/currency";
 import { getT } from "@/core/i18n/server";
 import { Badge } from "@/components/ui/badge";
-import { hasOpeningBalance, listAccounts, listJournal } from "@/modules/accounting/queries";
+import { journalPage } from "@/modules/accounting/queries";
 import { ManualEntryForm, OpeningBalanceForm } from "@/modules/accounting/components/ledger-forms";
 
 export async function generateMetadata() {
@@ -16,7 +16,7 @@ export default async function JournalPage() {
   const t = await getT();
   const session = await auth();
   const canManage = canApp(session!.user.access, "accounting", "MANAGE");
-  const [entries, accounts, opening] = await Promise.all([listJournal(), listAccounts(), hasOpeningBalance()]);
+  const { entries, accounts, opening } = await journalPage();
 
   return (
     <div className="space-y-4">

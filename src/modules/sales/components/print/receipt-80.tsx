@@ -3,6 +3,7 @@ import type { PrintSale } from "@/modules/sales/components/print/sale-document";
 import type { ShopSettings } from "@/core/settings";
 import { formatMoney, formatQty } from "@/core/currency";
 import { t } from "@/core/i18n/lo";
+import { ReceiptPayments } from "./payment-summary";
 
 /** ໃບບິນຫຍໍ້ 80mm — ສຳລັບເຄື່ອງພິມໃບບິນຄວາມຮ້ອນ */
 export function Receipt80({
@@ -67,6 +68,7 @@ export function Receipt80({
         <span>{t.sale.grandTotal}</span>
         <span>{formatMoney(sale.total)} ₭</span>
       </div>
+      <ReceiptPayments sale={sale} />
       {outstanding > 0 && (
         <>
           <div className="flex justify-between">

@@ -1,7 +1,6 @@
 import { formatMoney } from "@/core/currency";
 import { getT } from "@/core/i18n/server";
-import { accountSums } from "@/modules/accounting/queries";
-import { balanceSheet, profitAndLoss, trialBalance } from "@/modules/accounting/lib/statements";
+import { getStatements, type Statements } from "@/modules/accounting/queries";
 import { dateRange } from "@/modules/accounting/lib/range";
 import { DateRangeForm } from "@/modules/accounting/components/date-range-form";
 
@@ -39,7 +38,8 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const tab = sp.tab === "pl" || sp.tab === "bs" ? sp.tab : "tb";
   const r = dateRange(sp);
-  const cumulative = await accountSums(r.toExclusive);
+  // api ຄິດໄລ່ງົບທັງ 3 (ງົບທົດລອງ/ດຸ່ນດ່ຽງ ສະສົມຮອດ to, ກຳໄລ-ຂາດທຶນ ຂອງຊ່ວງ)
+  const st = await getStatements(r.fromStr, r.toStr);
 
   return (
     <div className="space-y-4">
@@ -59,7 +59,7 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
 
       {tab === "tb" &&
         (() => {
-          const tb = trialBalance(cumulative.accounts, cumulative.sums);
+          const tb = st.tb;
           return (
             <div className="overflow-x-auto rounded-xl border bg-card">
               <table className="w-full text-sm">
@@ -93,11 +93,11 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
           );
         })()}
 
-      {tab === "pl" && <PL t={t} from={r.from} to={r.toExclusive} />}
+      {tab === "pl" && <PL t={t} pl={st.pl} />}
 
       {tab === "bs" &&
         (() => {
-          const bs = balanceSheet(cumulative.accounts, cumulative.sums);
+          const bs = st.bs;
           return (
             <div className="overflow-x-auto rounded-xl border bg-card">
               <table className="w-full text-sm">
@@ -128,9 +128,7 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
   );
 }
 
-async function PL({ t, from, to }: { t: Awaited<ReturnType<typeof getT>>; from: Date; to: Date }) {
-  const { accounts, sums } = await accountSums(to, from);
-  const pl = profitAndLoss(accounts, sums);
+function PL({ t, pl }: { t: Awaited<ReturnType<typeof getT>>; pl: Statements["pl"] }) {
   return (
     <div className="overflow-x-auto rounded-xl border bg-card">
       <table className="w-full text-sm">

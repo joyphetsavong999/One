@@ -26,6 +26,8 @@ model User {
   auditLogs     AuditLog[]
   notifications Notification[]
   cashShifts    CashShift[]
+  heldBills     HeldBill[]
+  saleReturns   SaleReturn[]
   salesOrders   SalesOrder[]
   purchaseRequests  PurchaseRequest[]
   stockCounts       StockCount[]

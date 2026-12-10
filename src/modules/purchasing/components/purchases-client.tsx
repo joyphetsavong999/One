@@ -46,8 +46,8 @@ import {
   cancelPurchase,
   addPurchaseAttachment,
   deletePurchaseAttachment,
-  type PurchaseInput,
 } from "@/modules/purchasing/actions/purchases";
+import type { PurchaseInput } from "@one/domain/purchasing/schemas";
 import { compressImage } from "@/core/compress-image";
 import { formatMoney, formatQty } from "@/core/currency";
 import { useT } from "@/core/i18n/client";

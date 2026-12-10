@@ -13,7 +13,7 @@ export default async function EmployeesPage() {
   const t = await getT();
   const session = await auth();
   const canManage = canApp(session!.user.access, "hr", "MANAGE");
-  const [employees, departments] = await Promise.all([listEmployees(canManage), listDepartments()]);
+  const [employees, departments] = await Promise.all([listEmployees(), listDepartments()]);
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">{t.menu.employees}</h1>

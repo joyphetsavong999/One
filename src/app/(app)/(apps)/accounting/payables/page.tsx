@@ -3,7 +3,7 @@ import { auth } from "@/core/auth/auth";
 import { canApp } from "@/core/access/permissions";
 import { formatMoney } from "@/core/currency";
 import { getT } from "@/core/i18n/server";
-import { getPayables, listSupplierPayments } from "@/modules/accounting/queries";
+import { payablesPage } from "@/modules/accounting/queries";
 import { PaySupplierButton } from "@/modules/accounting/components/ledger-forms";
 
 export async function generateMetadata() {
@@ -15,7 +15,7 @@ export default async function PayablesPage() {
   const t = await getT();
   const session = await auth();
   const canEdit = canApp(session!.user.access, "accounting", "EDIT");
-  const [rows, payments] = await Promise.all([getPayables(), listSupplierPayments()]);
+  const { rows, payments } = await payablesPage();
 
   return (
     <div className="space-y-4">

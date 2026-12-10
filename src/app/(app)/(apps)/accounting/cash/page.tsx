@@ -15,7 +15,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const code = sp.acc === "1102" ? "1102" : "1101";
   const r = dateRange(sp);
-  const ledger = await accountLedger(code, r.from, r.toExclusive);
+  const ledger = await accountLedger(code, r.fromStr, r.toStr);
 
   return (
     <div className="space-y-4">

@@ -1,6 +1,5 @@
 import { auth } from "@/core/auth/auth";
 import { canApp } from "@/core/access/permissions";
-import { serialize } from "@/core/db/serialize";
 import { getT } from "@/core/i18n/server";
 import { listCustomers } from "@/modules/master/queries";
 import { CustomersClient } from "@/modules/master/components/customers-client";
@@ -19,7 +18,7 @@ export default async function CustomersPage() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">{t.menu.customers}</h1>
-      <CustomersClient customers={serialize(customers)} canDelete={canDelete} />
+      <CustomersClient customers={customers} canDelete={canDelete} />
     </div>
   );
 }

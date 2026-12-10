@@ -1,29 +1,18 @@
-import { auth } from "@/core/auth/auth";
-import { canApp } from "@/core/access/permissions";
-import { prisma } from "@/core/db/prisma";
+import { API_URL } from "@/core/api-client";
 
-// เสิร์ฟไฟล์แนบใบบิลผู้สะหนอง — เฉพาะ OWNER/ADMIN (สิทธิ์เดียวกับหน้ารับเครื่องเข้า)
-export async function GET(
-  _req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const session = await auth();
-  // ໄຟລ໌ແນບໃບບິນຜູ້ສະໜອງ: ຕ້ອງມີສິດໃນແອັບຈັດຊື້
-  if (!session?.user || !canApp(session.user.access, "purchasing", "VIEW")) {
-    return new Response("Forbidden", { status: 403 });
-  }
-
+// ໄຟລ໌ແນບໃບບິນຜູ້ສະໜອງ — ສົ່ງຕໍ່ໄປ api (ກວດ login + ສິດ VIEW ໃນແອັບຈັດຊື້ ຢູ່ທີ່ api)
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const attachment = await prisma.purchaseAttachment.findUnique({
-    where: { id },
+  const res = await fetch(`${API_URL}/purchasing/attachments/${encodeURIComponent(id)}`, {
+    headers: { cookie: req.headers.get("cookie") ?? "" },
+    cache: "no-store",
   });
-  if (!attachment) return new Response("Not found", { status: 404 });
-
-  return new Response(Buffer.from(attachment.data), {
-    headers: {
-      "Content-Type": attachment.mimeType,
-      "Content-Disposition": `inline; filename="${encodeURIComponent(attachment.filename)}"`,
-      "Cache-Control": "private, max-age=3600",
-    },
-  });
+  if (res.status === 401 || res.status === 403) return new Response("Forbidden", { status: 403 });
+  if (!res.ok) return new Response("Not found", { status: 404 });
+  const headers = new Headers({ "Cache-Control": "private, max-age=3600" });
+  for (const h of ["content-type", "content-disposition"]) {
+    const v = res.headers.get(h);
+    if (v) headers.set(h, v);
+  }
+  return new Response(res.body, { headers });
 }

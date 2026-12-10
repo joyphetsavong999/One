@@ -13,15 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -40,14 +31,14 @@ import {
 } from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
 import {
-  cancelSale,
   markSaleDelivered,
-  returnSaleItems,
   updateSaleShipping,
   type SaleShippingInput,
 } from "@/modules/sales/actions/sales";
 import { formatMoney, formatQty } from "@/core/currency";
 import { useT } from "@/core/i18n/client";
+import { ReturnDialog } from "@/modules/retail/components/return-dialog";
+import { CancelDialog } from "@/modules/retail/components/cancel-dialog";
 
 export type SaleRow = {
   id: string;
@@ -141,7 +132,6 @@ export function SalesClient({
   const [cancelling, setCancelling] = useState<SaleRow | null>(null);
   const [editingShip, setEditingShip] = useState<SaleRow | null>(null);
   const [returning, setReturning] = useState<SaleRow | null>(null);
-  const [returnQty, setReturnQty] = useState<Record<string, string>>({});
   const [shipForm, setShipForm] = useState<Required<SaleShippingInput>>({
     customerName: "",
     shipAddress: "",
@@ -202,43 +192,6 @@ export function SalesClient({
         toast.success(t.saveSuccess);
         setViewing(null);
       } else toast.error(res.error);
-    });
-  }
-
-  function openReturn(s: SaleRow) {
-    setReturnQty({});
-    setReturning(s);
-  }
-
-  function submitReturn() {
-    if (!returning) return;
-    const items = Object.entries(returnQty)
-      .filter(([, v]) => Number(v) > 0)
-      .map(([saleItemId, qty]) => ({ saleItemId, qty }));
-    if (items.length === 0) return toast.error(t.saleReturn.nothing);
-    startTransition(async () => {
-      const res = await returnSaleItems({ saleId: returning.id, items });
-      if (res.ok) {
-        toast.success(
-          t.saveSuccess +
-            (res.refundLak > 0
-              ? ` | ${t.saleReturn.refund}: ${formatMoney(res.refundLak)} ₭`
-              : ""),
-          { duration: 8000 }
-        );
-        setReturning(null);
-        setViewing(null);
-      } else toast.error(res.error);
-    });
-  }
-
-  function confirmCancel() {
-    if (!cancelling) return;
-    startTransition(async () => {
-      const res = await cancelSale(cancelling.id);
-      if (res.ok) toast.success(t.saveSuccess);
-      else toast.error(res.error);
-      setCancelling(null);
     });
   }
 
@@ -529,7 +482,7 @@ export function SalesClient({
                     variant="outline"
                     size="sm"
                     className="mr-auto text-destructive"
-                    onClick={() => openReturn(viewing)}
+                    onClick={() => setReturning(viewing)}
                   >
                     <PackageMinus className="size-4" />
                     {t.saleReturn.title}
@@ -556,59 +509,14 @@ export function SalesClient({
         </DialogContent>
       </Dialog>
 
-      {/* ຮັບຄືນສິນຄ້າບາງລາຍການ */}
-      <Dialog open={!!returning} onOpenChange={(o) => !o && setReturning(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {t.saleReturn.title} — {returning?.code}
-            </DialogTitle>
-          </DialogHeader>
-          {returning && (
-            <div className="space-y-3">
-              {returning.items.map((it) => {
-                const remaining = Number(it.qty) - Number(it.returnedQty);
-                return (
-                  <div
-                    key={it.id}
-                    className="flex items-center justify-between gap-2 rounded-lg border p-2.5"
-                  >
-                    <div className="text-sm">
-                      <div className="font-medium">{it.product.name}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {t.sale.qty}: {formatQty(it.qty)} {it.unitName}
-                        {Number(it.returnedQty) > 0 &&
-                          ` | ${t.saleReturn.returned}: ${formatQty(it.returnedQty)}`}
-                      </div>
-                    </div>
-                    <Input
-                      type="number"
-                      min={0}
-                      max={remaining}
-                      step="any"
-                      className="w-24"
-                      placeholder="0"
-                      disabled={remaining <= 0}
-                      value={returnQty[it.id] ?? ""}
-                      onChange={(e) =>
-                        setReturnQty({ ...returnQty, [it.id]: e.target.value })
-                      }
-                    />
-                  </div>
-                );
-              })}
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => setReturning(null)}>
-                  {t.cancel}
-                </Button>
-                <Button disabled={pending} onClick={submitReturn}>
-                  {t.confirm}
-                </Button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {/* ຮັບຄືນສິນຄ້າບາງລາຍການ (dialog ໃຊ້ຮ່ວມກັບໜ້າຮັບຄືນ) */}
+      {returning && (
+        <ReturnDialog
+          saleId={returning.id}
+          onClose={() => setReturning(null)}
+          onDone={() => setViewing(null)}
+        />
+      )}
 
       {/* ແກ້ໄຂຂໍ້ມູນຈັດສົ່ງ */}
       <Dialog open={!!editingShip} onOpenChange={(o) => !o && setEditingShip(null)}>
@@ -701,22 +609,8 @@ export function SalesClient({
         </DialogContent>
       </Dialog>
 
-      {/* ຢືນຢັນຍົກເລີກບິນ */}
-      <AlertDialog open={!!cancelling} onOpenChange={(o) => !o && setCancelling(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t.sale.cancelBill} — {cancelling?.code}?
-            </AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
-            <AlertDialogAction disabled={pending} onClick={confirmCancel}>
-              {t.confirm}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* ຍົກເລີກບິນ: ເຫດຜົນ + ຄືນເງິນ (mount ສະເພາະຕອນເປີດ) */}
+      {cancelling && <CancelDialog sale={cancelling} onClose={() => setCancelling(null)} />}
     </div>
   );
 }

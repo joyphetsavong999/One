@@ -39,7 +39,8 @@ function Diff({ value }: { value: number }) {
   );
 }
 
-function CloseForm({ shiftId, expected }: { shiftId: string; expected: number }) {
+/** heldCount = ບິນທີ່ຜູ້ປິດກະພັກໄວ້ → ເຕືອນ ແຕ່ບໍ່ຫ້າມປິດ (ຄົນອື່ນເອີ້ນຂາຍຕໍ່ໄດ້) */
+function CloseForm({ shiftId, expected, heldCount = 0 }: { shiftId: string; expected: number; heldCount?: number }) {
   const t = useT();
   const router = useRouter();
   const [amount, setAmount] = useState("");
@@ -83,6 +84,11 @@ function CloseForm({ shiftId, expected }: { shiftId: string; expected: number })
         <Label htmlFor={`note-${shiftId}`}>{t.note}</Label>
         <Input id={`note-${shiftId}`} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
+      {heldCount > 0 && (
+        <p role="status" className="rounded-md bg-amber-50 p-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          {t.held.closeWarn.replace("{n}", String(heldCount))}
+        </p>
+      )}
       <Button type="submit" variant="destructive" className="w-full" disabled={pending || amount === ""}>
         {t.shift.close}
       </Button>
@@ -118,12 +124,15 @@ export function ShiftsClient({
   history,
   othersOpen,
   canManage,
+  myHeldCount = 0,
 }: {
   open: ShiftRow | null;
   openSummary: ShiftSummary | null;
   history: ShiftRow[];
   othersOpen: Record<string, ShiftSummary>;
   canManage: boolean;
+  /** ບິນທີ່ຂ້ອຍພັກໄວ້ (ເຕືອນຕອນປິດກະ) */
+  myHeldCount?: number;
 }) {
   const t = useT();
   return (
@@ -138,7 +147,7 @@ export function ShiftsClient({
               </p>
               <SummaryList s={openSummary} openingCash={Number(open.openingCash)} />
             </div>
-            <CloseForm shiftId={open.id} expected={openSummary.expectedCash} />
+            <CloseForm shiftId={open.id} expected={openSummary.expectedCash} heldCount={myHeldCount} />
           </div>
         ) : (
           <OpenShiftForm compact />

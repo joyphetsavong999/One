@@ -1,4 +1,3 @@
-import { serialize } from "@/core/db/serialize";
 import { getT } from "@/core/i18n/server";
 import { listDebtorSales } from "@/modules/wholesale/queries";
 import { DebtorsClient } from "@/modules/wholesale/components/debtors-client";
@@ -15,7 +14,7 @@ export default async function DebtorsPage() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">{t.debtor.title}</h1>
-      <DebtorsClient sales={serialize(sales)} />
+      <DebtorsClient sales={sales} />
     </div>
   );
 }

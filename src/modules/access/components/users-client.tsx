@@ -35,7 +35,7 @@ type UserRow = {
   isActive: boolean;
   resigned: boolean;
   roleIds: string[];
-  lastLoginAt: Date | null;
+  lastLoginAt: Date | string | null; // ISO string ເມື່ອມາຈາກ api
 };
 
 type RoleOption = { id: string; name: string };

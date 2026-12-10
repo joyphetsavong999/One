@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/table";
 import { formatMoney, formatQty } from "@/core/currency";
 import { getT } from "@/core/i18n/server";
-import { getDashboardData, getOverview } from "@/modules/exec/queries";
+import { getDashboardData } from "@/modules/exec/queries";
 
 export async function generateMetadata() {
   const t = await getT();
@@ -36,10 +36,7 @@ export default async function DashboardPage() {
   const session = await auth();
   const isOwner = hasPermission(session!.user.access, "exec.viewProfit");
 
-  const [{ todaySales, lowStockProducts, lowStockCount, debtAgg, recentSales }, overview] = await Promise.all([
-    getDashboardData(),
-    getOverview(isOwner),
-  ]);
+  const { todaySales, lowStockProducts, lowStockCount, debtAgg, recentSales, overview } = await getDashboardData();
   const overviewItems: { label: string; value: string; href: string; warn?: boolean }[] = [
     ...(overview.money
       ? [

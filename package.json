@@ -3,12 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "dev": "concurrently -k -n web,api -c blue,magenta \"next dev\" \"npm run dev -w @one/api\"",
+    "dev:web": "next dev",
+    "build": "next build && npm run build -w @one/api",
+    "start": "concurrently -k -n web,api -c blue,magenta \"next start\" \"npm run start -w @one/api\"",
     "lint": "eslint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:api": "npm run test:e2e -w @one/api"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.4.0",
@@ -41,6 +43,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "concurrently": "^10.1.0",
     "eslint": "^9",
     "eslint-config-next": "16.2.10",
     "tailwindcss": "^4",
@@ -48,5 +51,8 @@
     "typescript": "^5",
     "vitest": "^4.1.10",
     "xlsx": "^0.18.5"
-  }
+  },
+  "workspaces": [
+    "api"
+  ]
 }

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   AlertDialog,
@@ -57,7 +58,7 @@ function StatusBadge({ status }: { status: OrderStatus }) {
   return <Badge variant={variant}>{t.order[status]}</Badge>;
 }
 
-function InvoiceForm({ order, onDone }: { order: OrderRow; onDone: () => void }) {
+function InvoiceForm({ order, onDone, canManage }: { order: OrderRow; onDone: () => void; canManage: boolean }) {
   const t = useT();
   const open = order.items.filter((it) => remaining(it) > 1e-9);
   const [qty, setQty] = useState<Record<string, string>>(() =>
@@ -68,6 +69,9 @@ function InvoiceForm({ order, onDone }: { order: OrderRow; onDone: () => void })
   const [vehicleNo, setVehicleNo] = useState("");
   const [deliveryDate, setDeliveryDate] = useState("");
   const [pending, startTransition] = useTransition();
+  // server ບອກວ່າສະຕັອກບໍ່ພໍ → ຜູ້ຈັດການ (MANAGE) ໝາຍອະນຸຍາດ ແລ້ວກົດອອກບິນອີກຄັ້ງ
+  const [short, setShort] = useState<string | null>(null);
+  const [oversell, setOversell] = useState(false);
   const batchTotal = open.reduce((sum, it) => sum + Number(qty[it.id] || 0) * Number(it.unitPrice), 0);
 
   return (
@@ -82,11 +86,18 @@ function InvoiceForm({ order, onDone }: { order: OrderRow; onDone: () => void })
             payments: Number(pay) > 0 ? [{ method, currency: "LAK", amountReceived: pay }] : [],
             vehicleNo,
             deliveryDate,
+            allowOversell: oversell || undefined,
           });
           if (res.ok) {
             toast.success(`${t.order.invoiced} ${res.code}`);
             onDone();
-          } else toast.error(res.error);
+          } else {
+            toast.error(res.error, { duration: 8000 });
+            if (res.shortages?.length) {
+              setShort(res.error);
+              setOversell(false);
+            }
+          }
         });
       }}
     >
@@ -113,7 +124,10 @@ function InvoiceForm({ order, onDone }: { order: OrderRow; onDone: () => void })
                     inputMode="decimal"
                     aria-label={`${it.product.name} — ${t.order.invoiceQty}`}
                     value={qty[it.id] ?? ""}
-                    onChange={(e) => setQty({ ...qty, [it.id]: e.target.value.replace(/[^\d.]/g, "") })}
+                    onChange={(e) => {
+                      setQty({ ...qty, [it.id]: e.target.value.replace(/[^\d.]/g, "") });
+                      setShort(null); // ປ່ຽນຈຳນວນ → ກວດໃໝ່ຕອນກົດອອກບິນ
+                    }}
                   />
                 </td>
               </tr>
@@ -148,7 +162,20 @@ function InvoiceForm({ order, onDone }: { order: OrderRow; onDone: () => void })
           <Input id="ddate" type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} />
         </div>
       </div>
-      <Button type="submit" disabled={pending || batchTotal <= 0}>
+      {short && (
+        <div className="space-y-2 rounded-md border border-amber-500/60 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
+          <p className="font-medium text-amber-800 dark:text-amber-300">⚠️ {short}</p>
+          {canManage ? (
+            <label className="flex items-start gap-2">
+              <Checkbox checked={oversell} onCheckedChange={(v) => setOversell(v === true)} className="mt-0.5" />
+              <span>{t.sale.oversellAllow}</span>
+            </label>
+          ) : (
+            <p className="text-muted-foreground">{t.sale.askManager}</p>
+          )}
+        </div>
+      )}
+      <Button type="submit" disabled={pending || batchTotal <= 0 || (!!short && canManage && !oversell)}>
         <Truck className="size-4" />
         {t.order.invoice}
       </Button>
@@ -271,7 +298,7 @@ export function OrdersClient({ orders, canManage }: { orders: OrderRow[]; canMan
                 </div>
               )}
               {(viewing.status === "OPEN" || viewing.status === "PARTIAL") && (
-                <InvoiceForm key={viewing.sales.length} order={viewing} onDone={() => setViewingId(null)} />
+                <InvoiceForm key={viewing.sales.length} order={viewing} canManage={canManage} onDone={() => setViewingId(null)} />
               )}
             </>
           )}

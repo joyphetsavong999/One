@@ -1,6 +1,5 @@
-import { serialize } from "@/core/db/serialize";
 import { getT } from "@/core/i18n/server";
-import { listExpenseAccounts, listExpenses } from "@/modules/accounting/queries";
+import { expensesPage } from "@/modules/accounting/queries";
 import { ExpensesClient } from "@/modules/accounting/components/expenses-client";
 
 export async function generateMetadata() {
@@ -11,12 +10,12 @@ export async function generateMetadata() {
 // STAFF ຖືກກັນຢູ່ proxy.ts ແລ້ວ
 export default async function ExpensesPage() {
   const t = await getT();
-  const [expenses, accounts] = await Promise.all([listExpenses(), listExpenseAccounts()]);
+  const { expenses, accounts } = await expensesPage();
 
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">{t.expense.title}</h1>
-      <ExpensesClient expenses={serialize(expenses)} accounts={accounts} />
+      <ExpensesClient expenses={expenses} accounts={accounts} />
     </div>
   );
 }

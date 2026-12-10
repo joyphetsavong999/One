@@ -57,6 +57,7 @@ model Sale {
   discount   Decimal @default(0) @db.Decimal(16, 2)
   total      Decimal @db.Decimal(16, 2)
   paidAmount Decimal @default(0) @db.Decimal(16, 2) // ຍອດຈ່າຍແລ້ວລວມ (LAK, cache ຈາກ payments)
+  changeLak  Decimal @default(0) @db.Decimal(16, 2) // ເງິນທອນຕອນຂາຍ (LAK) — ພິມໃບບິນ
 
   // ຂໍ້ມູນຈັດສົ່ງ — ພິມລົງບິນຂາຍ/ໃບສົ່ງເຄື່ອງ
   shipAddress String? // ທີ່ຢູ່ຈັດສົ່ງ
@@ -79,6 +80,7 @@ model Sale {
   payments    Payment[]
   printedDocs PrintedDoc[]
   deliveryStops DeliveryStop[]
+  returns     SaleReturn[]
 
   @@index([createdAt])
   @@index([customerId, paymentStatus])
@@ -160,12 +162,31 @@ model CashShift {
   closingCash  Decimal?    @db.Decimal(16, 2) // ນັບໄດ້ຈິງຕອນປິດ (LAK)
   note         String?
 
-  user  User   @relation(fields: [userId], references: [id])
-  sales Sale[]
+  user    User         @relation(fields: [userId], references: [id])
+  sales   Sale[]
+  returns SaleReturn[]
 
   @@index([userId, status])
   @@index([openedAt])
   @@map("cash_shifts")
+}
+
+// ບິນທີ່ພັກໄວ້ໃນ POS (ລູກຄ້າຍັງບໍ່ພ້ອມຈ່າຍ): ກະຕ່າທີ່ບັນທຶກໄວ້ ທຸກແຄຊເຊຍເອີ້ນຄືນໄດ້
+// ບໍ່ຈອງສະຕັອກ · ບໍ່ລົງບັນຊີ — ສະຕັອກ/ລາຄາ/ວົງເງິນ ຖືກກວດຕອນຂາຍຈິງ. ເອີ້ນຄືນ = ລຶບແຖວນີ້
+model HeldBill {
+  id           String   @id @default(cuid())
+  userId       String // ຄົນທີ່ພັກ
+  label        String? // ຊື່ສັ້ນໃຫ້ຈື່ໄດ້ ເຊັ່ນ "ລົດກະບະສີຂາວ"
+  customerName String? // ຊື່ລູກຄ້າ (ສະແດງໃນລາຍການ)
+  itemCount    Int
+  total        Decimal  @db.Decimal(16, 2) // ສະແດງເທົ່ານັ້ນ ບໍ່ໃຊ້ຄິດເງິນ
+  payload      Json // ກະຕ່າ: lines, customerId, discount, ຈັດສົ່ງ, quoteId (ກວດດ້ວຍ heldPayloadSchema)
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([createdAt])
+  @@map("held_bills")
 }
 
 model SaleItem {
@@ -181,10 +202,63 @@ model SaleItem {
   total     Decimal @db.Decimal(16, 2)
   weightActual Decimal? @db.Decimal(16, 4) // ນ້ຳໜັກຊັ່ງຈິງ (ຖ້າໃສ່ → ໃຊ້ແທນນ້ຳໜັກຄິດເທິງບິນ)
 
-  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  product Product @relation(fields: [productId], references: [id])
+  sale        Sale             @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product     Product          @relation(fields: [productId], references: [id])
+  returnItems SaleReturnItem[]
 
   @@map("sale_items")
+}
+
+// ເຫດຜົນຮັບຄືນສິນຄ້າ
+enum ReturnReason {
+  DEFECT // ຂອງເສຍ / ຊຳລຸດ
+  WRONG_ITEM // ເອົາຜິດລາຍການ / ຜິດຂະໜາດ
+  CHANGE_MIND // ລູກຄ້າປ່ຽນໃຈ / ເຫຼືອໃຊ້
+  OTHER // ອື່ນໆ (ຕ້ອງໃສ່ໝາຍເຫດ)
+}
+
+// ໃບຮັບຄືນສິນຄ້າ (RT-): ຄືນບາງລາຍການຂອງບິນ ພ້ອມເຫດຜົນ. ຄືນເງິນສົດ → ຜູກກະທີ່ຈ່າຍເງິນ
+model SaleReturn {
+  id           String         @id @default(cuid())
+  code         String         @unique // RT-20261209-001
+  saleId       String
+  userId       String // ຜູ້ຮັບຄືນ
+  shiftId      String? // ກະທີ່ຈ່າຍເງິນສົດຄືນ (null = ບໍ່ມີເງິນສົດຄືນ)
+  reason       ReturnReason
+  note         String?
+  returnAmount Decimal        @db.Decimal(16, 2) // ມູນຄ່າສິນຄ້າທີ່ຄືນ (ລາຄາຂາຍ)
+  refundLak    Decimal        @db.Decimal(16, 2) // ເງິນທີ່ຈ່າຍຄືນຈິງ (ສ່ວນທີ່ຈ່າຍເກີນຍອດບິນໃໝ່)
+  refundMethod PaymentMethod? // null = ບໍ່ມີເງິນຄືນ (ຫຼຸດໜີ້ຢ່າງດຽວ)
+  createdAt    DateTime       @default(now())
+
+  sale  Sale             @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  user  User             @relation(fields: [userId], references: [id])
+  shift CashShift?       @relation(fields: [shiftId], references: [id])
+  items SaleReturnItem[]
+
+  @@index([createdAt])
+  @@index([saleId])
+  @@map("sale_returns")
+}
+
+model SaleReturnItem {
+  id         String  @id @default(cuid())
+  returnId   String
+  saleItemId String
+  productId  String
+  qty        Decimal @db.Decimal(16, 4) // ຫົວໜ່ວຍທີ່ຂາຍ
+  qtyBase    Decimal @db.Decimal(16, 4)
+  unitPrice  Decimal @db.Decimal(16, 2)
+  total      Decimal @db.Decimal(16, 2)
+  costBase   Decimal @db.Decimal(16, 2) // ຕົ້ນທຶນ/ຫົວໜ່ວຍຖານ ຕາມບິນ
+  restock    Boolean // true = ກັບເຂົ້າສະຕັອກ, false = ຂອງເສຍ (ລົງ 5201)
+
+  saleReturn SaleReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  saleItem   SaleItem   @relation(fields: [saleItemId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId], references: [id])
+
+  @@index([returnId])
+  @@map("sale_return_items")
 }
 
 enum PaymentMethod {
@@ -208,6 +282,7 @@ model Payment {
   amount        Decimal       @db.Decimal(16, 2) // ຍອດແປງເປັນ LAK ແລ້ວ (ໃຊ້ຕັດໜີ້)
   amountForeign Decimal?      @db.Decimal(16, 2) // ຍອດຕາມສະກຸນທີ່ຮັບ (ຖ້າບໍ່ແມ່ນ LAK)
   exchangeRate  Decimal?      @db.Decimal(16, 4) // ເຣດ ณ ວັນຈ່າຍ (1 ຕ່າງປະເທດ = ? LAK)
+  tendered      Decimal?      @db.Decimal(16, 2) // ຍອດທີ່ຮັບແທ້ ໃນສະກຸນທີ່ຮັບ ກ່ອນຫັກເງິນທອນ (null = ບິນເກົ່າ / ຮັບຊຳລະໜີ້)
   paidAt        DateTime      @default(now())
   note          String?
 
