@@ -774,3 +774,113 @@ describe("ໃບບິນ: ເງິນທອນ + ຍອດທີ່ຮັບ�
     assert.equal(Number(doc.changeLak), rates.USD - 1000);
   });
 });
+
+describe("ສະຕັອກພ້ອມຂາຍ (ແຄຊເຊຍຖືກບລັອກ, ຜູ້ຈັດການອະນຸຍາດໄດ້)", () => {
+  const bundleUnit = `e2e_${randomUUID()}`;
+  const orders: string[] = [];
+  const codes: string[] = [];
+  type R = { ok: boolean; id?: string; code?: string; error?: string; shortages?: { sellable: number; need: number }[] };
+  const sell = async (cookie: string, items: Record<string, unknown>[], allowOversell?: boolean) => {
+    const r = await api.json<R>("POST", "/retail/sales", {
+      cookie,
+      json: { customerId, items, payments: [{ method: "TRANSFER", currency: "LAK", amountReceived: 1_000_000 }], allowOversell },
+    });
+    if (r.code) codes.push(r.code);
+    return r;
+  };
+  const base = (qty: number) => ({ productId, unitId: baseUnitId, qty, unitPrice: 2000 });
+  const setStock = (n: number) => db.query(`UPDATE products SET "stockQty" = $2 WHERE id = $1`, [productId, n]);
+  const ensureShift = async (cookie: string) => {
+    const mine = await api.json<{ shift: { id: string } | null }>("GET", "/retail/shifts/mine", { cookie });
+    if (!mine.shift) assert.equal((await api.json<{ ok: boolean }>("POST", "/retail/shifts", { cookie, json: { openingCash: 0 } })).ok, true);
+  };
+  const reserve = async (qty: number) => {
+    const id = `e2e_${randomUUID()}`;
+    orders.push(id);
+    await db.query(
+      `INSERT INTO sales_orders (id, code, "customerId", "userId", status, subtotal, total, "updatedAt") VALUES ($1, $2, $3, $4, 'OPEN', $5, $5, now())`,
+      [id, `${TAG}-SO${orders.length}`, customerId, wsId, qty * 2000]
+    );
+    const itemId = `e2e_${randomUUID()}`;
+    await db.query(
+      `INSERT INTO sales_order_items (id, "orderId", "productId", "unitId", "unitName", qty, "qtyBase", "unitPrice", total) VALUES ($1, $2, $3, $4, 'pc', $5, $5, 2000, $6)`,
+      [itemId, id, productId, baseUnitId, qty, qty * 2000]
+    );
+    return { id, itemId };
+  };
+
+  before(async () => {
+    await db.query(`INSERT INTO units (id, name) VALUES ($1, $2)`, [bundleUnit, `${TAG}-bundle-sc`]);
+    await db.query(`INSERT INTO product_units (id, "productId", "unitId", factor, "sellPrice") VALUES ($1, $2, $3, 10, 19000)`, [`e2e_${randomUUID()}`, productId, bundleUnit]);
+    await ensureShift(cashier);
+    await ensureShift(mgr);
+    await setStock(12);
+  });
+
+  after(async () => {
+    await db.query(`UPDATE sales SET "salesOrderId" = NULL WHERE "salesOrderId" = ANY($1)`, [orders]);
+    await db.query(`DELETE FROM sales_order_items WHERE "orderId" = ANY($1)`, [orders]);
+    await db.query(`DELETE FROM audit_logs WHERE "refId" = ANY($1)`, [orders]);
+    await db.query(`DELETE FROM sales_orders WHERE id = ANY($1)`, [orders]);
+    await db.query(`DELETE FROM notifications WHERE type = 'stock.oversell' AND title = ANY($1)`, [codes]);
+    await db.query(`DELETE FROM product_units WHERE "unitId" = $1`, [bundleUnit]);
+    await db.query(`DELETE FROM units WHERE id = $1`, [bundleUnit]);
+  });
+
+  it("ແຄຊເຊຍຂາຍເກີນ → ປະຕິເສດ ບອກຈຳນວນທີ່ເຫຼືອ, ສະຕັອກບໍ່ປ່ຽນ", async () => {
+    const r = await sell(cashier, [base(13)]);
+    assert.equal(r.ok, false);
+    assert.match(r.error!, /ສະຕັອກບໍ່ພໍ: .* — ພ້ອມຂາຍ 12 .*, ຂາຍ 13/);
+    assert.deepEqual(r.shortages?.map((s) => [s.sellable, s.need]), [[12, 13]]);
+    assert.equal(await stock(), 12);
+  });
+
+  it("ມັດ 1 (10) + ເສັ້ນ 3 ລວມກັນ = 13 > 12 → ປະຕິເສດ; ແຄຊເຊຍສົ່ງ allowOversell ເອງ → ຍັງປະຕິເສດ", async () => {
+    const r = await sell(cashier, [{ productId, unitId: bundleUnit, qty: 1, unitPrice: 19000 }, base(3)]);
+    assert.equal(r.ok, false);
+    assert.equal(r.shortages?.[0].need, 13);
+    const r2 = await sell(cashier, [base(13)], true);
+    assert.equal(r2.ok, false);
+    assert.equal(await stock(), 12);
+  });
+
+  it("ຂອງທີ່ໃບສັ່ງຂາຍຈອງ ຂາຍໜ້າຮ້ານບໍ່ໄດ້; ພໍດີພ້ອມຂາຍ → ໄດ້; ອອກບິນຈາກໃບນັ້ນເອງ → ໄດ້", async () => {
+    const so = await reserve(5);
+    const r = await sell(cashier, [base(8)]);
+    assert.equal(r.ok, false);
+    assert.match(r.error!, /ພ້ອມຂາຍ 7 /);
+    assert.equal((await sell(cashier, [base(7)])).ok, true);
+    assert.equal(await stock(), 5);
+    const inv = await api.json<R>("POST", `/wholesale/orders/${so.id}/invoice`, { cookie: ws, json: { lines: [{ itemId: so.itemId, qty: 5 }] } });
+    assert.equal(inv.ok, true, inv.error);
+    if (inv.code) codes.push(inv.code);
+    assert.equal(await stock(), 0);
+  });
+
+  it("ຂາຍສົ່ງ EDIT ອອກບິນເກີນສະຕັອກ (ສົ່ງ allowOversell) → ປະຕິເສດ", async () => {
+    const so = await reserve(3);
+    const inv = await api.json<R>("POST", `/wholesale/orders/${so.id}/invoice`, { cookie: ws, json: { lines: [{ itemId: so.itemId, qty: 3 }], allowOversell: true } });
+    assert.equal(inv.ok, false);
+    assert.match(inv.error!, /ສິນຄ້າໝົດ ຂາຍບໍ່ໄດ້/);
+    await db.query(`UPDATE sales_orders SET status = 'CANCELLED' WHERE id = $1`, [so.id]);
+  });
+
+  it("2 ຄົນຂາຍ 5 ຊິ້ນສຸດທ້າຍພ້ອມກັນ → ສຳເລັດຄົນດຽວ", async () => {
+    await setStock(5);
+    const [a, b] = await Promise.all([sell(cashier, [base(5)]), sell(mgr, [base(5)])]);
+    assert.equal([a.ok, b.ok].filter(Boolean).length, 1, `${a.error ?? ""} ${b.error ?? ""}`);
+    assert.equal(await stock(), 0);
+  });
+
+  it("ຜູ້ຈັດການອະນຸຍາດ → ຂາຍໄດ້, ສະຕັອກຕິດລົບ, audit + ແຈ້ງເຕືອນ", async () => {
+    const r = await sell(mgr, [base(2)], true);
+    assert.equal(r.ok, true, r.error);
+    assert.equal(await stock(), -2);
+    const a = await db.query(`SELECT detail FROM audit_logs WHERE action = 'sale.oversell' AND "refId" = $1`, [r.id]);
+    assert.equal(a.rows.length, 1);
+    const n = await num(`SELECT COUNT(*)::int AS v FROM notifications WHERE type = 'stock.oversell' AND title = $1`, [r.code]);
+    assert.ok(n >= 1, "ຕ້ອງມີແຈ້ງເຕືອນ");
+    // ບໍ່ອະນຸຍາດ → ສະຕັອກຕິດລົບແລ້ວ ກໍຂາຍບໍ່ໄດ້
+    assert.equal((await sell(mgr, [base(1)])).ok, false);
+  });
+});

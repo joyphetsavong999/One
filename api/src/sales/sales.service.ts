@@ -12,7 +12,7 @@ import { nextCode } from "@one/domain/codes";
 import { notify } from "@one/domain/notify";
 import { recordSale, type SaleResult } from "@one/domain/sales/record";
 import { applySalePayment } from "@one/domain/sales/payment";
-import { reservedByProduct } from "@one/domain/sales/reserved";
+import { canApp } from "@one/domain/access/permissions";
 import { parseDeliveryDate, saleSchema, shippingSchema } from "@one/domain/sales/schema";
 import { paymentSchema, returnSchema, type PaymentResult, type ReturnResult } from "@one/domain/sales/inputs";
 import { PrismaService } from "../core/prisma.service";
@@ -32,11 +32,9 @@ export class SalesService {
     const shift = await getOpenShift(this.prisma, user.id);
     if (!shift) return { ok: false, error: "ກະລຸນາເປີດກະກ່ອນຂາຍ" };
 
-    const reserved = await reservedByProduct(
-      this.prisma,
-      parsed.data.items.map((i) => i.productId)
-    );
-    const res = await recordSale(this.prisma, user.id, parsed.data, { shiftId: shift.id, reserved });
+    // ຂາຍເກີນສະຕັອກພ້ອມຂາຍ: ສະເພາະຜູ້ຈັດການໜ້າຮ້ານ ທີ່ໝາຍອະນຸຍາດ
+    const allowOversell = parsed.data.allowOversell === true && canApp(user.access, "retail", "MANAGE");
+    const res = await recordSale(this.prisma, user.id, parsed.data, { shiftId: shift.id, stockCheck: { allowOversell } });
     if (!res.ok) return res;
 
     return res;

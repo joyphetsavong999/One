@@ -66,7 +66,8 @@ export type NotifyType =
   | "stop.failed"
   | "leave.request"
   | "leave.decided"
-  | "return.scrap";
+  | "return.scrap"
+  | "stock.oversell";
 
 /** ແຈ້ງເຕືອນຫາຄົນດຽວ (ເຊັ່ນ ຄົນຂັບທີ່ຖືກມອບຖ້ຽວ, ຜູ້ຂໍລາພັກ) */
 export async function notifyUser(db: Db, n: { userId: string; app: AppKey; type: NotifyType; subject: string; link?: string }) {

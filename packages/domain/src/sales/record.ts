@@ -6,12 +6,22 @@ import { moveStockMany } from "../warehouse/stock";
 import { AccountingError, postJournal } from "../accounting/posting";
 import { saleLines } from "../accounting/journal";
 import { parseDeliveryDate, type SaleData } from "./schema";
+import { reservedByProduct } from "./reserved";
+import { findShortages, needByProduct, shortageMessage, type Shortage } from "./stock-check";
+import { audit } from "../audit";
+import { notify } from "../notify";
 
 // ບັນທຶກບິນຂາຍ — ໃຊ້ຮ່ວມ web (POS) + api (ອອກບິນຈາກໃບສັ່ງຂາຍ)
 
 export type SaleResult =
   | { ok: true; id: string; code: string; changeLak: number }
-  | { ok: false; error: string };
+  | { ok: false; error: string; shortages?: Shortage[] };
+
+class StockShortError extends Error {
+  constructor(readonly shortages: Shortage[]) {
+    super("STOCK_SHORT");
+  }
+}
 
 export type RecordSaleOptions = {
   /** ກະເງິນສົດ (ບິນ POS) — null = ບໍ່ຜູກກະ (ເຊັ່ນ ອອກບິນຈາກໃບສັ່ງຂາຍ) */
@@ -19,8 +29,12 @@ export type RecordSaleOptions = {
   /** ບໍ່ລະບຸ = ຕາມລະດັບລາຄາຂອງລູກຄ້າ */
   channel?: "RETAIL" | "WHOLESALE";
   salesOrderId?: string;
-  /** ຈຳນວນທີ່ຖືກຈອງ (ຫົວໜ່ວຍຖານ) ຕໍ່ສິນຄ້າ — ຫັກອອກຈາກສະຕັອກພ້ອມຂາຍ */
-  reserved?: Map<string, number>;
+  /**
+   * ກວດສະຕັອກພ້ອມຂາຍ (ສະຕັອກ − ທີ່ໃບສັ່ງຂາຍຈອງ) ໃນ transaction ຫຼັງລັອກສິນຄ້າ.
+   * excludeOrderId: ບໍ່ນັບການຈອງຂອງໃບນີ້ (ອອກບິນຈາກໃບນັ້ນເອງ).
+   * allowOversell: ຂາຍເກີນໄດ້ — ຜູ້ເອີ້ນຕ້ອງກວດວ່າຜູ້ໃຊ້ມີສິດ MANAGE ກ່ອນ
+   */
+  stockCheck: { excludeOrderId?: string; allowOversell: boolean };
   /** ເອີ້ນໃນ transaction ດຽວກັນ ຫຼັງສ້າງບິນ (ເຊັ່ນ ອັບເດດຈຳນວນທີ່ສົ່ງຂອງໃບສັ່ງຂາຍ) */
   afterCreate?: (tx: Tx, saleId: string) => Promise<void>;
 };
@@ -74,11 +88,6 @@ export async function recordSale(
   for (const item of items) {
     const product = products.find((p) => p.id === item.productId);
     if (!product) return { ok: false, error: "ບໍ່ພົບສິນຄ້າ" };
-    // ຂອງໝົດ → ຂາຍບໍ່ໄດ້. ຂາຍໜ້າຮ້ານ: ສະຕັອກພ້ອມຂາຍ = ສະຕັອກ − ທີ່ໃບສັ່ງຂາຍຈອງໄວ້
-    const available = Number(product.stockQty) - (opts.reserved?.get(product.id) ?? 0);
-    if (Number(product.stockQty) <= 0 || available <= 0) {
-      return { ok: false, error: `ສິນຄ້າໝົດ ຂາຍບໍ່ໄດ້: ${product.name}` };
-    }
     let factor = 1;
     let unitName = product.baseUnit.name;
     if (item.unitId !== product.baseUnitId) {
@@ -174,10 +183,28 @@ export async function recordSale(
     : null;
   const channel = opts.channel ?? (tier && tier !== "RETAIL" ? "WHOLESALE" : "RETAIL");
 
+  // ສະຕັອກພ້ອມຂາຍ: ລວມທຸກແຖວຂອງສິນຄ້າດຽວກັນ
+  const need = needByProduct(rows);
+  const productIds = [...need.keys()].sort();
+
   let code = "";
   let saleId = "";
   try {
     await prisma.$transaction(async (tx) => {
+      // ລັອກສິນຄ້າ (ຮຽງ id ກັນ deadlock) ແລ້ວອ່ານສະຕັອກ + ການຈອງໃໝ່ — 2 ຄົນຂາຍຊິ້ນສຸດທ້າຍພ້ອມກັນ ຜ່ານຄົນດຽວ
+      await tx.$queryRaw`SELECT id FROM products WHERE id = ANY(${productIds}) ORDER BY id FOR UPDATE`;
+      const fresh = await tx.product.findMany({
+        where: { id: { in: productIds } },
+        select: { id: true, name: true, stockQty: true, baseUnit: { select: { name: true } } },
+      });
+      const reserved = await reservedByProduct(tx, productIds, opts.stockCheck.excludeOrderId);
+      const shortages = findShortages(
+        need,
+        fresh.map((p) => ({ id: p.id, name: p.name, stockQty: Number(p.stockQty), unitName: p.baseUnit.name })),
+        reserved
+      );
+      if (shortages.length > 0 && !opts.stockCheck.allowOversell) throw new StockShortError(shortages);
+
       code = await nextCode(tx, "INV");
       const sale = await tx.sale.create({
         data: {
@@ -241,6 +268,19 @@ export async function recordSale(
       }
 
       saleId = sale.id;
+      // ຂາຍເກີນສະຕັອກ (ຜູ້ຈັດການອະນຸຍາດ) → ບັນທຶກ + ແຈ້ງຜູ້ຈັດການ ແລະສາງ
+      if (shortages.length > 0) {
+        await audit(tx, {
+          userId,
+          action: "sale.oversell",
+          refType: "sale",
+          refId: sale.id,
+          detail: { code, items: shortages.map((x) => ({ productId: x.productId, name: x.name, sellable: x.sellable, sold: x.need })) },
+        });
+        const link = `/sales/${sale.id}/print`;
+        await notify(tx, { app: channel === "WHOLESALE" ? "wholesale" : "retail", level: "MANAGE", type: "stock.oversell", subject: code, link });
+        await notify(tx, { app: "warehouse", type: "stock.oversell", subject: code, link });
+      }
       if (opts.afterCreate) await opts.afterCreate(tx, sale.id);
 
       // ບັນທຶກແຕ່ລະຊ່ອງທາງ — ຕັດສ່ວນເກີນ (ເງິນທອນ) ອອກຈາກຊ່ອງທາງທ້າຍ
@@ -289,6 +329,7 @@ export async function recordSale(
       // DB ຢູ່ຄລາວ + ບິນລາຍການຫຼາຍ → ຕ້ອງໃຫ້ເວລາຫຼາຍກວ່າ default 5 ວິນາທີ
     }, { timeout: 60_000, maxWait: 10_000 });
   } catch (e) {
+    if (e instanceof StockShortError) return { ok: false, error: shortageMessage(e.shortages), shortages: e.shortages };
     if (e instanceof AccountingError) return { ok: false, error: e.message };
     console.error("createSale failed:", e);
     return { ok: false, error: "ບັນທຶກການຂາຍບໍ່ສຳເລັດ" };

@@ -43,6 +43,7 @@ function message(t: Dict, item: Item): string {
   if (item.type === "leave.request") return t.notify.leaveRequest.replace("{name}", item.title);
   if (item.type === "leave.decided") return t.notify.leaveDecided.replace("{name}", item.title);
   if (item.type === "return.scrap") return t.notify.returnScrap.replace("{name}", item.title);
+  if (item.type === "stock.oversell") return t.notify.stockOversell.replace("{name}", item.title);
   return item.title;
 }
 

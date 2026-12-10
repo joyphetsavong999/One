@@ -40,6 +40,8 @@ export const saleSchema = shippingSchema.extend({
   items: z.array(itemSchema).min(1),
   // ຊຳລະໄດ້ຫຼາຍຊ່ອງທາງໃນບິນດຽວ (ສົດ+ໂອນ) — ຮັບບໍ່ຄົບຍອດ = ຕິດໜີ້
   payments: z.array(paymentLineSchema).max(4).default([]),
+  // ຂາຍເກີນສະຕັອກພ້ອມຂາຍ — ມີຜົນສະເພາະຜູ້ມີສິດ MANAGE (server ກວດ)
+  allowOversell: z.boolean().optional(),
 });
 
 export type SaleShippingInput = {
@@ -70,6 +72,7 @@ export type SaleInput = SaleShippingInput & {
     weightActual?: number | string;
   }[];
   payments: SalePaymentLine[];
+  allowOversell?: boolean;
 };
 
 export type SaleResult =

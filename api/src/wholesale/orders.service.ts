@@ -5,7 +5,7 @@ import { audit } from "@one/domain/audit";
 import { nextCode } from "@one/domain/codes";
 import { getOpenShift } from "@one/domain/retail/shift";
 import { recordSale, type SaleResult } from "@one/domain/sales/record";
-import { reservedByProduct } from "@one/domain/sales/reserved";
+import { canApp } from "@one/domain/access/permissions";
 import { orderStatusAfter, remainingQty } from "@one/domain/wholesale/order";
 import { invoiceSchema } from "@one/domain/wholesale/schemas";
 import { PrismaService } from "../core/prisma.service";
@@ -111,11 +111,8 @@ export class OrdersService {
     const discount = subtotal > 0 ? Math.round(Number(order.discount) * (lineTotal / subtotal) * 100) / 100 : 0;
 
     const shift = await getOpenShift(this.prisma, user.id); // ມີກະເປີດ → ເງິນສົດນັບເຂົ້າກະ
-    const reserved = await reservedByProduct(
-      this.prisma,
-      picked.map((p) => p.item.productId),
-      order.id
-    );
+    // ການຈອງຂອງໃບນີ້ເອງນັບເປັນພ້ອມຂາຍ. ເກີນນັ້ນ: ສະເພາະຂາຍສົ່ງ MANAGE ທີ່ໝາຍອະນຸຍາດ
+    const allowOversell = parsed.data.allowOversell === true && canApp(user.access, "wholesale", "MANAGE");
 
     return recordSale(
       this.prisma,
@@ -141,7 +138,7 @@ export class OrdersService {
         shiftId: shift?.id ?? null,
         channel: "WHOLESALE",
         salesOrderId: order.id,
-        reserved,
+        stockCheck: { excludeOrderId: order.id, allowOversell },
         afterCreate: async (tx, saleId) => {
           for (const p of picked) {
             await tx.salesOrderItem.update({

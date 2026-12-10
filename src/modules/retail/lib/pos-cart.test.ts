@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_SHIPPING, WALK_IN, restoreCart, toHeldPayload, type CartLine, type PosProduct } from "./pos-cart";
+import { EMPTY_SHIPPING, WALK_IN, cartShortages, restoreCart, toHeldPayload, type CartLine, type PosProduct } from "./pos-cart";
 
 const product = (over: Partial<PosProduct> = {}): PosProduct => ({
   id: "p1",
@@ -86,5 +86,16 @@ describe("ລູກຄ້າໂຄງການໃນໜ້າຮ້ານ", () =
     const r = restoreCart(toHeldPayload(state([line({ unitId: "pc", unitName: "ເສັ້ນ", unitPrice: "100", extraQty: undefined })], "cp")), [p], [proj]);
     expect(r.priceChanged).toBe(0);
     expect(r.cart[0].unitOptions.map((u) => u.sellPrice)).toEqual(["100", "950"]);
+  });
+});
+
+describe("cartShortages", () => {
+  it("sums a bundle line (with loose pieces) and a separate piece line of the same product", () => {
+    const p = product({ stockQty: "30" });
+    const cart = [line({ qty: "2", extraQty: "5" }), line({ unitId: "pc", unitName: "ເສັ້ນ", qty: "6", unitPrice: "100", extraQty: undefined })];
+    const s = cartShortages(cart, [p]);
+    expect(s).toHaveLength(1);
+    expect(s[0]).toMatchObject({ productId: "p1", sellable: 30, need: 31, unitName: "ເສັ້ນ" });
+    expect(cartShortages([line({ qty: "2", extraQty: "5" })], [p])).toEqual([]);
   });
 });

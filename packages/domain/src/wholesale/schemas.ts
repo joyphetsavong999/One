@@ -48,5 +48,7 @@ export const invoiceSchema = z.object({
   vehicleNo: z.string().trim().optional(),
   deliveryDate: z.string().trim().optional(),
   note: z.string().trim().optional(),
+  // ອອກບິນເກີນສະຕັອກພ້ອມຂາຍ — ມີຜົນສະເພາະຂາຍສົ່ງ MANAGE (server ກວດ)
+  allowOversell: z.boolean().optional(),
 });
 export type InvoiceInput = { orderId: string } & z.input<typeof invoiceSchema>;

@@ -1,6 +1,9 @@
 "use client";
 
 import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Checkbox } from "@/components/ui/checkbox";
+import { shortageMessage } from "@one/domain/sales/stock-check";
 import { Archive, Package, PauseCircle, Plus, Printer, Search, Settings2, ShoppingCart, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -51,6 +54,7 @@ import {
   WALK_IN,
   basePriceFor,
   baseQtyOf,
+  cartShortages,
   baseUnitOf,
   isBundleLine,
   lineTotal,
@@ -192,10 +196,16 @@ export function PosClient({
     useSyncExternalStore(subscribePrintStore, () => lastSaleSnapshot(currentUserId), () => null)
   );
   const lastSale = lastSaleRaw && lastSaleRaw.shiftId === shiftId ? lastSaleRaw : null;
+  const router = useRouter();
+  const [oversell, setOversell] = useState(false); // ຜູ້ຈັດການໝາຍອະນຸຍາດຂາຍເກີນສະຕັອກ
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false); // ເປີດ dropdown ຜົນຄົ້ນຫາ
   const [categoryId, setCategoryId] = useState(""); // "" = ທຸກໝວດ
   const [cart, setCart] = useState<CartLine[]>(initialQuote?.cart ?? []);
+  // ສິນຄ້າທີ່ເກີນສະຕັອກພ້ອມຂາຍ (ລວມທຸກແຖວ) — ແຄຊເຊຍຖືກບລັອກ, ຜູ້ຈັດການຕ້ອງໝາຍອະນຸຍາດ
+  const shorts = useMemo(() => cartShortages(cart, products), [cart, products]);
+  const shortIds = new Set(shorts.map((x) => x.productId));
+  const payShorts = canManage ? shorts : [];
   const [discount, setDiscount] = useState(initialQuote?.discount ?? "");
   const [payOpen, setPayOpen] = useState(false);
   const [payLines, setPayLines] = useState<PayLine[]>([NEW_PAY_LINE]);
@@ -273,7 +283,8 @@ export function PosClient({
 
   function addToCart(p: PosProduct, unitId?: string) {
     // ຂອງໝົດ (ສະຕັອກ ≤ 0) → ຂາຍບໍ່ໄດ້
-    if (Number(p.stockQty) <= 0) {
+    // ຂອງໝົດ: ແຄຊເຊຍເພີ່ມບໍ່ໄດ້ · ຜູ້ຈັດການເພີ່ມໄດ້ (ຕ້ອງໝາຍອະນຸຍາດຕອນຈ່າຍເງິນ)
+    if (Number(p.stockQty) <= 0 && !canManage) {
       toast.error(`${t.sale.outOfStock}: ${p.name}`);
       return;
     }
@@ -423,13 +434,13 @@ export function PosClient({
       const p = products.find((x) => x.id === l.productId);
       return p && Number(p.stockQty) <= 0;
     });
-    if (oos) return toast.error(`${t.sale.outOfStock}: ${oos.name}`);
-    // ເຕືອນ (ບໍ່ບລັອກ) ຖ້າມີລາຍການຂາຍເກີນສະຕັອກ
-    const overCount = cart.filter((l) => {
-      const p = products.find((x) => x.id === l.productId);
-      return p && baseQtyOf(l, p) > Number(p.stockQty);
-    }).length;
-    if (overCount > 0) toast.warning(`${t.sale.stockWarnTitle} (${overCount})`);
+    if (oos && !canManage) return toast.error(`${t.sale.outOfStock}: ${oos.name}`);
+    // ເກີນສະຕັອກພ້ອມຂາຍ: ແຄຊເຊຍຂາຍບໍ່ໄດ້ · ຜູ້ຈັດການຕ້ອງໝາຍອະນຸຍາດໃນໜ້າຈ່າຍເງິນ
+    const shorts = cartShortages(cart, products);
+    if (shorts.length > 0 && !canManage) {
+      return toast.error(`${shortageMessage(shorts)} · ${t.sale.askManager}`, { duration: 8000 });
+    }
+    setOversell(false);
     setPayLines([NEW_PAY_LINE]);
     setPayOpen(true);
   }
@@ -497,6 +508,7 @@ export function PosClient({
         }
         return [main];
       }),
+      allowOversell: oversell || undefined,
       payments: payLines
         .filter((l) => Number(l.amount) > 0)
         .map((l) => ({
@@ -524,7 +536,11 @@ export function PosClient({
         resetSale();
         setPayOpen(false);
         searchRef.current?.focus();
-      } else toast.error(res.error);
+      } else {
+        toast.error(res.error, { duration: 8000 });
+        // ສະຕັອກປ່ຽນລະຫວ່າງຂາຍ (ຄົນອື່ນຂາຍໄປກ່ອນ) → ໂຫຼດສະຕັອກໃໝ່
+        if (res.shortages?.length) router.refresh();
+      }
     });
   }
 
@@ -568,7 +584,7 @@ export function PosClient({
                     : st <= min
                       ? "bg-amber-500"
                       : "bg-green-500";
-                const out = st <= 0;
+                const out = st <= 0 && !canManage;
                 return (
                   <button
                     key={p.id}
@@ -593,7 +609,7 @@ export function PosClient({
                     />
                     <span className={`size-1.5 shrink-0 rounded-full ${dot}`} />
                     <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                    {out ? (
+                    {st <= 0 ? (
                       <span className="shrink-0 text-xs font-medium text-destructive">
                         {t.sale.outOfStockShort}
                       </span>
@@ -657,9 +673,9 @@ export function PosClient({
                 key={p.id}
                 type="button"
                 onClick={() => addToCart(p)}
-                disabled={stock <= 0}
+                disabled={stock <= 0 && !canManage}
                 className={`flex flex-col rounded-lg border bg-card p-2.5 text-left transition-colors ${
-                  stock <= 0
+                  stock <= 0 && !canManage
                     ? "cursor-not-allowed opacity-60"
                     : "hover:bg-accent"
                 }`}
@@ -767,10 +783,9 @@ export function PosClient({
               </div>
             )}
             {cart.map((l, i) => {
-              // ເຕືອນເມື່ອຈຳນວນຂາຍ > ສະຕັອກຄົງເຫຼືອ (ຍັງຂາຍໄດ້ — ສະຕັອກຈະຕິດລົບ)
+              // ເຕືອນເມື່ອຈຳນວນຂາຍ (ລວມທຸກແຖວຂອງສິນຄ້ານີ້) > ສະຕັອກພ້ອມຂາຍ
               const prod = products.find((x) => x.id === l.productId);
-              const overStock =
-                !!prod && baseQtyOf(l, prod) > Number(prod.stockQty);
+              const overStock = shortIds.has(l.productId);
               const lineWeight =
                 prod?.weightPerUnit
                   ? baseQtyOf(l, prod) * Number(prod.weightPerUnit)
@@ -1140,12 +1155,23 @@ export function PosClient({
               )}
             </div>
 
+            {/* ເກີນສະຕັອກພ້ອມຂາຍ (ສະເພາະຜູ້ຈັດການເຫັນ) → ຕ້ອງໝາຍອະນຸຍາດກ່ອນຢືນຢັນ */}
+            {payShorts.length > 0 && (
+              <div className="space-y-2 rounded-md border border-amber-500/60 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
+                <p className="font-medium text-amber-800 dark:text-amber-300">⚠️ {shortageMessage(payShorts)}</p>
+                <label className="flex items-start gap-2">
+                  <Checkbox checked={oversell} onCheckedChange={(v) => setOversell(v === true)} className="mt-0.5" />
+                  <span>{t.sale.oversellAllow}</span>
+                </label>
+              </div>
+            )}
+
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setPayOpen(false)}>
                 {t.cancel}
               </Button>
               <Button
-                disabled={pending || (shortfall > 0 && customerId === WALK_IN)}
+                disabled={pending || (shortfall > 0 && customerId === WALK_IN) || (payShorts.length > 0 && !oversell)}
                 onClick={submit}
               >
                 {t.confirm}

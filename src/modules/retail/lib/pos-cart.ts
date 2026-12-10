@@ -1,5 +1,6 @@
 import type { HeldPayload } from "@one/domain/retail/held";
 import { basePriceFor, retailTierOf, unitPriceFor, type Tier } from "@one/domain/sales/pricing";
+import { findShortages, needByProduct, type Shortage } from "@one/domain/sales/stock-check";
 
 // ກະຕ່າຂອງ POS: type, ສູດລາຄາຕາມລະດັບ ແລະການແປງກະຕ່າ ↔ ບິນທີ່ພັກ (pure — ທົດສອບໄດ້)
 
@@ -195,4 +196,20 @@ export function restoreCart(payload: HeldPayload, products: PosProduct[], custom
     priceChanged,
     customerMissing,
   };
+}
+
+/**
+ * ສິນຄ້າໃນກະຕ່າທີ່ເກີນສະຕັອກພ້ອມຂາຍ (ລວມທຸກແຖວຂອງສິນຄ້າດຽວກັນ).
+ * stockQty ຂອງ POS ເປັນ "ພ້ອມຂາຍ" ແລ້ວ (ຫັກການຈອງ) — server ກວດອີກຄັ້ງຕອນຂາຍ
+ */
+export function cartShortages(cart: CartLine[], products: PosProduct[]): Shortage[] {
+  const rows = cart.flatMap((l) => {
+    const p = products.find((x) => x.id === l.productId);
+    return p ? [{ productId: l.productId, qtyBase: baseQtyOf(l, p) }] : [];
+  });
+  return findShortages(
+    needByProduct(rows),
+    products.map((p) => ({ id: p.id, name: p.name, stockQty: p.stockQty, unitName: p.baseUnit.name })),
+    new Map()
+  );
 }
