@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Checkbox } from "@/components/ui/checkbox";
 import { shortageMessage } from "@one/domain/sales/stock-check";
@@ -50,7 +50,8 @@ import {
 import { useT } from "@/core/i18n/client";
 import { holdBill, resumeHeldBill } from "@/modules/retail/actions/held";
 import { HeldBillsDialog, type ResumeMode } from "@/modules/retail/components/held-bills-dialog";
-import { CustomerPicker } from "@/modules/retail/components/customer-picker";
+import { CustomerPicker } from "@/components/shared/customer-picker";
+import { addPosCustomer } from "@/modules/retail/actions/customers";
 import {
   EMPTY_SHIPPING,
   WALK_IN,
@@ -176,6 +177,7 @@ export function PosClient({
   currentUserId,
   shiftId,
   maxDiscountPct = 5,
+  quoteBlocked = false,
   canManage = false,
 }: {
   products: PosProduct[];
@@ -191,6 +193,8 @@ export function PosClient({
   shiftId: string;
   /** ສ່ວນຫຼຸດລວມສູງສຸດ (%) ທີ່ແຄຊເຊຍໃຫ້ໄດ້ (ຕັ້ງຄ່າຮ້ານ) */
   maxDiscountPct?: number;
+  /** ເປີດໃບສະເໜີຂອງລູກຄ້າໂຄງການ → ບໍ່ໂຫຼດເຂົ້າກະຕ່າ ແລະແຈ້ງ */
+  quoteBlocked?: boolean;
   /** ສິດ MANAGE ໃນແອັບຂາຍໜ້າຮ້ານ — ລຶບບິນທີ່ຄົນອື່ນພັກໄດ້ */
   canManage?: boolean;
 }) {
@@ -208,6 +212,10 @@ export function PosClient({
   );
   const lastSale = lastSaleRaw && lastSaleRaw.shiftId === shiftId ? lastSaleRaw : null;
   const router = useRouter();
+  // ໃບສະເໜີຂອງລູກຄ້າໂຄງການ ຂາຍໜ້າຮ້ານບໍ່ໄດ້ — ແຈ້ງຄັ້ງດຽວຕອນເປີດໜ້າ
+  useEffect(() => {
+    if (quoteBlocked) toast.error(t.wsQuote.projectBlocked, { duration: 10000 });
+  }, [quoteBlocked, t.wsQuote.projectBlocked]);
   const [oversell, setOversell] = useState(false); // ຜູ້ຈັດການໝາຍອະນຸຍາດຂາຍເກີນສະຕັອກ
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false); // ເປີດ dropdown ຜົນຄົ້ນຫາ
@@ -1061,6 +1069,7 @@ export function PosClient({
                 customers={allCustomers}
                 value={customerId}
                 onSelect={selectCustomer}
+                onCreate={addPosCustomer}
                 onCreated={(c) => setAddedCustomers((list) => [...list.filter((x) => x.id !== c.id), c])}
               />
               {shortfall > 0 && customerId === WALK_IN && (

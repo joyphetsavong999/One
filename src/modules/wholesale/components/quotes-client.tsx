@@ -47,13 +47,9 @@ import { createSalesOrderFromQuote } from "@/modules/wholesale/actions/orders";
 import { formatMoney, formatQty } from "@/core/currency";
 import { useT } from "@/core/i18n/client";
 
-type CustomerOption = {
-  id: string;
-  name: string;
-  phone: string | null;
-  address: string | null;
-  priceTier: string;
-};
+import type { Tier } from "@one/domain/sales/pricing";
+import { CustomerPicker, type CustomerOption } from "@/components/shared/customer-picker";
+import { itemForProduct, repriceItems, tierPriceOf, type ItemForm, type QuoteProduct } from "@/modules/wholesale/lib/quote-pricing";
 
 type QuoteRow = {
   id: string;
@@ -72,7 +68,7 @@ type QuoteRow = {
   note: string | null;
   saleId: string | null;
   createdAt: string;
-  customer: { name: string } | null;
+  customer: { name: string; priceTier?: Tier } | null;
   user: { name: string };
   items: {
     id: string;
@@ -84,13 +80,6 @@ type QuoteRow = {
   }[];
 };
 
-type ItemForm = {
-  productId: string;
-  unitId: string;
-  unitOptions: { unitId: string; name: string; sellPrice: string }[];
-  qty: string;
-  unitPrice: string;
-};
 
 const WALK_IN = "__walkin__";
 
@@ -135,12 +124,21 @@ export function QuotesClient({
   const [note, setNote] = useState("");
   const [items, setItems] = useState<ItemForm[]>([]);
 
-  /** ເລືອກລູກຄ້າໃນລະບົບ → ເຕີມເບີໂທ/ທີ່ຢູ່ໃຫ້ (ແກ້ທັບໄດ້) */
+  // ລະດັບລາຄາຂອງລູກຄ້າທີ່ເລືອກ (ລູກຄ້າທົ່ວໄປ = ຂາຍຍ່ອຍ). ຂາຍສົ່ງໃຊ້ລາຄາໂຄງການໄດ້
+  const tierOf = (id: string): Tier => (customers.find((x) => x.id === id)?.priceTier ?? "RETAIL") as Tier;
+  const tier = tierOf(customerId);
+  const qProducts = products as unknown as QuoteProduct[];
+
+  /** ເລືອກລູກຄ້າໃນລະບົບ → ເຕີມເບີໂທ/ທີ່ຢູ່ໃຫ້ (ແກ້ທັບໄດ້) + ປ່ຽນລາຄາທຸກແຖວຕາມລະດັບໃໝ່ */
   function selectCustomer(id: string) {
     setCustomerId(id);
     const c = customers.find((x) => x.id === id);
     setCustomerPhone(c?.phone ?? "");
     setCustomerAddress(c?.address ?? "");
+    const next = tierOf(id);
+    const r = repriceItems(items, qProducts, next);
+    setItems(r.items);
+    if (r.changed > 0) toast.info(t.wsQuote.repriced.replace("{tier}", t.tier[next]).replace("{n}", String(r.changed)));
   }
 
   const filtered = useMemo(() => {
@@ -177,20 +175,10 @@ export function QuotesClient({
     setItems((list) => list.map((it, j) => (j === i ? { ...it, ...patch } : it)));
   }
 
+  /** ເລືອກສິນຄ້າ → ຫົວໜ່ວຍຖານ + ລາຄາຕາມລະດັບຂອງລູກຄ້າ (ຄົງຈຳນວນເດີມ) */
   function selectProduct(i: number, p: PickerProduct) {
-    setItem(i, {
-      productId: p.id,
-      unitId: p.baseUnitId,
-      unitOptions: [
-        { unitId: p.baseUnitId, name: p.baseUnit.name, sellPrice: p.sellPrice },
-        ...p.units.map((u) => ({
-          unitId: u.unitId,
-          name: u.unit.name,
-          sellPrice: u.sellPrice,
-        })),
-      ],
-      unitPrice: p.sellPrice,
-    });
+    const next = itemForProduct(p as unknown as QuoteProduct, tier);
+    setItem(i, { productId: next.productId, unitId: next.unitId, unitOptions: next.unitOptions, unitPrice: next.unitPrice });
   }
 
   function submit() {
@@ -313,16 +301,19 @@ export function QuotesClient({
                           <ClipboardCheck className="size-4 text-primary" />
                         </Button>
                       )}
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        asChild
-                        title={t.quote.toSale}
-                      >
-                        <Link href={`/retail/pos?quote=${x.id}`}>
-                          <ShoppingCart className="size-4 text-green-600" />
-                        </Link>
-                      </Button>
+                      {/* ລູກຄ້າໂຄງການ: ໜ້າຮ້ານບໍ່ຂາຍລາຄາໂຄງການ → ອອກບິນຜ່ານໃບສັ່ງຂາຍເທົ່ານັ້ນ */}
+                      {x.customer?.priceTier !== "PROJECT" && (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          asChild
+                          title={t.quote.toSale}
+                        >
+                          <Link href={`/retail/pos?quote=${x.id}`}>
+                            <ShoppingCart className="size-4 text-green-600" />
+                          </Link>
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="icon-sm"
@@ -351,20 +342,13 @@ export function QuotesClient({
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>{t.sale.customer}</Label>
-                <Select value={customerId} onValueChange={selectCustomer}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={WALK_IN}>{t.customer.walkIn}</SelectItem>
-                    {customers.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label>
+                  {t.sale.customer}
+                  <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-normal text-primary">
+                    {t.wsQuote.tierLabel}: {t.tier[tier]}
+                  </span>
+                </Label>
+                <CustomerPicker customers={customers} value={customerId} onSelect={selectCustomer} projectAsRetail={false} />
               </div>
               {customerId === WALK_IN && (
                 <div className="space-y-1.5">
@@ -460,6 +444,9 @@ export function QuotesClient({
               {items.map((item, i) => {
                 const lineTotal =
                   Number(item.qty || 0) * Number(item.unitPrice || 0);
+                // ແກ້ລາຄາຕ່ຳກວ່າລາຄາລະດັບ → ເຕືອນ (ບໍ່ຫ້າມ — ຕໍ່ລອງລາຄາໄດ້)
+                const tierPrice = tierPriceOf(item, qProducts, tier);
+                const belowTier = tierPrice != null && item.unitPrice !== "" && Number(item.unitPrice) < tierPrice - 0.005;
                 return (
                   <div
                     key={i}
@@ -523,6 +510,7 @@ export function QuotesClient({
                         placeholder="0"
                         value={item.unitPrice}
                         onChange={(e) => setItem(i, { unitPrice: e.target.value })}
+                        aria-invalid={belowTier || undefined}
                       />
                     </div>
                     <div className="flex items-center justify-end gap-1">
@@ -539,6 +527,11 @@ export function QuotesClient({
                         <X className="size-4" />
                       </Button>
                     </div>
+                    {belowTier && (
+                      <p className="col-span-2 text-xs font-medium text-amber-700 md:col-span-5 md:text-right dark:text-amber-400">
+                        ⚠️ {t.wsQuote.belowTier.replace("{tier}", t.tier[tier]).replace("{price}", formatMoney(tierPrice!))}
+                      </p>
+                    )}
                   </div>
                 );
               })}

@@ -854,6 +854,12 @@ export const zh: Dict = {
     overShort: "超过 {max}% — 需主管批准",
     allow: "我批准此价格 / 折扣（已记录）",
   },
+  wsQuote: {
+    tierLabel: "价格等级",
+    repriced: "价格已按 {tier} 等级更新（{n} 行）",
+    belowTier: "低于 {tier} 价格（{price}）",
+    projectBlocked: "项目客户的报价不能在门店销售 — 请通过销售订单开票",
+  },
   held: {
     hold: "挂单",
     heldBills: "已挂单据",

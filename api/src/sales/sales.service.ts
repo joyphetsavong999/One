@@ -30,6 +30,12 @@ export class SalesService {
     const parsed = saleSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: "ຂໍ້ມູນບໍ່ຄົບຖ້ວນ" };
 
+    // ໃບສະເໜີຂອງລູກຄ້າໂຄງການ ຂາຍໜ້າຮ້ານບໍ່ໄດ້ (ໜ້າຮ້ານບໍ່ຂາຍລາຄາໂຄງການ) → ອອກບິນຜ່ານໃບສັ່ງຂາຍ
+    if (parsed.data.quoteId) {
+      const q = await this.prisma.quotation.findUnique({ where: { id: parsed.data.quoteId }, select: { customer: { select: { priceTier: true } } } });
+      if (q?.customer?.priceTier === "PROJECT") return { ok: false, error: "ໃບສະເໜີຂອງລູກຄ້າໂຄງການ ຂາຍໜ້າຮ້ານບໍ່ໄດ້ — ອອກບິນຜ່ານໃບສັ່ງຂາຍ" };
+    }
+
     // ເງິນສົດທີ່ຮັບຈະນັບເຂົ້າກະນີ້
     const shift = await getOpenShift(this.prisma, user.id);
     if (!shift) return { ok: false, error: "ກະລຸນາເປີດກະກ່ອນຂາຍ" };

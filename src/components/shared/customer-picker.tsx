@@ -11,20 +11,35 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { formatMoney } from "@/core/currency";
 import { useT } from "@/core/i18n/client";
 import { matchCustomer, quickCustomerPrefill } from "@one/domain/master/customer-search";
-import { addPosCustomer } from "@/modules/retail/actions/customers";
-import { WALK_IN, type CustomerOption } from "@/modules/retail/lib/pos-cart";
+import type { Tier } from "@one/domain/sales/pricing";
+import type { QuickCustomerInput, QuickCustomerResult } from "@one/domain/retail/customers";
+
+/** ລູກຄ້າໃນຊ່ອງເລືອກ (POS / ໃບສະເໜີລາຄາ) */
+export type CustomerOption = {
+  id: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  priceTier: Tier;
+  /** ວົງເງິນ (0 = ຈ່າຍສົດ) ແລະໜີ້ຄ້າງລວມທຸກ channel */
+  creditLimit?: string;
+  outstanding?: number;
+};
+
+/** ຄ່າຂອງ "ລູກຄ້າທົ່ວໄປ" (ບໍ່ຢູ່ໃນລະບົບ) */
+export const WALK_IN = "__walkin__";
 
 const MAX_SHOWN = 50;
 
 /** ຂໍ້ມູນສັ້ນໃຕ້ຊື່: ເບີ · ລະດັບລາຄາ · ວົງເງິນທີ່ເຫຼືອ / ໜີ້ຄ້າງ */
-function CustomerMeta({ c }: { c: CustomerOption }) {
+function CustomerMeta({ c, projectAsRetail = true }: { c: CustomerOption; projectAsRetail?: boolean }) {
   const t = useT();
   const p = t.posCustomer;
   const limit = Number(c.creditLimit ?? 0);
   const owed = c.outstanding ?? 0;
   const parts: string[] = [];
   if (c.phone) parts.push(c.phone);
-  if (c.priceTier === "PROJECT") parts.push(p.projectRetail);
+  if (c.priceTier === "PROJECT" && projectAsRetail) parts.push(p.projectRetail);
   else if (c.priceTier !== "RETAIL") parts.push(t.tier[c.priceTier]);
   if (limit > 0) parts.push(p.creditLeft.replace("{n}", formatMoney(Math.max(limit - owed, 0))));
   if (owed > 0) parts.push(p.owed.replace("{n}", formatMoney(owed)));
@@ -39,13 +54,19 @@ export function CustomerPicker({
   customers,
   value,
   onSelect,
+  onCreate,
   onCreated,
+  projectAsRetail = true,
 }: {
   customers: CustomerOption[];
   value: string;
   onSelect: (id: string) => void;
   /** ລູກຄ້າໃໝ່ (ຫຼືຄົນເດີມທີ່ເບີກົງກັນ) — ໃຫ້ POS ເພີ່ມເຂົ້າລາຍການ */
-  onCreated: (c: CustomerOption) => void;
+  onCreated?: (c: CustomerOption) => void;
+  /** ສ້າງລູກຄ້າໃໝ່ (POS: addPosCustomer). ບໍ່ໃສ່ = ບໍ່ມີປຸ່ມເພີ່ມ (ຂາຍສົ່ງຕັ້ງລະດັບ/ວົງເງິນໃນແອັບຂໍ້ມູນຫຼັກ) */
+  onCreate?: (input: QuickCustomerInput) => Promise<QuickCustomerResult>;
+  /** POS: ລູກຄ້າໂຄງການໃຊ້ລາຄາຍ່ອຍ. ຂາຍສົ່ງ: ສະແດງ "ໂຄງການ" ຕາມຈິງ */
+  projectAsRetail?: boolean;
 }) {
   const t = useT();
   const p = t.posCustomer;
@@ -71,10 +92,11 @@ export function CustomerPicker({
   function save() {
     if (!form) return;
     startTransition(async () => {
-      const r = await addPosCustomer({ name: form.name.trim(), phone: form.phone.trim() || undefined, address: form.address.trim() || undefined });
+      if (!onCreate) return;
+      const r = await onCreate({ name: form.name.trim(), phone: form.phone.trim() || undefined, address: form.address.trim() || undefined });
       if (!r.ok) return void toast.error(r.error);
       const c: CustomerOption = { ...r.customer };
-      onCreated(c);
+      onCreated?.(c);
       toast[r.created ? "success" : "info"]((r.created ? p.created : p.existing).replace("{name}", c.name));
       setForm(null);
       choose(c.id);
@@ -93,7 +115,7 @@ export function CustomerPicker({
         <Button type="button" variant="outline" role="combobox" aria-expanded={open} className="h-auto min-h-9 w-full justify-between py-1.5 font-normal">
           <span className="min-w-0 text-left">
             <span className="block truncate">{selected ? selected.name : t.customer.walkIn}</span>
-            {selected && <CustomerMeta c={selected} />}
+            {selected && <CustomerMeta c={selected} projectAsRetail={projectAsRetail} />}
           </span>
           <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
         </Button>
@@ -147,7 +169,7 @@ export function CustomerPicker({
                     <Check className={`size-4 shrink-0 ${value === c.id ? "opacity-100" : "opacity-0"}`} />
                     <div className="min-w-0 flex-1">
                       <div className="truncate">{c.name}</div>
-                      <CustomerMeta c={c} />
+                      <CustomerMeta c={c} projectAsRetail={projectAsRetail} />
                     </div>
                   </CommandItem>
                 ))}
@@ -156,13 +178,17 @@ export function CustomerPicker({
                 )}
               </CommandGroup>
             </CommandList>
-            <CommandSeparator />
-            <div className="p-1">
-              <Button type="button" variant="ghost" className="w-full justify-start" onClick={startAdd}>
-                <UserPlus className="size-4" />
-                {query.trim() ? p.addNamed.replace("{q}", query.trim()) : p.add}
-              </Button>
-            </div>
+            {onCreate && (
+              <>
+                <CommandSeparator />
+                <div className="p-1">
+                  <Button type="button" variant="ghost" className="w-full justify-start" onClick={startAdd}>
+                    <UserPlus className="size-4" />
+                    {query.trim() ? p.addNamed.replace("{q}", query.trim()) : p.add}
+                  </Button>
+                </div>
+              </>
+            )}
           </Command>
         )}
       </PopoverContent>

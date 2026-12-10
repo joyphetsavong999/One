@@ -1,5 +1,6 @@
 import type { HeldPayload } from "@one/domain/retail/held";
 import { basePriceFor, retailTierOf, unitPriceFor, type Tier } from "@one/domain/sales/pricing";
+import type { CustomerOption } from "@/components/shared/customer-picker";
 import { findShortages, needByProduct, type Shortage } from "@one/domain/sales/stock-check";
 
 // ກະຕ່າຂອງ POS: type, ສູດລາຄາຕາມລະດັບ ແລະການແປງກະຕ່າ ↔ ບິນທີ່ພັກ (pure — ທົດສອບໄດ້)
@@ -33,16 +34,7 @@ export type PosProduct = {
   }[];
 };
 
-export type CustomerOption = {
-  id: string;
-  name: string;
-  phone: string | null;
-  address: string | null;
-  priceTier: Tier;
-  /** ວົງເງິນເຄຣດິດ (0 = ຈ່າຍສົດ) ແລະໜີ້ຄ້າງລວມທຸກ channel — ສະແດງໃນຊ່ອງເລືອກລູກຄ້າ */
-  creditLimit?: string;
-  outstanding?: number;
-};
+export type { CustomerOption } from "@/components/shared/customer-picker";
 
 export type ShippingForm = {
   shipAddress: string;

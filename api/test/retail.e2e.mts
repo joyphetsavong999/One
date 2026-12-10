@@ -1219,3 +1219,42 @@ describe("ຄຸມລາຄາ / ສ່ວນຫຼຸດ (POS)", () => {
     assert.equal((await sell({ items: items(1, 2000) })).ok, true);
   });
 });
+
+describe("ໃບສະເໜີຂອງລູກຄ້າໂຄງການ ຂາຍໜ້າຮ້ານບໍ່ໄດ້", () => {
+  const projId = `e2e_${randomUUID()}`;
+  const quoteId = `e2e_${randomUUID()}`;
+
+  before(async () => {
+    await db.query(`INSERT INTO customers (id, name, "creditLimit", "isActive", "priceTier") VALUES ($1, $2, 0, true, 'PROJECT')`, [projId, `${TAG}-proj`]);
+    await db.query(
+      `INSERT INTO quotations (id, code, "customerId", "userId", status, subtotal, total) VALUES ($1, $2, $3, $4, 'OPEN', 2000, 2000)`,
+      [quoteId, `${TAG}-QTP`, projId, wsId]
+    );
+    const unitName = (await db.query(`SELECT name FROM units WHERE id = $1`, [baseUnitId])).rows[0].name;
+    await db.query(
+      `INSERT INTO quotation_items (id, "quotationId", "productId", "unitId", "unitName", qty, "unitPrice", total) VALUES ($1, $2, $3, $4, $5, 1, 2000, 2000)`,
+      [`e2e_${randomUUID()}`, quoteId, productId, baseUnitId, unitName]
+    );
+    const mine = await api.json<{ shift: { id: string } | null }>("GET", "/retail/shifts/mine", { cookie: cashier });
+    if (!mine.shift) await api.json("POST", "/retail/shifts", { cookie: cashier, json: { openingCash: 0 } });
+  });
+
+  after(async () => {
+    await db.query(`DELETE FROM quotation_items WHERE "quotationId" = $1`, [quoteId]);
+    await db.query(`DELETE FROM quotations WHERE id = $1`, [quoteId]);
+    await db.query(`DELETE FROM customers WHERE id = $1`, [projId]);
+  });
+
+  it("ໜ້າ POS ບໍ່ໂຫຼດໃບສະເໜີ (quoteBlocked); ຂາຍດ້ວຍ quoteId → ປະຕິເສດ ບໍ່ມີບິນ", async () => {
+    const pos = await api.json<{ initialQuote: unknown; quoteBlocked: boolean }>("GET", `/retail/pos?quote=${quoteId}`, { cookie: cashier });
+    assert.equal(pos.initialQuote, null);
+    assert.equal(pos.quoteBlocked, true);
+    const r = await api.json<{ ok: boolean; error?: string }>("POST", "/retail/sales", {
+      cookie: cashier,
+      json: { customerId: projId, quoteId, items: [{ productId, unitId: baseUnitId, qty: 1, unitPrice: 2000 }], payments: [{ method: "CASH", currency: "LAK", amountReceived: 2000 }] },
+    });
+    assert.deepEqual(r, { ok: false, error: "ໃບສະເໜີຂອງລູກຄ້າໂຄງການ ຂາຍໜ້າຮ້ານບໍ່ໄດ້ — ອອກບິນຜ່ານໃບສັ່ງຂາຍ" });
+    assert.equal(await num(`SELECT COUNT(*)::int AS v FROM sales WHERE "customerId" = $1`, [projId]), 0);
+    assert.equal((await db.query(`SELECT status FROM quotations WHERE id = $1`, [quoteId])).rows[0].status, "OPEN");
+  });
+});

@@ -51,10 +51,13 @@ export async function getPosPageData(db: Db, quoteId: string | undefined) {
 
   // ເປີດຈາກໃບສະເໜີລາຄາ → ໂຫຼດລາຍການເຂົ້າກະຕ່າ
   let initialQuote = null;
+  // ໃບສະເໜີຂອງລູກຄ້າໂຄງການ: ໜ້າຮ້ານບໍ່ຂາຍລາຄາໂຄງການ → ບໍ່ໂຫຼດເຂົ້າກະຕ່າ (ອອກບິນຜ່ານໃບສັ່ງຂາຍ)
+  let quoteBlocked = false;
   if (quoteId) {
     const quote = await db.quotation.findFirst({
       where: { id: quoteId, status: "OPEN" },
       include: {
+        customer: { select: { priceTier: true } },
         items: {
           include: {
             product: {
@@ -67,7 +70,8 @@ export async function getPosPageData(db: Db, quoteId: string | undefined) {
         },
       },
     });
-    if (quote) {
+    if (quote?.customer?.priceTier === "PROJECT") quoteBlocked = true;
+    else if (quote) {
       initialQuote = {
         quoteId: quote.id,
         customerId: quote.customerId,
@@ -109,7 +113,7 @@ export async function getPosPageData(db: Db, quoteId: string | undefined) {
   );
   // ສ່ວນຫຼຸດສູງສຸດຂອງແຄຊເຊຍ (%) — ໜ້າ POS ສະແດງ / ບລັອກກ່ອນ (server ກວດອີກຄັ້ງ ລວມຕົ້ນທຶນ)
   const maxDiscountPct = posMaxDiscountPct(await getSettings(db));
-  return { products: sellable, categories, customers, rates, hotIds, initialQuote, heldCount, maxDiscountPct };
+  return { products: sellable, categories, customers, rates, hotIds, initialQuote, heldCount, maxDiscountPct, quoteBlocked };
 }
 
 /** ເອກະສານທີ່ພິມ (ສຳເນົາ) — ກັ່ນຕອງຕາມບິນຂາຍ / ໃບສະເໜີລາຄາ */

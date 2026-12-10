@@ -854,6 +854,12 @@ export const en: Dict = {
     overShort: "above {max}% — needs a manager",
     allow: "I approve this price / discount (logged)",
   },
+  wsQuote: {
+    tierLabel: "Price tier",
+    repriced: "Prices updated to the {tier} tier ({n} lines)",
+    belowTier: "Below the {tier} price ({price})",
+    projectBlocked: "Quotes for project customers cannot be sold at the shop front — invoice through a sales order",
+  },
   held: {
     hold: "Hold bill",
     heldBills: "Held bills",

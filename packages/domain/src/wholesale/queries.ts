@@ -1,5 +1,5 @@
 import type { Db } from "../db";
-import { listActiveProductsWithUnits, listCustomerOptions } from "../master/pickers";
+import { listActiveProductsWithUnits, listPosCustomerOptions } from "../master/pickers";
 
 // read model ຂອງແອັບຂາຍສົ່ງ — api ເອີ້ນ, web ໃຊ້ type
 
@@ -19,14 +19,14 @@ export async function getQuotesPageData(db: Db) {
   const [quotes, customers, products, saleTransports, quoteTransports] = await Promise.all([
     db.quotation.findMany({
       include: {
-        customer: { select: { name: true } },
+        customer: { select: { name: true, priceTier: true } },
         user: { select: { name: true } },
         items: { include: { product: { select: { name: true } } } },
       },
       orderBy: { createdAt: "desc" },
       take: 200,
     }),
-    listCustomerOptions(db),
+    listPosCustomerOptions(db), // + ວົງເງິນ / ໜີ້ຄ້າງ (ຊ່ອງຄົ້ນລູກຄ້າ)
     listActiveProductsWithUnits(db),
     // ລາຍຊື່ຂົນສົ່ງທີ່ເຄີຍໃຊ້ — ເປັນຕົວເລືອກໃນຟອມ
     db.sale.findMany({
