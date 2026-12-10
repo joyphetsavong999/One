@@ -20,7 +20,7 @@ export default async function PosPage({
   const shift = await getMyOpenShift();
   if (!shift) return <OpenShiftForm />;
 
-  const [{ products, categories, customers, rates, hotIds, initialQuote, heldCount }, session] = await Promise.all([
+  const [{ products, categories, customers, rates, hotIds, initialQuote, heldCount, maxDiscountPct }, session] = await Promise.all([
     getPosPageData(quoteId),
     auth(),
   ]);
@@ -36,6 +36,7 @@ export default async function PosPage({
       heldCount={heldCount}
       currentUserId={session!.user.id}
       shiftId={shift.id}
+      maxDiscountPct={maxDiscountPct}
       canManage={canApp(session!.user.access, "retail", "MANAGE")}
     />
   );

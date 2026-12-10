@@ -1106,3 +1106,116 @@ describe("ລູກຄ້າໃນ POS: ຄົ້ນ + ເພີ່ມໃໝ່"
     assert.ok(pos.customers.some((x) => x.id === made[0]), "ລູກຄ້າໃໝ່ຂຶ້ນໃນ POS");
   });
 });
+
+describe("ຄຸມລາຄາ / ສ່ວນຫຼຸດ (POS)", () => {
+  const quoteId = `e2e_${randomUUID()}`;
+  const soId = `e2e_${randomUUID()}`;
+  let hadSetting: string | null = null;
+  type R = { ok: boolean; id?: string; error?: string; priceIssue?: { discountPct: number; maxPct: number; overLimit: boolean; belowCost: boolean } };
+  const sell = (json: Record<string, unknown>, cookie = cashier) =>
+    api.json<R>("POST", "/retail/sales", {
+      cookie,
+      json: { customerId, payments: [{ method: "TRANSFER", currency: "LAK", amountReceived: 1_000_000 }], ...json },
+    });
+  const items = (qty: number, unitPrice: number) => [{ productId, unitId: baseUnitId, qty, unitPrice }];
+  const saleCount = () => num(`SELECT COUNT(*)::int AS v FROM sales WHERE "customerId" = $1`, [customerId]);
+  const setCost = (n: number) => db.query(`UPDATE products SET "costPrice" = $2 WHERE id = $1`, [productId, n]);
+
+  before(async () => {
+    hadSetting = (await db.query(`SELECT value FROM settings WHERE key = 'pos_max_discount_pct'`)).rows[0]?.value ?? null;
+    await db.query(`DELETE FROM settings WHERE key = 'pos_max_discount_pct'`); // ຄ່າເລີ່ມຕົ້ນ 5%
+    await db.query(`UPDATE products SET "stockQty" = 1000, "costPrice" = 1000, "sellPrice" = 2000 WHERE id = $1`, [productId]);
+    for (const cookie of [cashier, mgr]) {
+      const mine = await api.json<{ shift: { id: string } | null }>("GET", "/retail/shifts/mine", { cookie });
+      if (!mine.shift) await api.json("POST", "/retail/shifts", { cookie, json: { openingCash: 0 } });
+    }
+  });
+
+  after(async () => {
+    await db.query(`DELETE FROM settings WHERE key = 'pos_max_discount_pct'`);
+    if (hadSetting !== null) await db.query(`INSERT INTO settings (key, value, "updatedAt") VALUES ('pos_max_discount_pct', $1, now())`, [hadSetting]);
+    await db.query(`UPDATE quotations SET "saleId" = NULL WHERE id = $1`, [quoteId]);
+    await db.query(`DELETE FROM quotation_items WHERE "quotationId" = $1`, [quoteId]);
+    await db.query(`DELETE FROM quotations WHERE id = $1`, [quoteId]);
+    await db.query(`UPDATE sales SET "salesOrderId" = NULL WHERE "salesOrderId" = $1`, [soId]);
+    await db.query(`DELETE FROM sales_order_items WHERE "orderId" = $1`, [soId]);
+    await db.query(`DELETE FROM audit_logs WHERE "refId" = $1`, [soId]);
+    await db.query(`DELETE FROM sales_orders WHERE id = $1`, [soId]);
+    await setCost(1000);
+  });
+
+  it("ຂໍ້ມູນ POS ມີ maxDiscountPct = 5 (ຄ່າເລີ່ມຕົ້ນ)", async () => {
+    assert.equal((await api.json<{ maxDiscountPct: number }>("GET", "/retail/pos", { cookie: cashier })).maxDiscountPct, 5);
+  });
+
+  it("ແຄຊເຊຍ: ຫຼຸດ 4% ໄດ້; ຫຼຸດ 8% → ປະຕິເສດ ບໍ່ບັນທຶກຫຍັງ", async () => {
+    assert.equal((await sell({ items: items(10, 2000), discount: 800 })).ok, true);
+    const before = await saleCount();
+    const r = await sell({ items: items(10, 2000), discount: 1600 });
+    assert.equal(r.ok, false);
+    assert.equal(r.error, "ສ່ວນຫຼຸດລວມ 8% ເກີນ 5%");
+    assert.deepEqual(r.priceIssue, { discountPct: 8, maxPct: 5, overLimit: true, belowCost: false });
+    assert.equal(await saleCount(), before);
+  });
+
+  it("ແກ້ລາຄາ: 1,900 (5%) ໄດ້; 1,850 (7.5%) → ປະຕິເສດ; ແຄຊເຊຍສົ່ງ allowPriceOverride ເອງ → ຍັງປະຕິເສດ", async () => {
+    assert.equal((await sell({ items: items(10, 1900) })).ok, true);
+    assert.equal((await sell({ items: items(10, 1850) })).error, "ສ່ວນຫຼຸດລວມ 7.5% ເກີນ 5%");
+    assert.equal((await sell({ items: items(10, 1850), allowPriceOverride: true })).ok, false);
+  });
+
+  it("ຕ່ຳກວ່າຕົ້ນທຶນ (ເຖິງຫຼຸດບໍ່ເຖິງ 5%) → ປະຕິເສດ, ບໍ່ບອກຕົວເລກຕົ້ນທຶນ; ສ່ວນຫຼຸດທ້າຍບິນກໍນັບ", async () => {
+    await setCost(1950);
+    const r = await sell({ items: items(10, 1940) });
+    assert.equal(r.ok, false);
+    assert.match(r.error!, /ຕ່ຳກວ່າຕົ້ນທຶນ/);
+    assert.ok(!JSON.stringify(r).includes("1950") && !JSON.stringify(r).includes("1,950"), "ຕ້ອງບໍ່ສົ່ງຕົ້ນທຶນ");
+    assert.deepEqual(r.priceIssue, { discountPct: 3, maxPct: 5, overLimit: false, belowCost: true });
+    const bill = await sell({ items: items(10, 2000), discount: 1000 }); // 19,000 < ທຶນ 19,500
+    assert.equal(bill.error, "ຍອດບິນຕ່ຳກວ່າຕົ້ນທຶນ");
+    await setCost(1000);
+  });
+
+  it("ຜູ້ຈັດການອະນຸຍາດ → ຂາຍໄດ້ + audit sale.priceOverride", async () => {
+    const r = await sell({ items: items(10, 1500), allowPriceOverride: true }, mgr);
+    assert.equal(r.ok, true, r.error);
+    const a = (await db.query(`SELECT detail FROM audit_logs WHERE action = 'sale.priceOverride' AND "refId" = $1`, [r.id])).rows[0]?.detail;
+    assert.equal(a?.discountPct, 25);
+    assert.equal(a?.maxPct, 5);
+    assert.equal((await sell({ items: items(10, 1500) }, mgr)).ok, false, "ບໍ່ໝາຍອະນຸຍາດ → ຍັງປະຕິເສດ");
+  });
+
+  it("ຂາຍຈາກໃບສະເໜີ: ລາຄາໃບສະເໜີ (1,500) ເປັນລາຄາປົກກະຕິ → ແຄຊເຊຍຂາຍໄດ້", async () => {
+    await db.query(
+      `INSERT INTO quotations (id, code, "customerId", "userId", status, subtotal, total) VALUES ($1, $2, $3, $4, 'OPEN', 15000, 15000)`,
+      [quoteId, `${TAG}-QT`, customerId, wsId]
+    );
+    const unitName = (await db.query(`SELECT name FROM units WHERE id = $1`, [baseUnitId])).rows[0].name;
+    await db.query(
+      `INSERT INTO quotation_items (id, "quotationId", "productId", "unitId", "unitName", qty, "unitPrice", total) VALUES ($1, $2, $3, $4, $5, 10, 1500, 15000)`,
+      [`e2e_${randomUUID()}`, quoteId, productId, baseUnitId, unitName]
+    );
+    const r = await sell({ items: items(10, 1500), quoteId });
+    assert.equal(r.ok, true, r.error);
+  });
+
+  it("ອອກບິນຂາຍສົ່ງຈາກໃບສັ່ງ ບໍ່ຖືກກວດລາຄາ", async () => {
+    await db.query(
+      `INSERT INTO sales_orders (id, code, "customerId", "userId", status, subtotal, total, "updatedAt") VALUES ($1, $2, $3, $4, 'OPEN', 10000, 10000, now())`,
+      [soId, `${TAG}-SOP`, customerId, wsId]
+    );
+    const itemId = `e2e_${randomUUID()}`;
+    await db.query(
+      `INSERT INTO sales_order_items (id, "orderId", "productId", "unitId", "unitName", qty, "qtyBase", "unitPrice", total) VALUES ($1, $2, $3, $4, 'pc', 10, 10, 1000, 10000)`,
+      [itemId, soId, productId, baseUnitId]
+    );
+    const inv = await api.json<R>("POST", `/wholesale/orders/${soId}/invoice`, { cookie: ws, json: { lines: [{ itemId, qty: 10 }] } });
+    assert.equal(inv.ok, true, inv.error);
+  });
+
+  it("ຕັ້ງ 0% → ທຸກສ່ວນຫຼຸດຕ້ອງໃຫ້ຫົວໜ້າອະນຸຍາດ", async () => {
+    await db.query(`INSERT INTO settings (key, value, "updatedAt") VALUES ('pos_max_discount_pct', '0', now())`);
+    assert.equal((await sell({ items: items(1, 2000), discount: 1 })).error, "ສ່ວນຫຼຸດລວມ 0.05% ເກີນ 0%");
+    assert.equal((await sell({ items: items(1, 2000) })).ok, true);
+  });
+});

@@ -248,6 +248,26 @@ export function SettingsClient({
 
       <Card>
         <CardHeader>
+          <CardTitle className="text-base">{t.setting.posTitle}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-1.5">
+          <Label htmlFor="pos-max-discount">{t.setting.posMaxDiscount}</Label>
+          <Input
+            id="pos-max-discount"
+            type="number"
+            min={0}
+            max={100}
+            step="any"
+            className="max-w-40"
+            value={form.pos_max_discount_pct}
+            onChange={(e) => setForm({ ...form, pos_max_discount_pct: e.target.value })}
+            required
+          />
+          <p className="text-xs text-muted-foreground">{t.setting.posMaxDiscountHint}</p>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
           <CardTitle className="text-base">ເຣດແລກປ່ຽນ</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2">

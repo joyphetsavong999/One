@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "
 import { useRouter } from "next/navigation";
 import { Checkbox } from "@/components/ui/checkbox";
 import { shortageMessage } from "@one/domain/sales/stock-check";
+import { discountPctOf } from "@one/domain/sales/price-review";
 import { Archive, Package, PauseCircle, Plus, Printer, Search, Settings2, ShoppingCart, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -174,6 +175,7 @@ export function PosClient({
   heldCount: initialHeldCount = 0,
   currentUserId,
   shiftId,
+  maxDiscountPct = 5,
   canManage = false,
 }: {
   products: PosProduct[];
@@ -187,6 +189,8 @@ export function PosClient({
   currentUserId: string;
   /** ກະທີ່ເປີດຢູ່ — ປຸ່ມ "ບິນລ່າສຸດ" ສະແດງສະເພາະບິນຂອງກະນີ້ */
   shiftId: string;
+  /** ສ່ວນຫຼຸດລວມສູງສຸດ (%) ທີ່ແຄຊເຊຍໃຫ້ໄດ້ (ຕັ້ງຄ່າຮ້ານ) */
+  maxDiscountPct?: number;
   /** ສິດ MANAGE ໃນແອັບຂາຍໜ້າຮ້ານ — ລຶບບິນທີ່ຄົນອື່ນພັກໄດ້ */
   canManage?: boolean;
 }) {
@@ -214,6 +218,12 @@ export function PosClient({
   const shortIds = new Set(shorts.map((x) => x.productId));
   const payShorts = canManage ? shorts : [];
   const [discount, setDiscount] = useState(initialQuote?.discount ?? "");
+  // ສ່ວນຫຼຸດທ້າຍບິນ: ໃສ່ເປັນກີບ ຫຼື % (ແປງເປັນກີບຕາມຍອດຮວມຍ່ອຍປັດຈຸບັນ)
+  const [discMode, setDiscMode] = useState<"amount" | "pct">("amount");
+  const [discPct, setDiscPct] = useState("");
+  // ຜູ້ຈັດການອະນຸຍາດລາຄາ / ສ່ວນຫຼຸດ + ບັນຫາທີ່ server ບອກ (ເຊັ່ນ ຕ່ຳກວ່າຕົ້ນທຶນ)
+  const [priceOk, setPriceOk] = useState(false);
+  const [priceIssueMsg, setPriceIssueMsg] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
   const [payLines, setPayLines] = useState<PayLine[]>([NEW_PAY_LINE]);
   const [customerId, setCustomerId] = useState<string>(
@@ -277,7 +287,17 @@ export function PosClient({
     return items;
   });
   const subtotal = computeSubtotal(calcItems);
-  const total = computeTotal(subtotal, discount);
+  const discountAmount = discMode === "pct" ? String(Math.round((subtotal * Number(discPct || 0)) / 100)) : discount;
+  const total = computeTotal(subtotal, discountAmount);
+  // ສ່ວນຫຼຸດລວມ (%) ທຽບລາຄາປົກກະຕິຕາມລະດັບລູກຄ້າ — ບິນຈາກໃບສະເໜີ ໃຫ້ server ກວດກັບລາຄາໃນໃບສະເໜີ
+  const listTotal = cart.reduce((sum, l) => {
+    const list = Number(l.unitOptions.find((u) => u.unitId === l.unitId)?.sellPrice ?? l.unitPrice);
+    const extra = isBundleLine(l) ? Number(l.extraQty || 0) * Number(baseUnitOf(l).sellPrice || 0) : 0;
+    return sum + Number(l.qty || 0) * list + extra;
+  }, 0);
+  const discountPct = quoteId ? 0 : discountPctOf(listTotal, total);
+  const overDiscount = !quoteId && cart.length > 0 && discountPct > maxDiscountPct + 1e-9;
+  const needPriceApproval = canManage && (overDiscount || !!priceIssueMsg);
   const receivedLak = computeReceivedLak(payLines, rates);
   const change = computeChange(receivedLak, total);
   const shortfall = computeShortfall(receivedLak, total);
@@ -366,6 +386,8 @@ export function PosClient({
   function resetSale() {
     setCart([]);
     setDiscount("");
+    setDiscMode("amount");
+    setDiscPct("");
     setCustomerId(WALK_IN);
     setCustomerName("");
     setShipping(EMPTY_SHIPPING);
@@ -388,7 +410,7 @@ export function PosClient({
       label: label.trim() || undefined,
       customerName: customerLabel || undefined,
       total: Math.max(total, 0),
-      payload: toHeldPayload({ cart, customerId, customerName, discount, shipping, quoteId }),
+      payload: toHeldPayload({ cart, customerId, customerName, discount: discountAmount, shipping, quoteId }),
     });
     if (!res.ok) {
       toast.error(res.error);
@@ -420,6 +442,7 @@ export function PosClient({
     setCustomerId(r.customerId);
     setCustomerName(r.customerName);
     setDiscount(r.discount);
+    setDiscMode("amount");
     setShipping(r.shipping);
     setQuoteId(r.quoteId);
     setHeldCount((n) => Math.max(n - 1, 0));
@@ -447,7 +470,13 @@ export function PosClient({
     if (shorts.length > 0 && !canManage) {
       return toast.error(`${shortageMessage(shorts)} · ${t.sale.askManager}`, { duration: 8000 });
     }
+    // ສ່ວນຫຼຸດເກີນ % ທີ່ຕັ້ງໄວ້: ແຄຊເຊຍຂາຍບໍ່ໄດ້ · ຜູ້ຈັດການຕ້ອງໝາຍອະນຸຍາດໃນໜ້າຈ່າຍເງິນ
+    if (overDiscount && !canManage) {
+      return toast.error(`${t.posPrice.over.replace("{pct}", String(discountPct)).replace("{max}", String(maxDiscountPct))} · ${t.sale.askManager}`, { duration: 8000 });
+    }
     setOversell(false);
+    setPriceOk(false);
+    setPriceIssueMsg(null);
     setPayLines([NEW_PAY_LINE]);
     setPayOpen(true);
   }
@@ -491,7 +520,8 @@ export function PosClient({
       customerName: customerId === WALK_IN ? customerName : undefined,
       quoteId,
       ...shipping,
-      discount: discount || 0,
+      discount: discountAmount || 0,
+      allowPriceOverride: priceOk || undefined,
       // ມັດ + ເສັ້ນເສດ → ແຍກເປັນ 2 ລາຍการ (ໃຫ້ບິນ/ພິມ ສະແດງມັດ-ເສັ້ນ ຖືກຕ້ອງ)
       items: cart.flatMap((l) => {
         const main = {
@@ -547,6 +577,13 @@ export function PosClient({
         toast.error(res.error, { duration: 8000 });
         // ສະຕັອກປ່ຽນລະຫວ່າງຂາຍ (ຄົນອື່ນຂາຍໄປກ່ອນ) → ໂຫຼດສະຕັອກໃໝ່
         if (res.shortages?.length) router.refresh();
+        // ລາຄາ / ສ່ວນຫຼຸດ (ເຊັ່ນ ຕ່ຳກວ່າຕົ້ນທຶນ ທີ່ໜ້າເວັບບໍ່ຮູ້): ຜູ້ຈັດການໝາຍອະນຸຍາດ ແລ້ວກົດອີກຄັ້ງ
+        if (res.priceIssue) {
+          if (canManage) {
+            setPriceIssueMsg(res.error);
+            setPriceOk(false);
+          } else toast.error(t.sale.askManager);
+        }
       }
     });
   }
@@ -948,15 +985,49 @@ export function PosClient({
             )}
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">{t.sale.discount}</span>
-              <Input
-                type="number"
-                min={0}
-                step="any"
-                className="h-8 w-28 text-right"
-                value={discount}
-                onChange={(e) => setDiscount(e.target.value)}
-              />
+              <div className="flex items-center gap-1">
+                <Input
+                  type="number"
+                  min={0}
+                  max={discMode === "pct" ? 100 : undefined}
+                  step="any"
+                  aria-label={t.sale.discount}
+                  className="h-8 w-24 text-right"
+                  value={discMode === "pct" ? discPct : discount}
+                  onChange={(e) => (discMode === "pct" ? setDiscPct(e.target.value) : setDiscount(e.target.value))}
+                />
+                <div className="flex overflow-hidden rounded-md border text-xs">
+                  {(["amount", "pct"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      aria-pressed={discMode === m}
+                      className={`px-2 py-1 ${discMode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                      onClick={() => {
+                        if (m === discMode) return;
+                        // ສະຫຼັບແລ້ວຄົງຍອດເງິນເທົ່າເກົ່າ
+                        if (m === "pct") setDiscPct(subtotal > 0 ? String(Math.round((Number(discount || 0) / subtotal) * 10000) / 100) : "");
+                        else setDiscount(discountAmount === "0" ? "" : discountAmount);
+                        setDiscMode(m);
+                      }}
+                    >
+                      {m === "amount" ? "₭" : "%"}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
+            {discMode === "pct" && Number(discountAmount) > 0 && (
+              <div className="text-right text-xs text-muted-foreground">= {formatMoney(discountAmount)} ₭</div>
+            )}
+            {discountPct > 0 && (
+              <div className={`flex items-center justify-between text-xs ${overDiscount ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>
+                <span>{t.posPrice.totalDiscount}</span>
+                <span>
+                  {discountPct}%{overDiscount ? ` · ⚠️ ${t.posPrice.overShort.replace("{max}", String(maxDiscountPct))}` : ""}
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between text-base font-bold">
               <span>{t.sale.grandTotal}</span>
               <span>{formatMoney(total)} ₭</span>
@@ -1154,6 +1225,19 @@ export function PosClient({
               )}
             </div>
 
+            {/* ລາຄາ / ສ່ວນຫຼຸດເກີນທີ່ແຄຊເຊຍໃຫ້ໄດ້ ຫຼືຕ່ຳກວ່າຕົ້ນທຶນ (ສະເພາະຜູ້ຈັດການ) → ໝາຍອະນຸຍາດ */}
+            {needPriceApproval && (
+              <div className="space-y-2 rounded-md border border-amber-500/60 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
+                <p className="font-medium text-amber-800 dark:text-amber-300">
+                  ⚠️ {priceIssueMsg ?? t.posPrice.over.replace("{pct}", String(discountPct)).replace("{max}", String(maxDiscountPct))}
+                </p>
+                <label className="flex items-start gap-2">
+                  <Checkbox checked={priceOk} onCheckedChange={(v) => setPriceOk(v === true)} className="mt-0.5" />
+                  <span>{t.posPrice.allow}</span>
+                </label>
+              </div>
+            )}
+
             {/* ເກີນສະຕັອກພ້ອມຂາຍ (ສະເພາະຜູ້ຈັດການເຫັນ) → ຕ້ອງໝາຍອະນຸຍາດກ່ອນຢືນຢັນ */}
             {payShorts.length > 0 && (
               <div className="space-y-2 rounded-md border border-amber-500/60 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
@@ -1170,7 +1254,7 @@ export function PosClient({
                 {t.cancel}
               </Button>
               <Button
-                disabled={pending || (shortfall > 0 && customerId === WALK_IN) || (payShorts.length > 0 && !oversell)}
+                disabled={pending || (shortfall > 0 && customerId === WALK_IN) || (payShorts.length > 0 && !oversell) || (needPriceApproval && !priceOk)}
                 onClick={submit}
               >
                 {t.confirm}

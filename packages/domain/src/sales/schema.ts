@@ -42,6 +42,8 @@ export const saleSchema = shippingSchema.extend({
   payments: z.array(paymentLineSchema).max(4).default([]),
   // ຂາຍເກີນສະຕັອກພ້ອມຂາຍ — ມີຜົນສະເພາະຜູ້ມີສິດ MANAGE (server ກວດ)
   allowOversell: z.boolean().optional(),
+  // ລາຄາ / ສ່ວນຫຼຸດເກີນທີ່ແຄຊເຊຍໃຫ້ໄດ້ — ມີຜົນສະເພາະຜູ້ຈັດການໜ້າຮ້ານ (server ກວດ)
+  allowPriceOverride: z.boolean().optional(),
 });
 
 export type SaleShippingInput = {
@@ -73,6 +75,7 @@ export type SaleInput = SaleShippingInput & {
   }[];
   payments: SalePaymentLine[];
   allowOversell?: boolean;
+  allowPriceOverride?: boolean;
 };
 
 export type SaleResult =

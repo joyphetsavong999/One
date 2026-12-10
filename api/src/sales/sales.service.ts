@@ -4,7 +4,7 @@ import type { ActionResult } from "@one/domain/result";
 import { audit } from "@one/domain/audit";
 import { AccountingError, postJournal } from "@one/domain/accounting/posting";
 import { cancelLines, returnLines } from "@one/domain/accounting/journal";
-import { getExchangeRates } from "@one/domain/settings";
+import { getExchangeRates, getSettings, posMaxDiscountPct } from "@one/domain/settings";
 import { moveStock, moveStockMany } from "@one/domain/warehouse/stock";
 import { getOpenShift } from "@one/domain/retail/shift";
 import { previewReturn } from "@one/domain/sales/returns";
@@ -36,7 +36,12 @@ export class SalesService {
 
     // ຂາຍເກີນສະຕັອກພ້ອມຂາຍ: ສະເພາະຜູ້ຈັດການໜ້າຮ້ານ ທີ່ໝາຍອະນຸຍາດ
     const allowOversell = parsed.data.allowOversell === true && canApp(user.access, "retail", "MANAGE");
-    const res = await recordSale(this.prisma, user.id, parsed.data, { shiftId: shift.id, stockCheck: { allowOversell } });
+    // ລາຄາ / ສ່ວນຫຼຸດ: ເກີນ % ທີ່ຕັ້ງໄວ້ ຫຼືຕ່ຳກວ່າຕົ້ນທຶນ → ສະເພາະຜູ້ຈັດການໜ້າຮ້ານ ທີ່ໝາຍອະນຸຍາດ
+    const priceCheck = {
+      maxPct: posMaxDiscountPct(await getSettings(this.prisma)),
+      allowOverride: parsed.data.allowPriceOverride === true && canApp(user.access, "retail", "MANAGE"),
+    };
+    const res = await recordSale(this.prisma, user.id, parsed.data, { shiftId: shift.id, stockCheck: { allowOversell }, priceCheck });
     if (!res.ok) return res;
 
     return res;

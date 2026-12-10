@@ -23,6 +23,7 @@ export type ShopSettings = {
   doc_font: string; // ຟອນເອກະສານ: phetsarath | sans | looped | serif | custom
   doc_font_size: string; // ຂະໜາດຕົວອັກສອນ: sm | md | lg
   doc_font_custom_name: string; // ຊື່ຟອນທີ່ອັບໂຫຼດເອງ (ໄຟລ໌ເກັບໃນ key doc_font_custom)
+  pos_max_discount_pct: string; // ສ່ວນຫຼຸດລວມສູງສຸດ (%) ທີ່ແຄຊເຊຍໃຫ້ໄດ້ໂດຍບໍ່ຕ້ອງໃຫ້ຫົວໜ້າອະນຸຍາດ
 };
 
 const DEFAULTS: ShopSettings = {
@@ -47,6 +48,7 @@ const DEFAULTS: ShopSettings = {
   doc_font: "phetsarath",
   doc_font_size: "md",
   doc_font_custom_name: "",
+  pos_max_discount_pct: "5",
 };
 
 /** ອ່ານການຕັ້ງຄ່າທັງໝົດຈາກຕາຕະລາງ settings (key-value)
@@ -63,4 +65,10 @@ export async function getSettings(db: Db): Promise<ShopSettings> {
 export async function getExchangeRates(db: Db): Promise<{ THB: number; USD: number }> {
   const s = await getSettings(db);
   return { THB: Number(s.rate_THB) || 0, USD: Number(s.rate_USD) || 0 };
+}
+
+/** ສ່ວນຫຼຸດລວມສູງສຸດ (%) ຂອງແຄຊເຊຍ — ຄ່າຜິດ = 5 */
+export function posMaxDiscountPct(settings: Pick<ShopSettings, "pos_max_discount_pct">): number {
+  const n = Number(settings.pos_max_discount_pct);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : 5;
 }

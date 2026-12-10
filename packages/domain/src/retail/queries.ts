@@ -1,6 +1,6 @@
 import { Prisma } from "../generated/prisma/client";
 import type { Db } from "../db";
-import { getExchangeRates } from "../settings";
+import { getExchangeRates, getSettings, posMaxDiscountPct } from "../settings";
 import { listActiveProductsWithUnits, listPosCustomerOptions } from "../master/pickers";
 import { listCategories } from "../master/queries";
 import { reservedByProduct } from "../sales/reserved";
@@ -107,7 +107,9 @@ export async function getPosPageData(db: Db, quoteId: string | undefined) {
       ? { ...p, stockQty: new Prisma.Decimal((Number(p.stockQty) - reserved.get(p.id)!).toFixed(4)) }
       : p
   );
-  return { products: sellable, categories, customers, rates, hotIds, initialQuote, heldCount };
+  // ສ່ວນຫຼຸດສູງສຸດຂອງແຄຊເຊຍ (%) — ໜ້າ POS ສະແດງ / ບລັອກກ່ອນ (server ກວດອີກຄັ້ງ ລວມຕົ້ນທຶນ)
+  const maxDiscountPct = posMaxDiscountPct(await getSettings(db));
+  return { products: sellable, categories, customers, rates, hotIds, initialQuote, heldCount, maxDiscountPct };
 }
 
 /** ເອກະສານທີ່ພິມ (ສຳເນົາ) — ກັ່ນຕອງຕາມບິນຂາຍ / ໃບສະເໜີລາຄາ */

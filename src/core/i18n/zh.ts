@@ -848,6 +848,12 @@ export const zh: Dict = {
     more: "显示前 {n} 位 — 输入更多以缩小范围",
     projectRetail: "项目（零售价）",
   },
+  posPrice: {
+    totalDiscount: "总折扣（相对标准价）",
+    over: "总折扣 {pct}% 超过 {max}%",
+    overShort: "超过 {max}% — 需主管批准",
+    allow: "我批准此价格 / 折扣（已记录）",
+  },
   held: {
     hold: "挂单",
     heldBills: "已挂单据",
@@ -974,6 +980,9 @@ export const zh: Dict = {
     phone2: "分店 2 电话",
     rateThb: "泰铢汇率（1 THB = ? LAK）",
     rateUsd: "美元汇率（1 USD = ? LAK）",
+    posTitle: "收银台 (POS)",
+    posMaxDiscount: "收银员最高折扣 (%)",
+    posMaxDiscountHint: "包括改价和整单折扣，与客户等级价格相比。超过此值或低于成本需主管批准。0 = 任何折扣都需批准",
     bankInfo: "银行账户（打印在单据底部）",
     docRemark: "单据底部备注（退换货条款）",
     logo: "店铺 Logo",

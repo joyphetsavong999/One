@@ -10,12 +10,20 @@ import { reservedByProduct } from "./reserved";
 import { findShortages, needByProduct, shortageMessage, type Shortage } from "./stock-check";
 import { audit } from "../audit";
 import { notify } from "../notify";
+import { retailTierOf, unitPriceFor } from "./pricing";
+import { needsApproval, priceIssueMessage, reviewPrices, type PriceReview } from "./price-review";
 
 // ບັນທຶກບິນຂາຍ — ໃຊ້ຮ່ວມ web (POS) + api (ອອກບິນຈາກໃບສັ່ງຂາຍ)
 
 export type SaleResult =
   | { ok: true; id: string; code: string; changeLak: number }
-  | { ok: false; error: string; shortages?: Shortage[] };
+  | {
+      ok: false;
+      error: string;
+      shortages?: Shortage[];
+      /** ລາຄາ / ສ່ວນຫຼຸດເກີນທີ່ແຄຊເຊຍໃຫ້ໄດ້ (ບໍ່ມີຕົວເລກຕົ້ນທຶນ) */
+      priceIssue?: { discountPct: number; maxPct: number; overLimit: boolean; belowCost: boolean };
+    };
 
 class StockShortError extends Error {
   constructor(readonly shortages: Shortage[]) {
@@ -35,6 +43,11 @@ export type RecordSaleOptions = {
    * allowOversell: ຂາຍເກີນໄດ້ — ຜູ້ເອີ້ນຕ້ອງກວດວ່າຜູ້ໃຊ້ມີສິດ MANAGE ກ່ອນ
    */
   stockCheck: { excludeOrderId?: string; allowOversell: boolean };
+  /**
+   * POS: ກວດລາຄາ / ສ່ວນຫຼຸດທຽບລາຄາຕາມລະດັບລູກຄ້າ (ຫຼືລາຄາໃນໃບສະເໜີ) ແລະຕົ້ນທຶນ.
+   * ບໍ່ລະບຸ = ບໍ່ກວດ (ອອກບິນຈາກໃບສັ່ງຂາຍ ໃຊ້ລາຄາທີ່ຕົກລົງແລ້ວ). allowOverride: ຜູ້ເອີ້ນກວດສິດ MANAGE ແລ້ວ
+   */
+  priceCheck?: { maxPct: number; allowOverride: boolean };
   /** ເອີ້ນໃນ transaction ດຽວກັນ ຫຼັງສ້າງບິນ (ເຊັ່ນ ອັບເດດຈຳນວນທີ່ສົ່ງຂອງໃບສັ່ງຂາຍ) */
   afterCreate?: (tx: Tx, saleId: string) => Promise<void>;
 };
@@ -75,6 +88,17 @@ export async function recordSale(
     where: { id: { in: items.map((i) => i.productId) } },
     include: { baseUnit: true, units: { include: { unit: true } } },
   });
+  // ລາຄາປົກກະຕິ: ຂາຍຈາກໃບສະເໜີ = ລາຄາໃນໃບສະເໜີ, ນອກນັ້ນ = ລາຄາຕາມລະດັບລູກຄ້າ (ໂຄງການ = ຍ່ອຍ)
+  const customerTier = customerId
+    ? (await prisma.customer.findUnique({ where: { id: customerId }, select: { priceTier: true } }))?.priceTier ?? null
+    : null;
+  const quotePrice = new Map<string, number>();
+  if (opts.priceCheck && quoteId) {
+    const qItems = await prisma.quotationItem.findMany({ where: { quotationId: quoteId }, select: { productId: true, unitId: true, unitPrice: true } });
+    for (const q of qItems) quotePrice.set(`${q.productId}|${q.unitId}`, Number(q.unitPrice));
+  }
+  const reviewLines: { name: string; qty: number; unitPrice: number; listPrice: number; unitCost: number }[] = [];
+
   const rows: {
     productId: string;
     unitName: string;
@@ -96,6 +120,26 @@ export async function recordSale(
       factor = Number(pu.factor);
       unitName = pu.unit.name;
     }
+    reviewLines.push({
+      name: product.name,
+      qty: item.qty,
+      unitPrice: item.unitPrice,
+      listPrice: quotePrice.get(`${item.productId}|${item.unitId}`) ?? Number(
+          unitPriceFor(
+            {
+              baseUnitId: product.baseUnitId,
+              sellPrice: Number(product.sellPrice),
+              priceWsCash: product.priceWsCash == null ? null : Number(product.priceWsCash),
+              priceWsCredit: product.priceWsCredit == null ? null : Number(product.priceWsCredit),
+              priceProject: product.priceProject == null ? null : Number(product.priceProject),
+              units: product.units.map((u) => ({ unitId: u.unitId, factor: Number(u.factor), sellPrice: Number(u.sellPrice) })),
+            },
+            item.unitId,
+            retailTierOf(customerTier)
+          )
+        ),
+      unitCost: Number(product.costPrice) * factor,
+    });
     rows.push({
       productId: item.productId,
       unitName,
@@ -111,6 +155,27 @@ export async function recordSale(
   const subtotal = rows.reduce((sum, r) => sum + r.total, 0);
   const total = subtotal - discount;
   if (total < 0) return { ok: false, error: "ສ່ວນຫຼຸດເກີນຍອດບິນ" };
+
+  // POS: ສ່ວນຫຼຸດລວມເກີນ % ທີ່ຕັ້ງໄວ້ ຫຼືຕ່ຳກວ່າຕົ້ນທຶນ → ຕ້ອງໃຫ້ຜູ້ຈັດການອະນຸຍາດ
+  let priceOverride: PriceReview | null = null;
+  if (opts.priceCheck) {
+    const review = reviewPrices(reviewLines, discount, opts.priceCheck.maxPct);
+    if (needsApproval(review)) {
+      if (!opts.priceCheck.allowOverride) {
+        return {
+          ok: false,
+          error: priceIssueMessage(review, opts.priceCheck.maxPct),
+          priceIssue: {
+            discountPct: review.discountPct,
+            maxPct: opts.priceCheck.maxPct,
+            overLimit: review.overLimit,
+            belowCost: review.belowCost.length > 0 || review.billBelowCost,
+          },
+        };
+      }
+      priceOverride = review;
+    }
+  }
 
   // ແປງທຸກຊ່ອງທາງຊຳລະເປັນ LAK
   type PayLine = {
@@ -178,9 +243,7 @@ export async function recordSale(
     paidLak >= total ? "PAID" : paidLak > 0 ? "PARTIAL" : "UNPAID";
 
   // ຊ່ອງທາງ: ລູກຄ້າທີ່ໃຊ້ລາຄາສົ່ງ/ໂຄງການ = ຂາຍສົ່ງ, ນອກນັ້ນ = ຂາຍໜ້າຮ້ານ
-  const tier = customerId
-    ? (await prisma.customer.findUnique({ where: { id: customerId }, select: { priceTier: true } }))?.priceTier
-    : null;
+  const tier = customerTier;
   const channel = opts.channel ?? (tier && tier !== "RETAIL" ? "WHOLESALE" : "RETAIL");
 
   // ສະຕັອກພ້ອມຂາຍ: ລວມທຸກແຖວຂອງສິນຄ້າດຽວກັນ
@@ -268,6 +331,24 @@ export async function recordSale(
       }
 
       saleId = sale.id;
+      // ຜູ້ຈັດການອະນຸຍາດລາຄາ / ສ່ວນຫຼຸດ → ບັນທຶກ
+      if (priceOverride && opts.priceCheck) {
+        await audit(tx, {
+          userId,
+          action: "sale.priceOverride",
+          refType: "sale",
+          refId: sale.id,
+          detail: {
+            code,
+            listTotal: priceOverride.listTotal,
+            total: priceOverride.total,
+            discountPct: priceOverride.discountPct,
+            maxPct: opts.priceCheck.maxPct,
+            belowCost: priceOverride.belowCost,
+            billBelowCost: priceOverride.billBelowCost,
+          },
+        });
+      }
       // ຂາຍເກີນສະຕັອກ (ຜູ້ຈັດການອະນຸຍາດ) → ບັນທຶກ + ແຈ້ງຜູ້ຈັດການ ແລະສາງ
       if (shortages.length > 0) {
         await audit(tx, {

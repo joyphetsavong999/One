@@ -848,6 +848,12 @@ export const en: Dict = {
     more: "Showing the first {n} — type more to narrow down",
     projectRetail: "Project (retail price)",
   },
+  posPrice: {
+    totalDiscount: "Total discount (vs list price)",
+    over: "Total discount {pct}% is above {max}%",
+    overShort: "above {max}% — needs a manager",
+    allow: "I approve this price / discount (logged)",
+  },
   held: {
     hold: "Hold bill",
     heldBills: "Held bills",
@@ -974,6 +980,9 @@ export const en: Dict = {
     phone2: "Branch 2 phone",
     rateThb: "Baht rate (1 THB = ? LAK)",
     rateUsd: "Dollar rate (1 USD = ? LAK)",
+    posTitle: "Point of sale",
+    posMaxDiscount: "Maximum discount a cashier can give (%)",
+    posMaxDiscountHint: "Price edits plus the bill discount, compared with the customer's tier price. Above this, or below cost, a manager must approve. 0 = every discount needs approval",
     bankInfo: "Bank accounts (printed on invoices)",
     docRemark: "Invoice footer note (return/exchange terms)",
     logo: "Shop logo",

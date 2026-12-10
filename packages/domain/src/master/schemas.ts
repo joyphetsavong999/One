@@ -59,6 +59,7 @@ export const settingsSchema = z.object({
   doc_footer_align: z.enum(["left", "center", "right"]).default("left"),
   doc_font: z.enum(["phetsarath", "sans", "looped", "serif", "custom"]).default("phetsarath"),
   doc_font_size: z.enum(["sm", "md", "lg"]).default("md"),
+  pos_max_discount_pct: z.coerce.number().min(0).max(100).default(5),
 });
 
 /** ໂລໂກ້ / QR: 500KB — ພຽງພໍ ແລະບໍ່ຖ່ວງໜ້າພິມ */
